@@ -19,8 +19,17 @@ describe("release-mobile-local helpers", () => {
   });
 
   it("reads the flags and refuses an unknown option or a bad build number", () => {
-    expect(parseReleaseMobileLocalArgs(["--", "--dry-run"])).toEqual({ dryRun: true, buildNumber: null });
-    expect(parseReleaseMobileLocalArgs(["--build-number=42"])).toEqual({ dryRun: false, buildNumber: "42" });
+    expect(parseReleaseMobileLocalArgs(["--", "--dry-run"])).toEqual({
+      dryRun: true,
+      buildNumber: null,
+      resume: false,
+    });
+    expect(parseReleaseMobileLocalArgs(["--build-number=42"])).toEqual({
+      dryRun: false,
+      buildNumber: "42",
+      resume: false,
+    });
+    expect(parseReleaseMobileLocalArgs(["--from=42"])).toEqual({ dryRun: false, buildNumber: "42", resume: true });
     for (const bad of ["--build-number=1", "--build-number=1.2", "--build-number=", "--build-number=07"]) {
       expect(() => parseReleaseMobileLocalArgs([bad])).toThrow("--build-number must be digits only");
     }

@@ -394,6 +394,12 @@ runs Expo prebuild and `pod install`, sets the version and build number in the a
 - The build number is the UTC time as `YYMMDDHHmm`, for example `2610111530`. Each upload must use
   a larger number than the last one (the first upload was build `1`). `--build-number=<n>` sets it.
 - `-- --dry-run` checks the preconditions and credentials and prints the steps. It runs none of them.
+- The script keeps the Mac awake (`caffeinate`) until it ends.
+- `-- --from=<build>` continues a release that stopped after the archive step, for example at the export
+  or the upload. It uses the archive in `.openbot-build/mobile-testflight/<build>/` and runs only the
+  export, the IPA check and the upload.
+- After a successful upload, the script deletes the older build folders in
+  `.openbot-build/mobile-testflight/`. It keeps the folder of the uploaded build.
 
 After the upload, Apple processes the build in 10-30 minutes. Then open TestFlight > Internal
 Testing and add the build to the group.

@@ -8,11 +8,11 @@
 //
 // See docs/goahead-internal-release.md (section 6b).
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createOpenBotLogger } from "@openbot/logging";
 import { checkAppleUploadCredentials } from "./release-local-credentials";
@@ -63,6 +63,7 @@ try {
 }
 
 function main(): void {
+  keepMacAwake();
   logger.info("Step 1: preconditions");
   const preconditions = checkPreconditions();
   if (preconditions.problems.length > 0 && !options.dryRun) stopWith("Preconditions failed", preconditions.problems);
@@ -75,10 +76,14 @@ function main(): void {
 
   const { version, pod } = preconditions;
   const overrides = [`MARKETING_VERSION=${version}`, `CURRENT_PROJECT_VERSION=${buildNumber}`];
+  if (options.resume && !existsSync(archivePath)) {
+    stopWith("Cannot continue", [`no archive at ${archivePath}. Run the release without --from.`]);
+  }
+  const buildSteps = options.resume
+    ? []
+    : [...prebuildSteps(pod), ...versionSteps(version), ...archiveSteps(overrides)];
   const steps: Step[] = [
-    ...prebuildSteps(pod),
-    ...versionSteps(version),
-    ...archiveSteps(overrides),
+    ...buildSteps,
     ...exportSteps(version),
     ...uploadSteps(credentials.values.APPLE_ID, credentials.values.APPLE_APP_SPECIFIC_PASSWORD),
   ];
@@ -107,8 +112,22 @@ function main(): void {
 
   logger.info(`Step 8: uploaded GoAhead ${version} (build ${buildNumber}) to App Store Connect.`);
   logger.info(`Delivery UUID: ${deliveryUuid ?? "not found in the altool output"}`);
+  removeOlderBuilds();
   logger.info("Next: Apple processes the build in 10-30 minutes. Then open App Store Connect > GoAhead by");
   logger.info("Multi Code Genius > TestFlight > Internal Testing, and add the build to the group.");
+}
+
+function keepMacAwake(): void {
+  spawn("caffeinate", ["-i", "-w", String(process.pid)], { detached: true, stdio: "ignore" }).unref();
+}
+
+function removeOlderBuilds(): void {
+  const buildsRoot = dirname(outDir);
+  for (const entry of readdirSync(buildsRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === buildNumber) continue;
+    rmSync(join(buildsRoot, entry.name), { recursive: true, force: true });
+    logger.info(`Removed the older build folder ${entry.name}.`);
+  }
 }
 
 function reportProblems(stepName: string, problems: string[]): void {

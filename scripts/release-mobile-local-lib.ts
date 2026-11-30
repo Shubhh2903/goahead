@@ -4,10 +4,10 @@
 /** The bundle id of the GoAhead phone app (`apps/mobile/app.json`). */
 export const MOBILE_BUNDLE_ID = "com.multicodegenius.goahead.mobile";
 
-export type ReleaseMobileLocalOptions = { dryRun: boolean; buildNumber: string | null };
+export type ReleaseMobileLocalOptions = { dryRun: boolean; buildNumber: string | null; resume: boolean };
 
 export function parseReleaseMobileLocalArgs(args: readonly string[]): ReleaseMobileLocalOptions {
-  const options: ReleaseMobileLocalOptions = { dryRun: false, buildNumber: null };
+  const options: ReleaseMobileLocalOptions = { dryRun: false, buildNumber: null, resume: false };
   for (const arg of args) {
     // `bun run release:mobile:local -- --dry-run` passes the separator through.
     if (arg === "--") continue;
@@ -15,16 +15,19 @@ export function parseReleaseMobileLocalArgs(args: readonly string[]): ReleaseMob
       options.dryRun = true;
       continue;
     }
-    if (arg.startsWith("--build-number=")) {
-      const value = arg.slice("--build-number=".length);
+    const buildOption = ["--build-number=", "--from="].find((prefix) => arg.startsWith(prefix));
+    if (buildOption !== undefined) {
+      const value = arg.slice(buildOption.length);
       // Build 1 is already on App Store Connect, and each upload needs a larger number.
       if (!/^[1-9]\d*$/u.test(value) || value === "1") {
-        throw new Error(`--build-number must be digits only and larger than 1 (got "${value}").`);
+        throw new Error(`${buildOption.slice(0, -1)} must be digits only and larger than 1 (got "${value}").`);
       }
+      if (options.buildNumber !== null) throw new Error("Use only one of --build-number and --from.");
       options.buildNumber = value;
+      options.resume = buildOption === "--from=";
       continue;
     }
-    throw new Error(`Unknown option ${arg}. Use --dry-run or --build-number=<n>.`);
+    throw new Error(`Unknown option ${arg}. Use --dry-run, --build-number=<n> or --from=<build>.`);
   }
   return options;
 }
