@@ -30,13 +30,10 @@ import { agentRequest, agentScope } from "./agent-inputs";
 import { eventPayloadHandler, type IpcGroupHandlers } from "./define-ipc-group";
 import { routeToServer } from "./route-to-server";
 
-/** The device session of one desktop window on the host itself. */
 const LOCAL_SESSION_PREFIX = "local:";
 
-/** The body of one owner-call request to a joined server. */
 type OwnerCallRemoteBody = Record<string, never> | { callId: string } | OwnerCallDecisionInput | OwnerCallSettings;
 
-/** The part of `RemoteServerManager` that owner calls use. */
 export interface OwnerCallRemoteServers {
   supportsCapability(serverId: string, capability: typeof OWNER_CALLS_CAPABILITY): boolean;
   request<T>(
@@ -50,17 +47,11 @@ export interface OwnerCallRemoteServers {
 
 export interface OwnerCallIpcDependencies {
   ownerCalls: TeamApiOwnerCalls;
-  /** The current server owner of this computer's server; the desktop user here acts as that owner. */
   ownerMemberId: () => string | null;
   remoteServers: OwnerCallRemoteServers;
-  forwardChange(event: OwnerCallServerEvent): void;
+  forwardChange(eventForWindow: (windowContentsId: number) => OwnerCallServerEvent): void;
 }
 
-/**
- * Owner calls for the selected server. On this computer, each window is its own device session
- * (bound to its `WebContents`), so a closed or reloaded window ends the call it claimed. A joined
- * server gets the same requests through the Team API (`owner-calls-v1`).
- */
 export function ownerCallIpcHandlers({
   ownerCalls,
   ownerMemberId,
@@ -99,18 +90,20 @@ export function ownerCallIpcHandlers({
     requireRemoteSupport(serverId);
     return runCauseEffect(remoteServers.request(serverId, path, decode, { method: "POST", body }));
   };
-  const localView = (call: OwnerCall): OwnerCallView =>
-    ownerCalls.view(call, call.claimedBy?.startsWith(LOCAL_SESSION_PREFIX) ? call.claimedBy : null);
+  const windowView = (call: OwnerCall, windowContentsId: number): OwnerCallView =>
+    ownerCalls.view(call, `${LOCAL_SESSION_PREFIX}${windowContentsId}`);
 
   ownerCalls.subscribe((change) => {
     if (change.kind === "ring" && change.call.ownerMemberId !== ownerMemberId()) return;
-    const call = localView(change.call);
-    forwardChange({
-      serverId: LOCAL_SERVER_ID,
-      change: change.kind === "ring" ? { kind: "ring", call, silent: change.silent } : { kind: "state", call },
+    forwardChange((windowContentsId) => {
+      const call = windowView(change.call, windowContentsId);
+      return {
+        serverId: LOCAL_SERVER_ID,
+        change: change.kind === "ring" ? { kind: "ring", call, silent: change.silent } : { kind: "state", call },
+      };
     });
   });
-  remoteServers.on("ownerCall", (serverId, event) => forwardChange({ serverId, change: event.change }));
+  remoteServers.on("ownerCall", (serverId, event) => forwardChange(() => ({ serverId, change: event.change })));
 
   const callAction = (
     path: string,

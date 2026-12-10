@@ -479,7 +479,6 @@ interface AgentServiceEvents {
 }
 
 export interface AgentServiceOptions {
-  /** The current server owner, for agent calls to the owner. Null or absent when the host has no team. */
   ownerMemberId?: (() => string | null) | undefined;
   /** The clock of the automatic model choice (how long a provider thread has been quiet). Tests set it. */
   now?: () => number;
@@ -2696,12 +2695,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#routineTimer.suspend();
   }
 
-  /** Calls from agents to the server owner, for the host routes. */
   get ownerCalls(): OwnerCallService {
     return this.#ownerCalls;
   }
 
-  /** After start: ends calls that rang or were live before, and settles saved decisions. */
   recoverOwnerCalls(): Effect.Effect<void> {
     return this.#ownerCalls.recover();
   }
@@ -7866,7 +7863,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   respondToPrompt(input: RespondToPromptInput, responder?: PromptResponder): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#attention.respondToPrompt(input, responder).pipe(
-      // A chat answer ends the ring or call about the same question.
       Effect.tap(() => Effect.sync(() => this.#ownerCalls.questionClosed(input.requestId))),
       Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "respondToPrompt", cause: failure.cause })),
     );

@@ -882,7 +882,6 @@ export class TeamApiServer {
         if (connection.sessionId) this.#options.ownerCalls?.releaseSession(connection.sessionId);
       }
     }
-    // An owner change or a removed owner stops every ring and call of the former owner at once.
     this.#options.ownerCalls?.enforceOwner();
     this.#publishPresence();
   }
@@ -955,7 +954,6 @@ export class TeamApiServer {
     }
   }
 
-  /** Sends a ring or a call state only to the device sessions that may see it (`ownerCallEventFor`). */
   #sendOwnerCall(change: OwnerCallServiceChange): void {
     const ownerCalls = this.#options.ownerCalls;
     if (!ownerCalls) return;

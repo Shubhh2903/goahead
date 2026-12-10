@@ -28,9 +28,7 @@ export interface OwnerCallRow {
   agentId: string;
   threadId: string;
   turnId: string;
-  /** The JSON of the provider request id, so a numeric id comes back as a number. */
   requestIdJson: string;
-  /** JSON `{ "id": <question id>, "text": <question> }` of the source question. */
   questionJson: string;
   status: OwnerCallStatus;
   claimedBy: string | null;
@@ -111,10 +109,6 @@ export function ownerCallsWithStatus(
   return rows.flatMap((row) => decode(row) ?? []);
 }
 
-/**
- * Moves a call from one of `from` to a new state. Returns false when another writer moved it first,
- * which makes a claim atomic: the first device wins and the next one sees `false`.
- */
 export function moveOwnerCall(
   db: DatabaseSync,
   callId: string,
@@ -146,7 +140,6 @@ export function moveOwnerCall(
   return Number(result.changes) === 1;
 }
 
-/** The title of the call's thread, or null when it has none. */
 export function ownerCallThreadTitle(db: DatabaseSync, threadId: string): string | null {
   const row = databaseRow(db.prepare("SELECT title FROM projection_threads WHERE thread_id = ?").get(threadId));
   const title = row ? optionalStringColumn(row, "title") : null;
@@ -155,9 +148,7 @@ export function ownerCallThreadTitle(db: DatabaseSync, threadId: string): string
 
 export interface OwnerCallSettingsRow {
   enabled: boolean;
-  /** JSON array of agent ids. */
   agentIdsJson: string;
-  /** JSON `{ start, end, timeZone }`, or null for no quiet hours. */
   quietHoursJson: string | null;
 }
 

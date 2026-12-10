@@ -646,8 +646,9 @@ export function createRendererForwarders({
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.liveEvent, event);
   }
 
-  function forwardOwnerCallChange(event: OwnerCallServerEvent): void {
-    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.ownerCalls.changed, event);
+  function forwardOwnerCallChange(eventForWindow: (windowContentsId: number) => OwnerCallServerEvent): void {
+    for (const window of appWindows())
+      sendToRenderer(window, IPC_ENDPOINTS.ownerCalls.changed, eventForWindow(window.webContents.id));
   }
 
   function forwardProviderRuntimeStatus(snapshot: import("@openbot/contracts/ipc").ProviderRuntimeSnapshot): void {

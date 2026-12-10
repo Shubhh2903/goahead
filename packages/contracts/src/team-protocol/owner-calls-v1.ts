@@ -14,7 +14,6 @@ import { isDynamicRecord } from "../runtime-values";
 import { type AdminDecoder, adminRoute, empty, type OptionalRouteCodec } from "./admin-wire";
 import { decodeTeamProtocolV2Json } from "./webrtc-framing";
 
-/** Agents ring the server owner about one open chat question (plan 014). */
 export const OWNER_CALLS_CAPABILITY = "owner-calls-v1";
 
 export const OWNER_CALLS_ROUTES = {
@@ -36,7 +35,6 @@ export interface OwnerCallEvent {
   change: OwnerCallChange;
 }
 
-/** Checks a payload with its owner decoder and keeps only the decoded fields on the wire. */
 const json =
   (decode: (value: unknown) => unknown): AdminDecoder =>
   (value) =>
@@ -73,7 +71,6 @@ export function decodeOwnerCallStateResponse(value: unknown): OwnerCallView | nu
   return decodeNullableOwnerCallView(value.call);
 }
 
-/** Null for another event type. A malformed owner-call event throws, so the stream fails closed. */
 export function ownerCallEvent(value: unknown): OwnerCallEvent | null {
   if (!isDynamicRecord(value) || value.type !== OWNER_CALL_EVENT) return null;
   return { type: OWNER_CALL_EVENT, change: decodeOwnerCallChange(value.change) };

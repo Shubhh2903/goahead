@@ -494,7 +494,6 @@ export interface OpenBotToolRouterHooks {
   providerVersion(provider: AgentProvider): string | null;
 }
 
-/** The part of `OwnerCallService` that the router uses. */
 export interface OwnerCallInvites {
   invite(source: OwnerCallSource): unknown;
 }
@@ -540,7 +539,6 @@ export interface OpenBotToolRouterOptions {
   feedbackFacts?: FeedbackFacts | null | undefined;
   feedback?: AgentFeedback | null | undefined;
   feedbackWithdrawal?: FeedbackWithdrawal | undefined;
-  /** Places a call to the server owner about an open question, or null when calls are not available. */
   ownerCalls?: OwnerCallInvites | null | undefined;
   serverClaims?: AgentServerClaims | null | undefined;
   browserProfiles?: (() => AgentBrowserProfiles | null) | undefined;
@@ -1185,11 +1183,6 @@ export class OpenBotToolRouter {
       : mcpToolCallResponse(outcome.success.result);
   });
 
-  /**
-   * Asks the question in chat like `ask_user`; the chat question owns the decision. Then, when the
-   * question is pending, invites the server owner to a call about it. The host, not the tool call,
-   * picks the recipient, thread and turn.
-   */
   #requestOwnerCall(client: AgentClient, request: AppServerRequest, params: DynamicToolCallParams): void {
     const questionArguments = ownerCallQuestionArguments(params.arguments);
     if (!questionArguments) {

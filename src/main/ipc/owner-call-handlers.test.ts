@@ -53,6 +53,8 @@ function register(options: { owner?: string | null; remoteCapable?: boolean } = 
   });
   if (owner.id) ownerCalls.setSettings(owner.id, { enabled: true, agentIds: ["mira"], quietHours: null });
   const forwarded: OwnerCallServerEvent[] = [];
+  const windowEvents: Array<{ windowId: number; event: OwnerCallServerEvent }> = [];
+  const windowIds = [1, 2];
   const remoteRequests: Array<{ serverId: string; path: string; body: unknown }> = [];
   const remoteEvents = new EventEmitter();
   const handlers = ownerCallIpcHandlers({
@@ -66,7 +68,10 @@ function register(options: { owner?: string | null; remoteCapable?: boolean } = 
       },
       on: (name, listener) => remoteEvents.on(name, listener),
     },
-    forwardChange: (event) => forwarded.push(event),
+    forwardChange: (eventFor) => {
+      forwarded.push(eventFor(windowIds[0] ?? 0));
+      for (const windowId of windowIds) windowEvents.push({ windowId, event: eventFor(windowId) });
+    },
   });
   for (const [name, bind] of Object.entries(handlers.ownerCalls)) bind(`ownerCalls:${name}`);
   const call = (name: string, sender: FakeContents, payload: unknown, serverId = LOCAL_SERVER_ID) => {
@@ -83,7 +88,7 @@ function register(options: { owner?: string | null; remoteCapable?: boolean } = 
       questionId: "owner-call",
       question: "Which total?",
     });
-  return { ownerCalls, call, invite, forwarded, remoteRequests, remoteEvents };
+  return { ownerCalls, call, invite, forwarded, windowEvents, remoteRequests, remoteEvents };
 }
 
 describe("owner call IPC", () => {
@@ -102,6 +107,19 @@ describe("owner call IPC", () => {
     expect(ownerCalls.call("call-1")?.status).toBe("claimed");
     main.emit("destroyed");
     expect(ownerCalls.call("call-1")?.status).toBe("ended");
+  });
+
+  it("tells only the window that claimed the call that it holds the call", async () => {
+    const { call, invite, windowEvents } = register();
+    invite();
+    windowEvents.length = 0;
+    await call("claim", new FakeContents(2), "call-1");
+    expect(
+      windowEvents.map(({ windowId, event }) => ({ windowId, claimedHere: event.change.call.claimedHere })),
+    ).toEqual([
+      { windowId: 1, claimedHere: false },
+      { windowId: 2, claimedHere: true },
+    ]);
   });
 
   it("forwards a ring of this computer's server and a joined server's change to the renderer", () => {

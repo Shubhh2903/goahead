@@ -1,6 +1,5 @@
 import { isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
-/** The public states of a call from an agent to its server owner. */
 export const OWNER_CALL_STATES = [
   "ringing",
   "claimed",
@@ -37,11 +36,6 @@ export const OWNER_CALL_LIMITS = {
   timeZone: 128,
 } as const;
 
-/**
- * One call as an authorized device sees it. `callId` is opaque; a device reads the current state
- * with it after a reconnect. `claimedHere` is true only on the device session that claimed it.
- * `test` marks a test ring: it stays on the device that asked for it and has no task.
- */
 export interface OwnerCallView {
   callId: string;
   agentId: string;
@@ -60,14 +54,12 @@ export type OwnerCallResult =
   | { ok: true; call: OwnerCallView }
   | { ok: false; reason: OwnerCallRefusal; call: OwnerCallView | null };
 
-/** Local wall-clock times `HH:MM` in the owner's time zone. An overnight range wraps past midnight. */
 export interface OwnerCallQuietHours {
   start: string;
   end: string;
   timeZone: string;
 }
 
-/** Off by default. Only the named agents can ring, and none during quiet hours. */
 export interface OwnerCallSettings {
   enabled: boolean;
   agentIds: string[];
@@ -81,12 +73,10 @@ export interface OwnerCallDecisionInput {
   decision: string;
 }
 
-/** `ring` starts a ring (silently while the owner is on another call); `state` changes or clears it. */
 export type OwnerCallChange =
   | { kind: "ring"; call: OwnerCallView; silent: boolean }
   | { kind: "state"; call: OwnerCallView };
 
-/** An owner-call change from one server, as the main process sends it to the renderer. */
 export interface OwnerCallServerEvent {
   serverId: string;
   change: OwnerCallChange;
@@ -203,7 +193,6 @@ export function decodeOwnerCallServerEvent(value: unknown): OwnerCallServerEvent
   return { serverId: value.serverId, change: decodeOwnerCallChange(value.change) };
 }
 
-/** True when `at` falls in the quiet hours, read on the owner's clock. Equal start and end mean no quiet hours. */
 export function isOwnerCallQuietTime(quietHours: OwnerCallQuietHours | null, at: Date): boolean {
   if (!quietHours || quietHours.start === quietHours.end) return false;
   const parts = new Intl.DateTimeFormat("en-GB", {

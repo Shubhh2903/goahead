@@ -24,14 +24,11 @@ const PATHS: ReadonlySet<string> = new Set(Object.values(OWNER_CALLS_ROUTES));
 
 export interface OwnerCallsRouteOptions {
   ownerCalls: TeamApiOwnerCalls | undefined;
-  /** The actual server owner, read at each request: ownership can change during a call. */
   ownerMemberId(): string | null;
   hiddenAgentIds: ReadonlySet<string>;
-  /** True while this device session has a live event connection, so it can hear the call state. */
   hasEventConnection(teamSessionId: string, memberId: string): boolean;
 }
 
-/** The wire result for one device: its own claim shows as `claimedHere`. */
 export function ownerCallWireResult(
   ownerCalls: Pick<TeamApiOwnerCalls, "call" | "view">,
   callId: string,
@@ -43,10 +40,6 @@ export function ownerCallWireResult(
   return { ok: false, reason: result.reason, call: current ? ownerCalls.view(current, sessionId) : null };
 }
 
-/**
- * The event that one device session receives for a change, or null when the session may not see it.
- * Only the call's owner hears its state; a new ring goes only to the current owner.
- */
 export function ownerCallEventFor(
   ownerCalls: Pick<TeamApiOwnerCalls, "view">,
   change: OwnerCallServiceChange,

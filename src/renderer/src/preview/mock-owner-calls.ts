@@ -15,10 +15,6 @@ interface MockOwnerCallAgent {
 
 const RING_MS = 60_000;
 
-/**
- * Owner calls for the preview and Storybook: the first agent rings about the weekly sales report.
- * Claim, decline, end and confirm move the call like the host does, and a test ring stays local.
- */
 export function mockOwnerCalls(agents: () => readonly MockOwnerCallAgent[]): OpenBotDesktopApi["ownerCalls"] {
   const listeners = new Set<(event: OwnerCallServerEvent) => void>();
   const agent = agents()[0] ?? { id: "mira", name: "Mira" };

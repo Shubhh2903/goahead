@@ -243,7 +243,6 @@ describe("OwnerCallService", () => {
   });
 
   it("places no call during quiet hours on the owner's clock", () => {
-    // 10:00 UTC is 15:30 in Kolkata.
     const quiet = { start: "15:00", end: "16:00", timeZone: "Asia/Kolkata" };
     const { service, clock } = harness({ settings: { ...ON, quietHours: quiet } });
     expect(service.invite(source)).toBeNull();
@@ -327,6 +326,17 @@ describe("OwnerCallService", () => {
     expect(service.call("call-1")?.status).toBe("ringing");
     owner.id = "member-new-owner";
     service.enforceOwner();
+    expect(service.call("call-1")?.status).toBe("missed");
+    expect(service.call("call-2")?.status).toBe("ended");
+    expect(changes.slice(-2).map((change) => change.call.status)).toEqual(["missed", "ended"]);
+  });
+
+  it("ends every active call when the owner changes, even when the member id stays", () => {
+    const { service, changes } = harness();
+    service.invite(source);
+    service.invite({ ...source, requestId: 7 });
+    service.claim("call-2", { memberId: "member-owner", sessionId: "phone" });
+    service.ownerChanged();
     expect(service.call("call-1")?.status).toBe("missed");
     expect(service.call("call-2")?.status).toBe("ended");
     expect(changes.slice(-2).map((change) => change.call.status)).toEqual(["missed", "ended"]);

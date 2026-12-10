@@ -197,6 +197,8 @@ export class TeamStore {
     { member: TeamMemberSummary; sessionId: string; createdAt: string; sessionExpiresAt: string }
   >();
   #writeChain: Deferred.Deferred<void> | null = null;
+  readonly #ownerListeners = new Set<() => void>();
+  #ownerKey: string | null | undefined = undefined;
   #unreadableFile = false;
   #readOnly = false;
 
@@ -291,6 +293,7 @@ export class TeamStore {
           : this.#file.hosts.find((host) => ownerAccountId(host) === activeAccountId)) ?? null;
       if (migrated) yield* this.#persistFileEffect();
       if (this.#state) yield* this.#pruneEffect();
+      this.#noticeOwner();
     },
     Effect.provide(TeamStoreFiles.layer),
     Effect.uninterruptible,
@@ -344,6 +347,24 @@ export class TeamStore {
 
   unbindActiveHost(): void {
     this.#state = null;
+    this.#noticeOwner();
+  }
+
+  onOwnerChange(listener: () => void): () => void {
+    this.#ownerListeners.add(listener);
+    return () => {
+      this.#ownerListeners.delete(listener);
+    };
+  }
+
+  #noticeOwner(): void {
+    const owner = this.#state ? hostOwner(this.#state) : undefined;
+    const key = owner ? JSON.stringify([this.#state?.serverId, owner.id, owner.accountId ?? null]) : null;
+    if (key === this.#ownerKey) return;
+    const known = this.#ownerKey !== undefined;
+    this.#ownerKey = key;
+    if (!known) return;
+    for (const listener of this.#ownerListeners) listener();
   }
 
   readonly deactivate = Effect.fn("TeamStore.deactivate")(
@@ -1540,6 +1561,7 @@ export class TeamStore {
       if (previous) yield* Deferred.await(previous);
       const content = yield* remoteDecode(() => `${JSON.stringify(snapshot)}\n`);
       yield* TeamStoreFiles.use((files) => files.write(this.#path, content));
+      this.#noticeOwner();
     }).pipe(
       Effect.ensuring(
         Effect.gen({ self: this }, function* () {

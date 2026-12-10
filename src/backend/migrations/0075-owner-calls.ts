@@ -1,11 +1,5 @@
 import type { OpenBotMigration } from "./migration";
 
-// Calls that an agent places to its server owner about one open chat question (plan 014). A call
-// never owns the decision: the question in its thread does. `source_key` names that question, so a
-// repeated request returns the same call. `decision_receipt` keeps only the redacted decision text.
-// No audio is stored. A call goes with its thread. `owner_call_settings` keeps each owner's choice:
-// calls are off until the owner turns them on, so a new owner starts with calls off.
-// `agent_ids` is a JSON array; `quiet_hours` is JSON `{ start, end, timeZone }` or NULL.
 export const OWNER_CALLS_SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS owner_calls (
     call_id TEXT PRIMARY KEY CHECK(length(call_id) > 0),
@@ -36,7 +30,6 @@ export const OWNER_CALLS_SCHEMA_SQL = `
   );
 `;
 
-/** The tables right after migration 75, for the migration tests of earlier versions. */
 export const OWNER_CALL_TABLES_AFTER_MIGRATION: Record<string, never[]> = {
   owner_call_settings: [],
   owner_calls: [],
@@ -45,7 +38,5 @@ export const OWNER_CALL_TABLES_AFTER_MIGRATION: Record<string, never[]> = {
 export const migration: OpenBotMigration = {
   version: 75,
   name: "owner-calls",
-  // Only creates tables and indexes, so no foreign-key pause and no vacuum. A release before
-  // this version refuses the database (`NewerDatabaseError`).
   up: (db) => db.exec(OWNER_CALLS_SCHEMA_SQL),
 };

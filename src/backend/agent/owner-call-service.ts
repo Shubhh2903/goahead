@@ -23,10 +23,8 @@ import {
 } from "../database/owner-calls";
 import { withTransaction } from "../database/sqlite-transaction";
 
-/** The open chat question that a call is about. The question, not the call, owns the decision. */
 export interface OwnerCallSource {
   agentId: string;
-  /** The public thread id of the question. */
   threadId: string;
   turnId: string;
   requestId: string | number;
@@ -50,7 +48,6 @@ export interface OwnerCall {
   createdAt: string;
 }
 
-/** The chat question side: whether it still waits, and how to answer it through its own handler. */
 export interface OwnerCallQuestions {
   isOpen(requestId: string | number): boolean;
   answer(requestId: string | number, answers: Record<string, string[]>): Effect.Effect<void, unknown>;
@@ -58,18 +55,14 @@ export interface OwnerCallQuestions {
 
 export interface OwnerCallServiceOptions {
   database: () => DatabaseSync;
-  /** The current server owner. Read at each use: ownership can change while a call rings. */
   ownerMemberId: () => string | null;
   questions: OwnerCallQuestions;
   now: () => Date;
   newId: () => string;
-  /** How long a call rings before it is missed. */
   ringMs?: number;
-  /** The shown name of an agent, or null when the agent is gone. */
   agentName?: (agentId: string) => string | null;
 }
 
-/** A new ring (silent while the owner is on another call), or a changed call that clears or updates rings. */
 export type OwnerCallServiceChange =
   | { kind: "ring"; call: OwnerCall; silent: boolean }
   | { kind: "state"; call: OwnerCall };
@@ -128,11 +121,6 @@ function toCall(row: OwnerCallRow): OwnerCall {
   };
 }
 
-/**
- * Calls from an agent to its server owner about one open chat question (plan 014, step 1).
- * A call never answers the question by itself: declining, ending or missing it leaves the question
- * open in chat, and a confirmed decision reaches the question through its own handler exactly once.
- */
 export class OwnerCallService {
   readonly #options: OwnerCallServiceOptions;
   readonly #listeners = new Set<(change: OwnerCallServiceChange) => void>();
@@ -149,7 +137,6 @@ export class OwnerCallService {
     return this.#options.now().toISOString();
   }
 
-  /** Listens for new rings and for changed calls. Returns the function that stops it. */
   subscribe(listener: (change: OwnerCallServiceChange) => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -159,7 +146,6 @@ export class OwnerCallService {
     for (const listener of this.#listeners) listener(change);
   }
 
-  /** Moves a call like `moveOwnerCall`, and tells the listeners when it moved. */
   #move(callId: string, from: readonly OwnerCallStatus[], change: Parameters<typeof moveOwnerCall>[3]): boolean {
     if (!moveOwnerCall(this.#db, callId, from, change)) return false;
     const call = this.call(callId);
@@ -167,7 +153,6 @@ export class OwnerCallService {
     return true;
   }
 
-  /** Marks each ringing call past its time limit as missed. */
   #expire(): void {
     const now = this.#now();
     for (const row of ownerCallsWithStatus(this.#db, ["ringing"])) {
@@ -175,7 +160,6 @@ export class OwnerCallService {
     }
   }
 
-  /** The current owner's settings. Calls are off until that owner turns them on. */
   settings(): OwnerCallSettings {
     const owner = this.#options.ownerMemberId();
     const row = owner ? ownerCallSettingsRow(this.#db, owner) : null;
@@ -191,7 +175,6 @@ export class OwnerCallService {
     }
   }
 
-  /** Saves the settings of the current owner. Null when the member is not the current owner. */
   setSettings(memberId: string, settings: OwnerCallSettings): OwnerCallSettings | null {
     if (memberId !== this.#options.ownerMemberId()) return null;
     saveOwnerCallSettingsRow(
@@ -207,7 +190,6 @@ export class OwnerCallService {
     return this.settings();
   }
 
-  /** True when the owner lets this agent ring now. */
   #mayRing(agentId: string): boolean {
     const settings = this.settings();
     return (
@@ -217,7 +199,6 @@ export class OwnerCallService {
     );
   }
 
-  /** A call as the device with this session sees it. */
   view(call: OwnerCall, sessionId: string | null): OwnerCallView {
     return {
       callId: call.callId,
@@ -234,10 +215,6 @@ export class OwnerCallService {
     };
   }
 
-  /**
-   * A test ring for the device that asks: it is not saved, reaches no other device and has no task.
-   * Null when the member is not the current owner.
-   */
   testRing(memberId: string): OwnerCallView | null {
     if (memberId !== this.#options.ownerMemberId()) return null;
     const now = this.#options.now();
@@ -256,10 +233,6 @@ export class OwnerCallService {
     };
   }
 
-  /**
-   * Creates the call for an open question, or returns the one that exists. `ring` is false for a
-   * repeated request and while the owner is already on another call.
-   */
   invite(source: OwnerCallSource): { call: OwnerCall; ring: boolean } | null {
     const ownerMemberId = this.#options.ownerMemberId();
     if (!ownerMemberId || !this.#mayRing(source.agentId)) return null;
@@ -299,7 +272,6 @@ export class OwnerCallService {
     return row ? toCall(row) : null;
   }
 
-  /** The calls that ring for this owner now. */
   pending(ownerMemberId: string): OwnerCall[] {
     if (ownerMemberId !== this.#options.ownerMemberId()) return [];
     this.#expire();
@@ -308,14 +280,12 @@ export class OwnerCallService {
       .map(toCall);
   }
 
-  /** False, after it ends the call, when the call's question no longer waits (chat answered it). */
   #questionOpen(row: OwnerCallRow): boolean {
     if (this.#options.questions.isOpen(decodeRequestId(row.requestIdJson))) return true;
     this.#move(row.callId, ACTIVE, { status: "ended", updatedAt: this.#now() });
     return false;
   }
 
-  /** The question was answered or went away: its ring or live call ends; nothing else changes. */
   questionClosed(requestId: string | number): void {
     const json = JSON.stringify(requestId);
     const now = this.#now();
@@ -324,7 +294,6 @@ export class OwnerCallService {
     }
   }
 
-  /** A device session ended (sign-out, closed window, lost connection): its live call ends. */
   releaseSession(sessionId: string): void {
     const now = this.#now();
     for (const row of ownerCallsWithStatus(this.#db, ["claimed"])) {
@@ -332,15 +301,19 @@ export class OwnerCallService {
     }
   }
 
-  /**
-   * After an owner change or the end of the owner's access: every ring and call of a member who is
-   * not the current owner stops. The question stays open in chat.
-   */
   enforceOwner(): void {
     const owner = this.#options.ownerMemberId();
+    this.#stopActive((row) => row.ownerMemberId !== owner);
+  }
+
+  ownerChanged(): void {
+    this.#stopActive(() => true);
+  }
+
+  #stopActive(shouldStop: (row: OwnerCallRow) => boolean): void {
     const now = this.#now();
     for (const row of ownerCallsWithStatus(this.#db, ACTIVE)) {
-      if (row.ownerMemberId === owner) continue;
+      if (!shouldStop(row)) continue;
       this.#move(row.callId, [row.status], {
         status: row.status === "ringing" ? "missed" : "ended",
         updatedAt: now,
@@ -348,7 +321,6 @@ export class OwnerCallService {
     }
   }
 
-  /** Checks that the member is the current owner and the call is theirs. */
   #owned(callId: string, memberId: string): OwnerCallRow | OwnerCallRefusal {
     this.#expire();
     const row = ownerCallById(this.#db, callId);
@@ -369,7 +341,6 @@ export class OwnerCallService {
     return call ? { ok: true, call } : { ok: false, reason: "unknown" };
   }
 
-  /** The first valid claim wins; every other device sees `claimed`. */
   claim(callId: string, device: OwnerCallDevice): OwnerCallResult {
     const row = this.#owned(callId, device.memberId);
     if (typeof row === "string") return { ok: false, reason: row };
@@ -402,11 +373,6 @@ export class OwnerCallService {
     return this.#result(callId);
   }
 
-  /**
-   * Saves the owner's decision, then answers the original question once. A repeated confirmation
-   * returns the delivered call. A decision saved before a failed delivery stays `confirmed` for
-   * `recover`.
-   */
   confirm(callId: string, input: OwnerCallDevice & { decision: string }): Effect.Effect<OwnerCallResult> {
     return Effect.suspend(() => {
       const row = this.#owned(callId, input.memberId);
@@ -445,11 +411,6 @@ export class OwnerCallService {
     });
   }
 
-  /**
-   * After a restart: a confirmed decision whose question still waits is delivered once. One whose
-   * question is gone stays `unresolved` with its receipt, so its thread can show it and nothing
-   * answers twice. A call that rang or was live before the restart has ended.
-   */
   recover(): Effect.Effect<void> {
     return Effect.suspend(() => {
       const now = this.#now();

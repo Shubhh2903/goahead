@@ -94,7 +94,6 @@ describe("owner-calls-v1", () => {
 
   it("reads quiet hours on the owner's clock, also across midnight", () => {
     const overnight = { start: "22:00", end: "07:00", timeZone: "Asia/Kolkata" };
-    // 17:00 UTC is 22:30 in Kolkata; 02:00 UTC is 07:30.
     expect(isOwnerCallQuietTime(overnight, new Date("2026-12-10T17:00:00Z"))).toBe(true);
     expect(isOwnerCallQuietTime(overnight, new Date("2026-12-10T02:00:00Z"))).toBe(false);
     const day = { start: "09:00", end: "17:00", timeZone: "UTC" };

@@ -279,7 +279,6 @@ export const pendingOwnerCalls = Effect.fn("TeamClient.pendingOwnerCalls")(funct
   return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.pending, decodeOwnerCallsPendingResponse, {}));
 });
 
-/** The current state of one call by its opaque id, for example after a reconnect. */
 export const ownerCallState = Effect.fn("TeamClient.ownerCallState")(function* (
   request: TeamApiRequest,
   callId: string,
@@ -301,7 +300,6 @@ export const declineOwnerCall = Effect.fn("TeamClient.declineOwnerCall")(functio
   return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.decline, decodeOwnerCallResult, { callId }));
 });
 
-/** Ends a ring or a live call, also after the media connection failed. The question stays open in chat. */
 export const endOwnerCall = Effect.fn("TeamClient.endOwnerCall")(function* (
   request: TeamApiRequest,
   callId: string,
@@ -340,7 +338,6 @@ export const changeOwnerCallSettings = Effect.fn("TeamClient.changeOwnerCallSett
   );
 });
 
-/** A test ring for this device only. It creates no call and no task. */
 export const testOwnerCallRing = Effect.fn("TeamClient.testOwnerCallRing")(function* (
   request: TeamApiRequest,
 ): Effect.fn.Return<OwnerCallView, TeamRequestError> {
