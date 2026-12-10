@@ -7,12 +7,16 @@ import { Textarea } from "../../form";
 import { PhoneCall, PhoneIncoming, PhoneMissed, PhoneOff, ShieldCheck } from "../../icons";
 import { useText } from "../../text";
 
+export interface OwnerCallContext {
+  channelName: string | null;
+  approval: boolean;
+}
+
 export interface OwnerCallCardProps {
   call: OwnerCallView;
   phase: OwnerCallPhase;
   serverName: string;
-  channelName: string | null;
-  approval: boolean;
+  context: OwnerCallContext | null;
   busy: boolean;
   error: string | null;
   onAnswer: () => void;
@@ -88,10 +92,13 @@ export function OwnerCallCard(props: OwnerCallCardProps) {
     return <PhoneOff aria-hidden="true" />;
   };
 
+  const channelName = () => props.context?.channelName ?? null;
+  const answerable = () => live() && props.context !== null;
+
   function confirm(): void {
     const text = decision();
-    if (!text || props.busy) return;
-    if (props.channelName !== null && !answer.reviewing) {
+    if (!text || props.busy || !props.context) return;
+    if (props.context.channelName !== null && !answer.reviewing) {
       setAnswer((state) => {
         state.reviewing = true;
       });
@@ -134,7 +141,12 @@ export function OwnerCallCard(props: OwnerCallCardProps) {
           </p>
         )}
       </Show>
-      <Show when={live() && props.approval}>
+      <Show when={live() && props.context === null}>
+        <p class="owner-call-card-status" role="note">
+          {t("chat.ownerCall.contextUnknown", { server: props.serverName })}
+        </p>
+      </Show>
+      <Show when={live() && props.context?.approval}>
         <div class="owner-call-card-approval">
           <ShieldCheck aria-hidden="true" />
           <p>{t("chat.ownerCall.approvalNote")}</p>
@@ -143,9 +155,9 @@ export function OwnerCallCard(props: OwnerCallCardProps) {
           </Button>
         </div>
       </Show>
-      <Show when={live()}>
+      <Show when={answerable()}>
         <Switch>
-          <Match when={answer.reviewing && props.channelName}>
+          <Match when={answer.reviewing && channelName()}>
             {(channel) => (
               <div class="owner-call-card-share">
                 <p>{t("chat.ownerCall.channelPreview", { channel: channel() })}</p>
@@ -183,9 +195,9 @@ export function OwnerCallCard(props: OwnerCallCardProps) {
             {t("chat.ownerCall.answer")}
           </Button>
         </Show>
-        <Show when={live()}>
+        <Show when={answerable()}>
           <Show
-            when={answer.reviewing && props.channelName}
+            when={answer.reviewing && channelName()}
             fallback={
               <Button type="button" size="sm" disabled={props.busy || !decision()} onClick={confirm}>
                 {t("chat.ownerCall.confirm")}

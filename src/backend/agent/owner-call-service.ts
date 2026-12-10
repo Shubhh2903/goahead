@@ -87,6 +87,8 @@ export type OwnerCallResult = { ok: true; call: OwnerCall } | { ok: false; reaso
 const DEFAULT_RING_MS = 60_000;
 const TEST_AGENT_ID = "owner-call-test";
 const ACTIVE: readonly OwnerCallStatus[] = ["ringing", "claimed"];
+const OUTCOMES: readonly OwnerCallStatus[] = ["confirmed", "unresolved"];
+const OUTCOME_SHOWN_MS = 24 * 60 * 60 * 1_000;
 
 function sourceKey(source: Pick<OwnerCallSource, "agentId" | "requestId">): string {
   return `${source.agentId}:${JSON.stringify(source.requestId)}`;
@@ -277,9 +279,12 @@ export class OwnerCallService {
   pending(ownerMemberId: string): OwnerCall[] {
     if (ownerMemberId !== this.#options.ownerMemberId()) return [];
     this.#expire();
-    return ownerCallsWithStatus(this.#db, ["ringing"], ownerMemberId)
-      .filter((row) => this.#questionOpen(row))
-      .map(toCall);
+    const ringing = ownerCallsWithStatus(this.#db, ["ringing"], ownerMemberId).filter((row) => this.#questionOpen(row));
+    const since = this.#options.now().getTime() - OUTCOME_SHOWN_MS;
+    const outcomes = ownerCallsWithStatus(this.#db, OUTCOMES, ownerMemberId).filter(
+      (row) => Date.parse(row.updatedAt) >= since,
+    );
+    return [...ringing, ...outcomes].map(toCall);
   }
 
   #questionOpen(row: OwnerCallRow): boolean {

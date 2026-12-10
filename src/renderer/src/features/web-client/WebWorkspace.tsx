@@ -2918,10 +2918,16 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           <OwnerCallsLayer
             store={ownerCallStore}
             serverName={(serverId) => servers().find((item) => item.id === serverId)?.name ?? ""}
-            channelName={(target) =>
-              channels.state.channels.find((channel) => channel.threads?.some(callInThread(target)))?.name ?? null
+            context={(target) =>
+              target.serverId === server()?.id && channels.state.listed
+                ? {
+                    channelName:
+                      channels.state.channels.find((channel) => channel.threads?.some(callInThread(target)))?.name ??
+                      null,
+                    approval: workspace.state.approvals.some(callInThread(target)),
+                  }
+                : null
             }
-            hasApproval={(target) => workspace.state.approvals.some(callInThread(target))}
             onOpenThread={openOwnerCallThread}
           />
           <div

@@ -9,6 +9,7 @@ import {
 import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
 import {
   type AndroidNotificationRelayPush,
+  NOTIFICATION_LIFETIME_SECONDS,
   NOTIFICATION_SEALED_LIMIT,
   type NotificationRelayPush,
   type NotificationSound,
@@ -377,7 +378,7 @@ export class PushNotificationService {
     }
   });
 
-  ownerCallRing(call: { ownerMemberId: string; agentId: string; threadId: string }): void {
+  ownerCallRing(call: { ownerMemberId: string; agentId: string; threadId: string; expiresAt: string }): void {
     const now = this.#now();
     for (const registration of this.#registrations.values()) {
       const { stored } = registration;
@@ -396,8 +397,9 @@ export class PushNotificationService {
         title: translate("notification.ownerCall.title"),
         body,
       };
+      const expiresAt = Math.floor(Date.parse(call.expiresAt) / 1_000);
       Effect.runFork(
-        this.#send(registration, content, body).pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
+        this.#send(registration, content, body, expiresAt).pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
       );
     }
   }
@@ -456,6 +458,7 @@ export class PushNotificationService {
     registration: Registration,
     content: PushNotificationContent,
     shortBody: string,
+    expiresAt?: number,
   ) {
     const { stored, keys } = registration;
     let sealed = sealPushNotification(content, keys, this.#options.randomBytes(LIVE_ACTIVITY_NONCE_BYTES));
@@ -463,7 +466,7 @@ export class PushNotificationService {
       const short = { ...content, title: content.title.slice(0, 64), body: shortBody };
       sealed = sealPushNotification(short, keys, this.#options.randomBytes(LIVE_ACTIVITY_NONCE_BYTES));
     }
-    const request = relayRequest(stored, sealed, Math.floor(this.#now() / 1_000));
+    const request = relayRequest(stored, sealed, Math.floor(this.#now() / 1_000), expiresAt);
     if (!request) return;
     for (let attempt = 0; ; attempt += 1) {
       const result = yield* Effect.result(this.#options.send(request));
@@ -576,14 +579,21 @@ function relayRequest(
   stored: StoredPushRegistration,
   sealed: string,
   timestamp: number,
+  expiresAt?: number,
 ): NotificationRelayRequest | null {
   const { sessionId, value } = stored;
   const sound = soundOf(value);
+  const expiry =
+    expiresAt === undefined
+      ? {}
+      : { expiresAt: Math.min(Math.max(expiresAt, timestamp), timestamp + NOTIFICATION_LIFETIME_SECONDS) };
   if (stored.platform === "android") {
-    return { platform: "android", push: { token: stored.value.token, sessionId, sealed, sound, timestamp } };
+    return { platform: "android", push: { token: stored.value.token, sessionId, sealed, sound, timestamp, ...expiry } };
   }
   const { token, environment } = stored.value;
-  return token === null ? null : { platform: "ios", push: { token, environment, sessionId, sealed, sound, timestamp } };
+  return token === null
+    ? null
+    : { platform: "ios", push: { token, environment, sessionId, sealed, sound, timestamp, ...expiry } };
 }
 
 function heldEventUnseen(

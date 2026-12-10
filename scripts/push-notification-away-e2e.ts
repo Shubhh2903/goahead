@@ -451,6 +451,7 @@ try {
         agentId: AGENT_A,
         threadId: "agent-a-report",
         question: "Gross or net sales?",
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
       };
       phones.ownerCallRing({ ...call, ownerMemberId: "someone-else" });
       phones.ownerCallRing(call);
@@ -465,6 +466,12 @@ try {
       assert.equal(content?.threadId, "agent-a-report");
       assert.equal(content?.title, "GoAhead agent call");
       assert.ok(!content?.body.includes("Gross"), "The call alert showed the question.");
+      const alert = sent.slice(from).find((request) => request.push.sessionId === ANDROID);
+      assert.equal(
+        alert?.push.expiresAt,
+        Math.floor(Date.parse(call.expiresAt) / 1_000),
+        "The call alert lives longer than the ring.",
+      );
       return { said, content };
     },
   );

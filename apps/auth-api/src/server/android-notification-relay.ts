@@ -3,6 +3,8 @@ import {
   NOTIFICATION_SEALED_LIMIT,
   NOTIFICATION_SOUNDS,
   type NotificationSound,
+  notificationExpiresAt,
+  notificationExpiryValid,
 } from "@openbot/contracts/notification-relay";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { ANDROID_PUSH_TOKEN_PATTERN } from "@openbot/contracts/team-protocol/push-notifications-android-v1";
@@ -22,7 +24,6 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const MESSAGING_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 const ASSERTION_LIFETIME_SECONDS = 60 * 60;
 const TOKEN_MARGIN_SECONDS = 5 * 60;
-const NOTIFICATION_LIFETIME = "86400s";
 const REQUEST_TIMEOUT_MS = 5_000;
 const GONE_ERRORS = new Set(["UNREGISTERED", "SENDER_ID_MISMATCH"]);
 
@@ -142,13 +143,13 @@ function notificationMessage(push: AndroidNotificationRelayPush) {
     message: {
       token: push.token,
       data: { sealed: push.sealed, ...(push.sound === null ? {} : { sound: push.sound }) },
-      android: { priority: "HIGH", ttl: NOTIFICATION_LIFETIME },
+      android: { priority: "HIGH", ttl: `${notificationExpiresAt(push) - push.timestamp}s` },
     },
   };
 }
 
 export function readAndroidNotificationRelayPush(body: DynamicRecord): AndroidNotificationRelayPush | null {
-  const { token, sessionId, sealed, sound, timestamp } = body;
+  const { token, sessionId, sealed, sound, timestamp, expiresAt } = body;
   if (!isString(token) || !ANDROID_PUSH_TOKEN_PATTERN.test(token)) return null;
   if (!isString(sessionId) || !sessionId || sessionId.length > 128) return null;
   if (!isString(sealed) || !sealed || sealed.length > NOTIFICATION_SEALED_LIMIT || !/^[A-Za-z0-9_-]+$/u.test(sealed)) {
@@ -156,7 +157,8 @@ export function readAndroidNotificationRelayPush(body: DynamicRecord): AndroidNo
   }
   if (!isSound(sound)) return null;
   if (typeof timestamp !== "number" || !Number.isSafeInteger(timestamp) || timestamp <= 0) return null;
-  return { token, sessionId, sealed, sound, timestamp };
+  if (!notificationExpiryValid(expiresAt, timestamp)) return null;
+  return { token, sessionId, sealed, sound, timestamp, ...(expiresAt === undefined ? {} : { expiresAt }) };
 }
 
 function isSound(value: unknown): value is NotificationSound | null {

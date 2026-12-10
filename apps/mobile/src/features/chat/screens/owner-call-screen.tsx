@@ -140,6 +140,18 @@ export function OwnerCallScreen() {
   }, [actions, callId, serverId]);
 
   const { call } = state;
+  const ringEndsAt = call?.state === "ringing" ? Date.parse(call.expiresAt) : null;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (ringEndsAt === null) return;
+    const wait = ringEndsAt - Date.now();
+    if (wait <= 0) {
+      setNow(Date.now());
+      return;
+    }
+    const timer = setTimeout(() => setNow(Date.now()), wait);
+    return () => clearTimeout(timer);
+  }, [ringEndsAt]);
   const live = call?.state === "claimed" && call.claimedHere;
   const notice: OwnerCallNotice | null = !allowed && live ? "access-ended" : state.notice;
 
@@ -153,7 +165,7 @@ export function OwnerCallScreen() {
       </>
     );
 
-  const phase = ownerCallPhase(call, notice);
+  const phase = ownerCallPhase(call, notice, now);
   const target = { serverId, agentId: call.agentId, threadId: call.threadId };
   const channel = channels.find((candidate) =>
     candidate.threads?.some((thread) => thread.agentId === call.agentId && thread.threadId === call.threadId),

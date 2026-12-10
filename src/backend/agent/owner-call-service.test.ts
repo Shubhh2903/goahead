@@ -219,6 +219,25 @@ describe("OwnerCallService", () => {
     expect(gone.service.call("call-1")).toMatchObject({ status: "unresolved", decisionReceipt: "Net" });
   });
 
+  it("lists a saved decision that did not resume its task with the owner's pending calls for a day", async () => {
+    const { service, open, clock, owner } = harness({ failAnswer: true });
+    service.invite(source);
+    service.claim("call-1", { memberId: "member-owner", sessionId: "phone" });
+    await run(service.confirm("call-1", { memberId: "member-owner", sessionId: "phone", decision: "Net" }));
+    expect(service.pending("member-owner")).toMatchObject([{ callId: "call-1", status: "confirmed" }]);
+    open.clear();
+    await run(service.recover());
+    expect(service.pending("member-owner")).toMatchObject([
+      { callId: "call-1", status: "unresolved", decisionReceipt: "Net" },
+    ]);
+    expect(service.pending("member-other")).toEqual([]);
+    clock.ms += 25 * 60 * 60 * 1_000;
+    expect(service.pending("member-owner")).toEqual([]);
+    clock.ms -= 25 * 60 * 60 * 1_000;
+    owner.id = "member-new";
+    expect(service.pending("member-owner")).toEqual([]);
+  });
+
   it("keeps a numeric request id as a number", async () => {
     const { service, answered } = harness();
     service.invite({ ...source, requestId: 7 });

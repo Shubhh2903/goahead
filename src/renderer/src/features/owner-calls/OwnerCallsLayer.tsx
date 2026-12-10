@@ -1,4 +1,4 @@
-import { OwnerCallCard, OwnerCallStack } from "@openbot/ui/features/conversation/OwnerCallCard";
+import { OwnerCallCard, type OwnerCallContext, OwnerCallStack } from "@openbot/ui/features/conversation/OwnerCallCard";
 import { For } from "solid-js";
 import { entryPhase, type OwnerCallEntry, type OwnerCallsStore } from "./stores/owner-calls-store";
 
@@ -11,10 +11,11 @@ export interface OwnerCallTarget {
 export interface OwnerCallsLayerProps {
   store: OwnerCallsStore;
   serverName: (serverId: string) => string;
-  channelName: (target: OwnerCallTarget) => string | null;
-  hasApproval: (target: OwnerCallTarget) => boolean;
+  context: (target: OwnerCallTarget) => OwnerCallContext | null;
   onOpenThread: (target: OwnerCallTarget) => void;
 }
+
+const NO_CONTEXT: OwnerCallContext = { channelName: null, approval: false };
 
 function target(entry: OwnerCallEntry): OwnerCallTarget {
   return { serverId: entry.serverId, agentId: entry.call.agentId, threadId: entry.call.threadId };
@@ -29,8 +30,7 @@ export function OwnerCallsLayer(props: OwnerCallsLayerProps) {
             call={entry().call}
             phase={entryPhase(entry())}
             serverName={props.serverName(entry().serverId)}
-            channelName={entry().call.test ? null : props.channelName(target(entry()))}
-            approval={!entry().call.test && props.hasApproval(target(entry()))}
+            context={entry().call.test ? NO_CONTEXT : props.context(target(entry()))}
             busy={entry().busy}
             error={entry().error}
             onAnswer={() => void props.store.answer(entry().key)}

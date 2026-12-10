@@ -26,6 +26,7 @@ export interface OwnerCallsStoreOptions {
 
 const HIDE_DELAY_MS = 4_000;
 const HELD_STATES: readonly OwnerCallView["state"][] = ["ringing", "claimed", "confirmed"];
+const OUTCOME_STATES: readonly OwnerCallView["state"][] = ["confirmed", "unresolved"];
 
 export function ownerCallKey(serverId: string, callId: string): string {
   return `${serverId}\n${callId}`;
@@ -53,6 +54,8 @@ export function createOwnerCallsStore(port: OwnerCallsPort, options: OwnerCallsS
     if (timer) clearTimeout(timer);
     timers.delete(key);
   }
+
+  const dismissed = new Set<string>();
 
   function remove(key: string): void {
     clearTimer(expiryTimers, key);
@@ -111,7 +114,9 @@ export function createOwnerCallsStore(port: OwnerCallsPort, options: OwnerCallsS
       });
       return;
     }
-    if (call.state !== "ringing" || Date.parse(call.expiresAt) <= now()) return;
+    if (dismissed.has(key)) return;
+    const shows = call.state === "ringing" ? Date.parse(call.expiresAt) > now() : OUTCOME_STATES.includes(call.state);
+    if (!shows) return;
     write((draft) => {
       draft.entries.push({ key, serverId, call, notice: null, busy: false, error: null });
     });
@@ -273,7 +278,10 @@ export function createOwnerCallsStore(port: OwnerCallsPort, options: OwnerCallsS
     end,
     confirm,
     replyInChat,
-    dismiss: remove,
+    dismiss: (key: string) => {
+      dismissed.add(key);
+      remove(key);
+    },
     addTest,
     dispose,
   };

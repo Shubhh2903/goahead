@@ -17,11 +17,20 @@ export type OwnerCallPhase =
   | "unresolved"
   | "test-answered";
 
-export function ownerCallPhase(call: OwnerCallView, notice: OwnerCallNotice | null): OwnerCallPhase {
+export function ownerCallRingExpired(call: OwnerCallView, now: number): boolean {
+  return call.state === "ringing" && Date.parse(call.expiresAt) <= now;
+}
+
+export function ownerCallPhase(
+  call: OwnerCallView,
+  notice: OwnerCallNotice | null,
+  now: number = Date.now(),
+): OwnerCallPhase {
   if (notice === "access-ended" || notice === "test-answered") return notice;
   switch (call.state) {
     case "ringing":
-      return "ringing";
+      if (!ownerCallRingExpired(call, now)) return "ringing";
+      return call.test ? "ended" : "missed";
     case "claimed":
       return call.claimedHere ? "live" : "elsewhere";
     case "declined":

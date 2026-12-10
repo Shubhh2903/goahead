@@ -597,4 +597,5 @@ export const messages = defineMessages("chat", {
   "chat.ownerCall.testBody": "Calls from agents ring on this device like this.",
   "chat.ownerCall.testAnswered": "Calls work on this device.",
   "chat.ownerCall.actionFailed": "The call could not be updated.",
+  "chat.ownerCall.contextUnknown": "Open {server} to answer. GoAhead checks there who will see your answer.",
 });

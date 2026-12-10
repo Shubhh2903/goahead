@@ -1,18 +1,18 @@
 import type { ServerSummary } from "@openbot/contracts/ipc";
 import { OWNER_CALLS_CAPABILITY } from "@openbot/contracts/team-protocol/owner-calls-v1";
+import type { OwnerCallContext } from "@openbot/ui/features/conversation/OwnerCallCard";
 import { createEffect, createMemo, onCleanup, Show } from "solid-js";
-import { useNavigation } from "../../navigation";
 import { useTurns } from "../../turns";
-import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServerSelection } from "../servers/server-selection";
 import { useServerSwitch } from "../servers/server-switch";
 import { useServers } from "../servers/servers-context";
 import { OwnerCallsLayer, type OwnerCallTarget } from "./OwnerCallsLayer";
+import { openOwnerCallThread } from "./owner-call-opener";
 import { onOwnerCallTestRing } from "./owner-call-test-rings";
-import { desktopOwnerCallsPort } from "./owner-calls-port";
-import { createOwnerCallsStore } from "./stores/owner-calls-store";
+import { desktopOwnerCallsPort, type OwnerCallsPort } from "./owner-calls-port";
+import { createOwnerCallsStore, type OwnerCallsStore } from "./stores/owner-calls-store";
 
 export function ownsServerCalls(server: ServerSummary): boolean {
   return server.kind === "local" || server.role === "owner";
@@ -38,24 +38,28 @@ export function DesktopOwnerCalls() {
   return <Show when={port}>{(available) => <OwnerCallsForServers port={available()} />}</Show>;
 }
 
-function OwnerCallsForServers(props: { port: NonNullable<ReturnType<typeof desktopOwnerCallsPort>> }) {
+let shared: OwnerCallsStore | null = null;
+
+function sharedStore(port: OwnerCallsPort): OwnerCallsStore {
+  shared ??= createOwnerCallsStore(port);
+  return shared;
+}
+
+function OwnerCallsForServers(props: { port: OwnerCallsPort }) {
   const { servers, activeServerId } = useServers();
-  const { selectAgent } = useNavigation();
   const { selectServer } = useServerSelection();
-  const { setPendingAgentSelection } = useServerSwitch();
-  const { agentList } = useAgents();
+  const { setPendingAgentSelection, setPendingThreadSelection } = useServerSwitch();
   const channels = useChannels();
   const { approvalOfThread } = useTurns();
-  const store = createOwnerCallsStore(props.port);
-  onCleanup(store.dispose);
+  const store = sharedStore(props.port);
   onCleanup(onOwnerCallTestRing((serverId, call) => store.addTest(serverId, call)));
 
   const ownedServers = createMemo(() => joinedIds(servers().filter(ownsServerCalls)));
   const onlineServers = createMemo(() => joinedIds(servers().filter(takesServerCalls)));
-  let owned = new Set<string>();
+  let owned: Set<string> | null = null;
   createEffect(ownedServers, (joined) => {
     const next = idSet(joined);
-    for (const serverId of owned) if (!next.has(serverId)) store.forgetServer(serverId);
+    for (const serverId of owned ?? []) if (!next.has(serverId)) store.forgetServer(serverId);
     owned = next;
   });
   let online = new Set<string>();
@@ -65,36 +69,31 @@ function OwnerCallsForServers(props: { port: NonNullable<ReturnType<typeof deskt
     online = next;
   });
 
-  const onActiveServer = (target: OwnerCallTarget) => target.serverId === activeServerId();
+  function context(target: OwnerCallTarget): OwnerCallContext | null {
+    if (target.serverId !== activeServerId() || !channels.state.listed) return null;
+    const channel = channels.state.channels.find((candidate) =>
+      candidate.threads?.some((thread) => thread.agentId === target.agentId && thread.threadId === target.threadId),
+    );
+    return {
+      channelName: channel?.name ?? null,
+      approval: approvalOfThread(target.agentId, target.threadId) !== undefined,
+    };
+  }
 
   function openThread(target: OwnerCallTarget): void {
-    if (!onActiveServer(target)) {
-      void selectServer(target.serverId).then((selected) => {
-        if (selected) setPendingAgentSelection(target.agentId);
-      });
-      return;
-    }
-    const agent = agentList().find((candidate) => candidate.id === target.agentId);
-    const mainThread = !target.threadId || agent?.threadId === target.threadId;
-    selectAgent(target.agentId, mainThread ? undefined : target.threadId);
+    void openOwnerCallThread(target, {
+      activeServerId,
+      selectServer,
+      selectThread: setPendingThreadSelection,
+      selectAgent: setPendingAgentSelection,
+    }).catch(() => undefined);
   }
 
   return (
     <OwnerCallsLayer
       store={store}
       serverName={(serverId) => servers().find((server) => server.id === serverId)?.name ?? ""}
-      channelName={(target) =>
-        onActiveServer(target)
-          ? (channels.state.channels.find((channel) =>
-              channel.threads?.some(
-                (thread) => thread.agentId === target.agentId && thread.threadId === target.threadId,
-              ),
-            )?.name ?? null)
-          : null
-      }
-      hasApproval={(target) =>
-        onActiveServer(target) && approvalOfThread(target.agentId, target.threadId) !== undefined
-      }
+      context={context}
       onOpenThread={openThread}
     />
   );

@@ -50,7 +50,10 @@ export function useOwnerCallRinger(): void {
       loadOwnerCalls(serverId)
         .then((calls) => {
           if (!active) return;
-          const next = calls.find((call) => ringing(call) && !seen.current.has(ownerCallKey(serverId, call.callId)));
+          const next = calls.find(
+            (call) =>
+              (ringing(call) || call.state === "unresolved") && !seen.current.has(ownerCallKey(serverId, call.callId)),
+          );
           if (!next) return;
           seen.current.add(ownerCallKey(serverId, next.callId));
           present(serverId, next);

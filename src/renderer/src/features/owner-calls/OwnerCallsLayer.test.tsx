@@ -72,6 +72,7 @@ function fakePort(initial: OwnerCallView[]) {
 interface Setup {
   channel?: string | null;
   approval?: boolean;
+  unknownContext?: boolean;
   calls?: OwnerCallView[];
 }
 
@@ -83,8 +84,9 @@ async function setup(options: Setup = {}) {
     <OwnerCallsLayer
       store={store}
       serverName={() => "Studio"}
-      channelName={() => options.channel ?? null}
-      hasApproval={() => options.approval ?? false}
+      context={() =>
+        options.unknownContext ? null : { channelName: options.channel ?? null, approval: options.approval ?? false }
+      }
       onOpenThread={(target) => opened.push(target)}
     />
   ));
@@ -232,5 +234,27 @@ describe("OwnerCallsLayer", () => {
     await fireEvent.click(within(ring).getByRole("button", { name: "Answer" }));
     expect(await screen.findByText("Calls work on this device.")).toBeInTheDocument();
     expect(port.claim).not.toHaveBeenCalled();
+  });
+  it("takes no answer until the call's server can tell who will see it, and offers to open the task there", async () => {
+    const { port, opened } = await setup({ unknownContext: true });
+    const live = await answerCall();
+    expect(within(live).queryByRole("textbox", { name: "Your answer" })).not.toBeInTheDocument();
+    expect(within(live).queryByRole("button", { name: "Confirm answer" })).not.toBeInTheDocument();
+    expect(within(live).getByRole("note")).toHaveTextContent("Open Studio to answer");
+    await fireEvent.click(within(live).getByRole("button", { name: "Open task" }));
+    expect(opened).toEqual([{ serverId: SERVER, agentId: "mira", threadId: "mira-sales" }]);
+    expect(port.confirm).not.toHaveBeenCalled();
+  });
+
+  it("shows a saved decision that did not resume its task after the app starts again, until it is closed", async () => {
+    const unresolved = ringing({ callId: "call-9", state: "unresolved", decision: "Use net sales" });
+    const sending = ringing({ callId: "call-8", agentName: "Theo", state: "confirmed", decision: "Ship it" });
+    const { store } = await setup({ calls: [unresolved, sending] });
+    const card = await screen.findByRole("article", { name: "Task did not resume" });
+    expect(within(card).getByRole("status")).toHaveTextContent("Use net sales");
+    expect(await screen.findByRole("article", { name: "Sending answer" })).toBeInTheDocument();
+    await fireEvent.click(within(card).getByRole("button", { name: "Close" }));
+    await store.refresh(SERVER);
+    expect(screen.queryByRole("article", { name: "Task did not resume" })).not.toBeInTheDocument();
   });
 });

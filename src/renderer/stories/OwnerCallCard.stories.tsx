@@ -23,8 +23,7 @@ const meta = {
     call,
     phase: "ringing",
     serverName: "Studio Mac mini",
-    channelName: null,
-    approval: false,
+    context: { channelName: null, approval: false },
     busy: false,
     error: null,
     onAnswer: () => undefined,
@@ -52,8 +51,13 @@ const live = { ...call, state: "claimed" as const, claimedHere: true };
 
 export const Ringing: Story = {};
 export const Live: Story = { args: { call: live, phase: "live" } };
-export const LiveInSharedChannel: Story = { args: { call: live, phase: "live", channelName: "sales" } };
-export const LiveWithApproval: Story = { args: { call: live, phase: "live", approval: true } };
+export const LiveInSharedChannel: Story = {
+  args: { call: live, phase: "live", context: { channelName: "sales", approval: false } },
+};
+export const LiveWithApproval: Story = {
+  args: { call: live, phase: "live", context: { channelName: null, approval: true } },
+};
+export const LiveOnAnotherServer: Story = { args: { call: live, phase: "live", context: null } };
 export const Delivered: Story = {
   args: { call: { ...live, state: "delivered", decision: "Use net sales, $23,940" }, phase: "delivered" },
 };
