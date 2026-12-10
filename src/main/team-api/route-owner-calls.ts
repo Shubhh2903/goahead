@@ -20,7 +20,8 @@ import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson, requireAgentLevel } from "./request-helpers";
 
-const PATHS: ReadonlySet<string> = new Set(Object.values(OWNER_CALLS_ROUTES));
+const VOICE_PATHS: ReadonlySet<string> = new Set([OWNER_CALLS_ROUTES.voiceStart, OWNER_CALLS_ROUTES.voiceStop]);
+const PATHS: ReadonlySet<string> = new Set(Object.values(OWNER_CALLS_ROUTES).filter((path) => !VOICE_PATHS.has(path)));
 
 export interface OwnerCallsRouteOptions {
   ownerCalls: TeamApiOwnerCalls | undefined;

@@ -9,9 +9,11 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { OwnerCallService } from "../../backend/agent/owner-call-service";
+import { OwnerCallVoice } from "../../backend/agent/owner-call-voice";
 import { migrateOpenBotDatabase } from "../../backend/openbot-database-schema";
 import { HttpError } from "./http-error";
 import type { TeamApiRequestContext } from "./request-context";
+import { routeOwnerCallVoice } from "./route-owner-call-voice";
 import { ownerCallEventFor, routeOwnerCalls } from "./route-owner-calls";
 
 const databases: DatabaseSync[] = [];
@@ -58,6 +60,18 @@ function host() {
       questionId: "owner-call",
       question: "Which total should I use in the weekly report?",
     });
+  const voiceStops: string[] = [];
+  const voice = new OwnerCallVoice({
+    calls: ownerCalls,
+    engine: {
+      start: () => Effect.succeed({ sessionId: "voice-1", sdp: "answer" }),
+      stop: (sessionId) => Effect.sync(() => void voiceStops.push(sessionId)),
+    },
+    agentName: () => "Mira",
+    taskTitle: () => null,
+    record: () => [],
+    redact: (text) => text,
+  });
   const live = new Set(["phone", "desktop"]);
   const hidden = new Set<string>();
   const levels = new Map<string, AgentAccessLevel>();
@@ -105,12 +119,21 @@ function host() {
         return "handled";
       },
     };
+    const hasEventConnection = (sessionId: string, member: string) => member === memberId && live.has(sessionId);
     try {
+      const voiced = await routeOwnerCallVoice(context, {
+        voice,
+        ownerCalls,
+        ownerMemberId: () => owner.id,
+        hiddenAgentIds: hidden,
+        hasEventConnection,
+      });
+      if (voiced === "handled") return reply;
       const outcome = await routeOwnerCalls(context, {
         ownerCalls,
         ownerMemberId: () => owner.id,
         hiddenAgentIds: hidden,
-        hasEventConnection: (sessionId, member) => member === memberId && live.has(sessionId),
+        hasEventConnection,
       });
       if (outcome === "unmatched") return { status: 404, body: null };
     } catch (error) {
@@ -119,10 +142,53 @@ function host() {
     }
     return reply;
   };
-  return { db, ownerCalls, invite, request, owner, open, answered, live, hidden, levels };
+  return { db, ownerCalls, invite, request, owner, open, answered, live, hidden, levels, voiceStops };
 }
 
 describe("owner calls Team API route", () => {
+  it("starts call voice only for the device session that holds the claim", async () => {
+    const { request, invite, live, hidden, voiceStops } = host();
+    invite("request-1");
+    const start = { callId: "call-1", sdp: "offer", voice: "juniper" };
+    expect(await request(OWNER_CALLS_ROUTES.voiceStart, start)).toEqual({
+      status: 409,
+      body: sourceText("error.voice.ownerCall.notLive"),
+    });
+    await request(OWNER_CALLS_ROUTES.claim, { callId: "call-1" });
+    expect(await request(OWNER_CALLS_ROUTES.voiceStart, start, { sessionId: "desktop" })).toEqual({
+      status: 409,
+      body: sourceText("error.voice.ownerCall.notLive"),
+    });
+    expect(await request(OWNER_CALLS_ROUTES.voiceStart, { ...start, voice: "nobody" })).toMatchObject({
+      status: 400,
+    });
+    live.delete("phone");
+    expect(await request(OWNER_CALLS_ROUTES.voiceStart, start)).toEqual({
+      status: 409,
+      body: sourceText("error.team.ownerCallDeviceOffline"),
+    });
+    live.add("phone");
+    hidden.add("mira");
+    expect(await request(OWNER_CALLS_ROUTES.voiceStart, start)).toMatchObject({ status: 404 });
+    hidden.delete("mira");
+    expect(await request(OWNER_CALLS_ROUTES.voiceStart, start)).toEqual({
+      status: 200,
+      body: { voiceId: "voice-1", sdp: "answer" },
+    });
+    expect(
+      await request(OWNER_CALLS_ROUTES.voiceStop, { callId: "call-1", voiceId: "voice-1" }, { sessionId: "desktop" }),
+    ).toEqual({
+      status: 200,
+      body: {},
+    });
+    expect(voiceStops).toEqual([]);
+    expect(await request(OWNER_CALLS_ROUTES.voiceStop, { callId: "call-1", voiceId: "voice-1" })).toEqual({
+      status: 200,
+      body: {},
+    });
+    expect(voiceStops).toEqual(["voice-1"]);
+  });
+
   it("serves only a peer with owner-calls-v1, and only the actual server owner", async () => {
     const { request, invite } = host();
     invite("request-1");

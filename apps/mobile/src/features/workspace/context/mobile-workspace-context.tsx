@@ -67,7 +67,11 @@ import { MACHINE_RESOURCES_CAPABILITY } from "@openbot/contracts/team-protocol/m
 import { MCP_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-access-v1";
 import { MEMORY_REVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/memory-review-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/onepassword-connector-v1";
-import { OWNER_CALL_EVENT, OWNER_CALLS_CAPABILITY } from "@openbot/contracts/team-protocol/owner-calls-v1";
+import {
+  OWNER_CALL_EVENT,
+  OWNER_CALL_VOICE_EVENT,
+  OWNER_CALLS_CAPABILITY,
+} from "@openbot/contracts/team-protocol/owner-calls-v1";
 import { OWNER_TRANSFER_CAPABILITY } from "@openbot/contracts/team-protocol/owner-transfer-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@openbot/contracts/team-protocol/password-managers-v1";
 import { PENDING_APPROVAL_CAPABILITY } from "@openbot/contracts/team-protocol/pending-approval-v1";
@@ -246,6 +250,7 @@ import {
 import { publishLiveVoiceEvent } from "@/features/workspace/model/live-voice-events";
 import { LiveWorkspaceStore } from "@/features/workspace/model/live-workspace-store";
 import { publishOwnerCallChange } from "@/features/workspace/model/owner-call-events";
+import { publishOwnerCallVoiceEvent } from "@/features/workspace/model/owner-call-voice-events";
 import {
   dropApproval,
   InactiveRequestError,
@@ -1624,6 +1629,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       }
       if (event.type === OWNER_CALL_EVENT) {
         publishOwnerCallChange(serverId, event.change);
+        return;
+      }
+      if (event.type === OWNER_CALL_VOICE_EVENT) {
+        publishOwnerCallVoiceEvent(serverId, event.voice);
         return;
       }
       applyLiveActivityEvent(serverId, event);

@@ -1,5 +1,5 @@
 import type { AgentEvent, TeamRealtimeEvent } from "@openbot/contracts/ipc";
-import { OWNER_CALL_EVENT } from "@openbot/contracts/team-protocol/owner-calls-v1";
+import { OWNER_CALL_EVENT, OWNER_CALL_VOICE_EVENT } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import { runTeamEffect } from "@openbot/team-client";
 import {
   changeOwnerCallSettings,
@@ -10,11 +10,14 @@ import {
   ownerCallSettings,
   ownerCallState,
   pendingOwnerCalls,
+  startOwnerCallVoice,
+  stopOwnerCallVoice,
   type TeamApiRequest,
   testOwnerCallRing,
 } from "@openbot/team-client/team-api-requests";
 import { Effect } from "effect";
 import type { OwnerCallSettingsCalls, OwnerCallsPort } from "../owner-calls/owner-calls-port";
+import { useWebLiveVoice } from "./web-live-voice";
 
 type HostEvents = (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void;
 
@@ -27,6 +30,7 @@ export function webOwnerCalls(
   hostId: () => string | undefined,
   onHostEvent: HostEvents,
 ): OwnerCallsPort & OwnerCallSettingsCalls {
+  const liveVoiceChosen = useWebLiveVoice();
   return {
     pending: (serverId) => run(pendingOwnerCalls(request(serverId))),
     state: (serverId, callId) => run(ownerCallState(request(serverId), callId)),
@@ -42,5 +46,15 @@ export function webOwnerCalls(
     get: (serverId) => run(ownerCallSettings(request(serverId))),
     set: (serverId, settings) => run(changeOwnerCallSettings(request(serverId), settings)),
     testRing: (serverId) => run(testOwnerCallRing(request(serverId))),
+    voice: {
+      available: () => liveVoiceChosen(),
+      start: (serverId, input) => run(startOwnerCallVoice(request(serverId), input)),
+      stop: (serverId, input) => run(stopOwnerCallVoice(request(serverId), input)),
+      onVoice: (listener) =>
+        onHostEvent((event) => {
+          const serverId = hostId();
+          if (event.type === OWNER_CALL_VOICE_EVENT && serverId) listener({ serverId, voice: event.voice });
+        }),
+    },
   };
 }

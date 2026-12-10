@@ -7,7 +7,8 @@ import {
   ownerCallRefusalNotice,
 } from "@openbot/contracts/owner-call-phase";
 import { currentText } from "@openbot/ui/text";
-import { createStore, flush } from "solid-js";
+import { createSignal, createStore, flush } from "solid-js";
+import { createOwnerCallVoice, type OwnerCallVoiceController } from "../owner-call-voice";
 import type { OwnerCallsPort } from "../owner-calls-port";
 
 export interface OwnerCallEntry {
@@ -17,6 +18,7 @@ export interface OwnerCallEntry {
   notice: OwnerCallNotice | null;
   busy: boolean;
   error: string | null;
+  proposal: string | null;
 }
 
 export interface OwnerCallsStoreOptions {
@@ -36,6 +38,10 @@ export function entryPhase(entry: OwnerCallEntry): OwnerCallPhase {
   return ownerCallPhase(entry.call, entry.notice);
 }
 
+function heldHere(entry: OwnerCallEntry): boolean {
+  return entry.call.state === "claimed" && entry.call.claimedHere && entry.notice === null && !entry.call.test;
+}
+
 export function createOwnerCallsStore(port: OwnerCallsPort, options: OwnerCallsStoreOptions = {}) {
   const now = options.now ?? Date.now;
   const hideDelayMs = options.hideDelayMs ?? HIDE_DELAY_MS;
@@ -48,6 +54,37 @@ export function createOwnerCallsStore(port: OwnerCallsPort, options: OwnerCallsS
     flush();
   };
   const find = (key: string) => state.entries.find((entry) => entry.key === key);
+  const voices = new Map<string, OwnerCallVoiceController>();
+  const [voicesChanged, setVoicesChanged] = createSignal(0);
+
+  function changeVoices(): void {
+    setVoicesChanged((count) => count + 1);
+    flush();
+  }
+
+  function stopVoice(key: string): void {
+    const voice = voices.get(key);
+    if (!voice) return;
+    voices.delete(key);
+    voice.dispose();
+    changeVoices();
+  }
+
+  function startVoice(key: string): void {
+    const entry = find(key);
+    const voicePort = port.voice;
+    if (!entry || voices.has(key) || !voicePort?.available(entry.serverId) || !heldHere(entry)) return;
+    const voice = createOwnerCallVoice(
+      voicePort,
+      { serverId: entry.serverId, callId: entry.call.callId, agentId: entry.call.agentId },
+      (decision) =>
+        update(key, (draft) => {
+          draft.proposal = decision;
+        }),
+    );
+    voices.set(key, voice);
+    changeVoices();
+  }
 
   function clearTimer(timers: Map<string, ReturnType<typeof setTimeout>>, key: string): void {
     const timer = timers.get(key);
@@ -58,6 +95,7 @@ export function createOwnerCallsStore(port: OwnerCallsPort, options: OwnerCallsS
   const dismissed = new Set<string>();
 
   function remove(key: string): void {
+    stopVoice(key);
     clearTimer(expiryTimers, key);
     clearTimer(hideTimers, key);
     write((draft) => {
@@ -70,6 +108,8 @@ export function createOwnerCallsStore(port: OwnerCallsPort, options: OwnerCallsS
       const entry = draft.entries.find((item) => item.key === key);
       if (entry) change(entry);
     });
+    const entry = find(key);
+    if (voices.has(key) && (!entry || !heldHere(entry))) stopVoice(key);
     schedule(key);
   }
 
@@ -118,7 +158,7 @@ export function createOwnerCallsStore(port: OwnerCallsPort, options: OwnerCallsS
     const shows = call.state === "ringing" ? Date.parse(call.expiresAt) > now() : OUTCOME_STATES.includes(call.state);
     if (!shows) return;
     write((draft) => {
-      draft.entries.push({ key, serverId, call, notice: null, busy: false, error: null });
+      draft.entries.push({ key, serverId, call, notice: null, busy: false, error: null, proposal: null });
     });
     schedule(key);
   }
@@ -227,7 +267,7 @@ export function createOwnerCallsStore(port: OwnerCallsPort, options: OwnerCallsS
       });
       return Promise.resolve();
     }
-    return act(key, (current) => port.claim(current.serverId, current.call.callId));
+    return act(key, (current) => port.claim(current.serverId, current.call.callId)).then(() => startVoice(key));
   }
 
   function decline(key: string): Promise<void> {
@@ -239,6 +279,7 @@ export function createOwnerCallsStore(port: OwnerCallsPort, options: OwnerCallsS
   }
 
   function end(key: string): Promise<void> {
+    stopVoice(key);
     return act(key, (current) => port.end(current.serverId, current.call.callId));
   }
 
@@ -250,9 +291,11 @@ export function createOwnerCallsStore(port: OwnerCallsPort, options: OwnerCallsS
     const entry = find(key);
     if (!entry) return null;
     const opened = { ...entry, call: { ...entry.call } };
+    const held = heldHere(entry);
     remove(key);
     if (entry.call.state === "ringing" && !entry.call.test)
       await port.decline(entry.serverId, entry.call.callId).catch(() => undefined);
+    if (held) await port.end(entry.serverId, entry.call.callId).catch(() => undefined);
     return opened;
   }
 
@@ -263,6 +306,7 @@ export function createOwnerCallsStore(port: OwnerCallsPort, options: OwnerCallsS
   const stopEvents = port.onChanged((event) => apply(event.serverId, event.change));
 
   function dispose(): void {
+    for (const key of [...voices.keys()]) stopVoice(key);
     stopEvents();
     for (const timer of [...expiryTimers.values(), ...hideTimers.values()]) clearTimeout(timer);
     expiryTimers.clear();
@@ -283,6 +327,11 @@ export function createOwnerCallsStore(port: OwnerCallsPort, options: OwnerCallsS
       remove(key);
     },
     addTest,
+    voice: (key: string): OwnerCallVoiceController | null => {
+      voicesChanged();
+      return voices.get(key) ?? null;
+    },
+    toggleMute: (key: string) => voices.get(key)?.toggleMute(),
     dispose,
   };
 }

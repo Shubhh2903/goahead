@@ -156,6 +156,7 @@ import {
   setAboveAppsXWayland,
   takeXWaylandRestartMarker,
 } from "./linux-wayland-output";
+import { liveVoiceOf } from "./live-voice-choice";
 import { openLocalServerControl, takeLocalServerChildEnvironment } from "./local-server-child";
 import { MacHapticFeedback } from "./mac-haptic-feedback";
 import {
@@ -553,6 +554,7 @@ const {
   forwardVoiceStreamTranscript,
   forwardVoiceLiveEvent,
   forwardOwnerCallChange,
+  forwardOwnerCallVoice,
   forwardSpeechModelStatus,
   forwardVoiceServerSettings,
   forwardProviderRuntimeStatus,
@@ -931,6 +933,12 @@ function registerIpcHandlers({
       ownerMemberId: () => (teamStore.configured ? teamStore.getOwnerMemberId() : null),
       remoteServers,
       forwardChange: forwardOwnerCallChange,
+      voice: service.ownerCallVoice,
+      liveVoice: () => {
+        const settings = speech.getSettings();
+        return { enabled: settings.codexLive, voice: liveVoiceOf(settings) };
+      },
+      forwardVoice: forwardOwnerCallVoice,
     }),
     ...providerIpcHandlers({
       service,

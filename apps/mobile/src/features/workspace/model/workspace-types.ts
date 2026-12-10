@@ -112,6 +112,8 @@ import type {
   OwnerCallResult,
   OwnerCallSettings,
   OwnerCallView,
+  OwnerCallVoiceSession,
+  OwnerCallVoiceStop,
   PasswordManagerConnectInput,
   PasswordManagerId,
   PasswordManagerStatus,
@@ -216,6 +218,7 @@ import type {
 } from "@openbot/contracts/ipc-events";
 import type { ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import type { LiveVoiceSessionResponse, LiveVoiceStartRequest } from "@openbot/contracts/team-protocol/live-voice-v1";
+import type { OwnerCallVoiceStartRequest } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import type { QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import type {
   ConnectionPath,
@@ -444,6 +447,8 @@ export interface MobileWorkspaceContextValue {
   loadOwnerCallSettings: (serverId: string) => Promise<OwnerCallSettings>;
   saveOwnerCallSettings: (settings: OwnerCallSettings, serverId: string) => Promise<OwnerCallSettings>;
   testOwnerCallRing: (serverId: string) => Promise<OwnerCallView>;
+  startOwnerCallVoice: (input: OwnerCallVoiceStartRequest, serverId: string) => Promise<OwnerCallVoiceSession>;
+  stopOwnerCallVoice: (input: OwnerCallVoiceStop, serverId: string) => Promise<void>;
   canManageServerVoiceModel: (serverId: string) => boolean;
   canManageServerSignalHome: (serverId: string) => boolean;
   servesServerSignalHome: (serverId: string) => boolean;

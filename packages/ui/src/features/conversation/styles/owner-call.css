@@ -159,3 +159,42 @@
   flex-wrap: wrap;
   gap: var(--openbot-space-2);
 }
+
+.owner-call-card-voice {
+  margin: 0;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-md);
+}
+
+.owner-call-card-voice[data-step="speaking"] {
+  color: var(--openbot-accent-text);
+}
+
+.owner-call-card-captions {
+  display: grid;
+  max-height: calc(var(--openbot-space-8) * 3);
+  margin: 0;
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  overflow-y: auto;
+  gap: var(--openbot-space-1);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-control);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-md);
+  list-style: none;
+}
+
+.owner-call-card-captions li {
+  overflow-wrap: anywhere;
+}
+
+.owner-call-card-caption-who {
+  margin-right: var(--openbot-space-1);
+  color: var(--openbot-text-muted);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.owner-call-card-captions li[data-role="assistant"] .owner-call-card-caption-who {
+  color: var(--openbot-accent-text);
+}

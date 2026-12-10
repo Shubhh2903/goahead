@@ -286,6 +286,7 @@ import {
   OpenBotToolRouter,
 } from "./agent/openbot-tool-router";
 import { OwnerCallService } from "./agent/owner-call-service";
+import { OwnerCallVoice } from "./agent/owner-call-voice";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { ProfileClients } from "./agent/profile-clients";
 import {
@@ -588,6 +589,7 @@ export interface AgentServiceOptions {
 
 const USER_SEND_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const LIVE_VOICE_RELAYED_LIMIT = 50;
+const OWNER_CALL_RECORD_MESSAGES = 60;
 const FROM_CHROME_LIMIT = 200;
 
 function userSendKey(sender: ConversationMessageSender | undefined, agentId: string, clientMessageId: string): string {
@@ -667,6 +669,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #conversation: ConversationRuntime;
   readonly #attention: AttentionRegistry;
   readonly #ownerCalls: OwnerCallService;
+  readonly #ownerCallVoice: OwnerCallVoice;
   readonly #images: ImageGenRuntime;
   readonly #threads: ThreadLifecycle;
   readonly #codexIdleSessions: CodexIdleSessions;
@@ -2241,6 +2244,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       newId: () => randomUUID(),
       agentName: (agentId) => this.#store.get(agentId)?.name ?? null,
     });
+    this.#ownerCallVoice = new OwnerCallVoice({
+      calls: this.#ownerCalls,
+      engine: {
+        start: (input, voice, owner, call) => this.#liveVoice.start(input, voice, owner, call),
+        stop: (sessionId, memberId) => this.#liveVoice.stop(sessionId, memberId),
+      },
+      agentName: (agentId) => this.#store.get(agentId)?.name ?? agentId,
+      taskTitle: (call) => this.#ownerCalls.view(call, null).taskTitle,
+      record: (call) =>
+        this.#store.database
+          .readConversationPage(call.agentId, call.threadId, { type: "latest" }, OWNER_CALL_RECORD_MESSAGES)
+          .messages.map((message) => ({ author: message.author, text: message.text })),
+      redact: (text) => this.#mcp.redact(redactText(text)),
+    });
     this.#tools = new OpenBotToolRouter({
       capturedSteps: (session) => this.#threads.capturedWorkSteps(session).pipe(toToolOperationFailed),
       store,
@@ -2699,6 +2716,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   get ownerCalls(): OwnerCallService {
     return this.#ownerCalls;
+  }
+
+  get ownerCallVoice(): OwnerCallVoice {
+    return this.#ownerCallVoice;
   }
 
   recoverOwnerCalls(): Effect.Effect<void> {

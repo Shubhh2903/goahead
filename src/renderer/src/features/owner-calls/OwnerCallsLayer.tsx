@@ -1,4 +1,9 @@
-import { OwnerCallCard, type OwnerCallContext, OwnerCallStack } from "@openbot/ui/features/conversation/OwnerCallCard";
+import {
+  OwnerCallCard,
+  type OwnerCallContext,
+  OwnerCallStack,
+  type OwnerCallVoiceView,
+} from "@openbot/ui/features/conversation/OwnerCallCard";
 import { For } from "solid-js";
 import { entryPhase, type OwnerCallEntry, type OwnerCallsStore } from "./stores/owner-calls-store";
 
@@ -22,6 +27,19 @@ function target(entry: OwnerCallEntry): OwnerCallTarget {
 }
 
 export function OwnerCallsLayer(props: OwnerCallsLayerProps) {
+  function voiceView(entry: OwnerCallEntry): OwnerCallVoiceView | null {
+    const voice = props.store.voice(entry.key);
+    if (!voice) return null;
+    return {
+      step: voice.step(),
+      muted: voice.muted(),
+      error: voice.error(),
+      captions: voice.captions(),
+      proposal: entry.proposal,
+      onToggleMute: () => voice.toggleMute(),
+    };
+  }
+
   return (
     <OwnerCallStack>
       <For each={props.store.entries()} keyed={(entry) => entry.key}>
@@ -33,6 +51,7 @@ export function OwnerCallsLayer(props: OwnerCallsLayerProps) {
             context={entry().call.test ? NO_CONTEXT : props.context(target(entry()))}
             busy={entry().busy}
             error={entry().error}
+            voice={voiceView(entry())}
             onAnswer={() => void props.store.answer(entry().key)}
             onDecline={() => void props.store.decline(entry().key)}
             onEnd={() => void props.store.end(entry().key)}

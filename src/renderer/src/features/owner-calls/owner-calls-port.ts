@@ -5,6 +5,7 @@ import type {
   OwnerCallSettings,
   OwnerCallView,
 } from "@openbot/contracts/ipc";
+import type { OwnerCallVoicePort } from "./owner-call-voice";
 
 export interface OwnerCallsPort {
   pending(serverId: string): Promise<OwnerCallView[]>;
@@ -14,6 +15,7 @@ export interface OwnerCallsPort {
   end(serverId: string, callId: string): Promise<OwnerCallResult>;
   confirm(serverId: string, input: OwnerCallDecisionInput): Promise<OwnerCallResult>;
   onChanged(listener: (event: OwnerCallServerEvent) => void): () => void;
+  voice?: OwnerCallVoicePort;
 }
 
 export interface OwnerCallSettingsCalls {
@@ -36,5 +38,11 @@ export function desktopOwnerCallsPort(): (OwnerCallsPort & OwnerCallSettingsCall
     get: (serverId) => calls.getSettings(serverId),
     set: (serverId, settings) => calls.setSettings(settings, serverId),
     testRing: (serverId) => calls.testRing(serverId),
+    voice: {
+      available: () => true,
+      start: (serverId, input) => calls.startVoice(input, serverId),
+      stop: (serverId, input) => calls.stopVoice(input, serverId),
+      onVoice: (listener) => calls.onVoice(listener),
+    },
   };
 }

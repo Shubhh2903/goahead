@@ -32,6 +32,7 @@ import {
   decodeOwnerCallResult,
   decodeOwnerCallSettings,
   decodeOwnerCallView,
+  decodeOwnerCallVoiceSession,
   decodeRemoteAgentImportPreview,
   decodeRemoteAgentImportResult,
   decodeRemoteInstanceTransferPreview,
@@ -64,6 +65,8 @@ import {
   type OwnerCallResult,
   type OwnerCallSettings,
   type OwnerCallView,
+  type OwnerCallVoiceSession,
+  type OwnerCallVoiceStop,
   type PinnedMessagesSnapshot,
   type QueuedMessageReceipt,
   type ReadAgentTaskAroundInput,
@@ -134,6 +137,7 @@ import {
   decodeOwnerCallStateResponse,
   decodeOwnerCallsPendingResponse,
   OWNER_CALLS_ROUTES,
+  type OwnerCallVoiceStartRequest,
 } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import {
   decodePendingApprovalResponse,
@@ -342,6 +346,28 @@ export const testOwnerCallRing = Effect.fn("TeamClient.testOwnerCallRing")(funct
   request: TeamApiRequest,
 ): Effect.fn.Return<OwnerCallView, TeamRequestError> {
   return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.testRing, decodeOwnerCallView, {}));
+});
+
+export const startOwnerCallVoice = Effect.fn("TeamClient.startOwnerCallVoice")(function* (
+  request: TeamApiRequest,
+  input: OwnerCallVoiceStartRequest,
+): Effect.fn.Return<OwnerCallVoiceSession, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", OWNER_CALLS_ROUTES.voiceStart, decodeOwnerCallVoiceSession, {
+      callId: input.callId,
+      sdp: input.sdp,
+      ...(input.voice ? { voice: input.voice } : {}),
+    }),
+  );
+});
+
+export const stopOwnerCallVoice = Effect.fn("TeamClient.stopOwnerCallVoice")(function* (
+  request: TeamApiRequest,
+  input: OwnerCallVoiceStop,
+): Effect.fn.Return<void, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", OWNER_CALLS_ROUTES.voiceStop, ignoreResponse, { callId: input.callId, voiceId: input.voiceId }),
+  );
 });
 
 const decodeAgentTasks = guardedDecoder(isAgentTasksSnapshot, "agent tasks response");

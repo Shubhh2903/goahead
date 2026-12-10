@@ -23,6 +23,7 @@ import {
   isAgentEvent,
   isLocalOnlyApprovalRequestId,
   isTeamRealtimeEvent,
+  type OwnerCallVoiceEvent,
   type SidebarLayoutSnapshot,
   sharedAgentEvent,
   type TeamMemberSummary,
@@ -332,7 +333,7 @@ import type * as Ws from "ws";
 import { devinSignInPageRelayed } from "../backend/acp-sign-in";
 import { AgentSettingsRefused } from "../backend/agent/agent-settings-refused";
 import { AgentDuplicationFailed, duplicateAgentIntoLayout } from "../backend/agent/duplication-gate";
-import type { OwnerCallServiceChange } from "../backend/agent/owner-call-service";
+import type { OwnerCallDevice, OwnerCallServiceChange } from "../backend/agent/owner-call-service";
 import { AgentMemorySelectionError } from "../backend/agent-memory-store";
 import { AgentThreadLimitError } from "../backend/agent-tasks/agent-tasks";
 import { runCauseEffect } from "../backend/effect-boundary";
@@ -472,6 +473,7 @@ import { routeMessageDelete } from "./team-api/route-message-delete";
 import { routeMessagePins } from "./team-api/route-message-pins";
 import { routeModelVisibility } from "./team-api/route-model-visibility";
 import { routeOnePasswordConnector } from "./team-api/route-onepassword-connector";
+import { ownerCallVoiceWireEvent, routeOwnerCallVoice } from "./team-api/route-owner-call-voice";
 import { ownerCallEventFor, routeOwnerCalls } from "./team-api/route-owner-calls";
 import { routePasswordManagers } from "./team-api/route-password-managers";
 import { routePendingApproval } from "./team-api/route-pending-approval";
@@ -633,6 +635,7 @@ export class TeamApiServer {
   #stopMachineAlertListener: (() => void) | null = null;
   #stopLiveVoiceListener: (() => void) | null = null;
   #stopOwnerCallsListener: (() => void) | null = null;
+  #stopOwnerCallVoiceListener: (() => void) | null = null;
   #stopClientBrowserListener: (() => void) | null = null;
   readonly #liveVoiceSessions = new TeamLiveVoiceSessions();
   #stopNotificationLevelsListener: (() => void) | null = null;
@@ -737,6 +740,8 @@ export class TeamApiServer {
         if (memberId) this.#sendLiveVoice(memberId, event);
       }) ?? null;
     this.#stopOwnerCallsListener = this.#options.ownerCalls?.subscribe((change) => this.#sendOwnerCall(change)) ?? null;
+    this.#stopOwnerCallVoiceListener =
+      this.#options.ownerCallVoice?.subscribe((event, device) => this.#sendOwnerCallVoice(event, device)) ?? null;
     this.#stopClientBrowserListener =
       this.#options.clientBrowser?.subscribe((memberId, sessionId, event) =>
         this.#sendClientBrowserCommand(memberId, sessionId, event),
@@ -772,6 +777,8 @@ export class TeamApiServer {
     this.#stopLiveVoiceListener = null;
     this.#stopOwnerCallsListener?.();
     this.#stopOwnerCallsListener = null;
+    this.#stopOwnerCallVoiceListener?.();
+    this.#stopOwnerCallVoiceListener = null;
     this.#stopClientBrowserListener?.();
     this.#stopClientBrowserListener = null;
     this.#stopNotificationLevelsListener?.();
@@ -948,6 +955,29 @@ export class TeamApiServer {
       if (
         connection.memberId === memberId &&
         connection.capabilities.has(LIVE_VOICE_CAPABILITY) &&
+        client.readyState === webSockets.WebSocket.OPEN
+      )
+        client.send(payload);
+    }
+  }
+
+  #hasOwnerCallConnection(teamSessionId: string, memberId: string): boolean {
+    return [...this.#eventClients].some(
+      ([client, connection]) =>
+        connection.sessionId === teamSessionId &&
+        connection.memberId === memberId &&
+        connection.capabilities.has(OWNER_CALLS_CAPABILITY) &&
+        client.readyState === webSockets.WebSocket.OPEN,
+    );
+  }
+
+  #sendOwnerCallVoice(event: OwnerCallVoiceEvent, device: OwnerCallDevice): void {
+    const payload = JSON.stringify(ownerCallVoiceWireEvent(event));
+    for (const [client, connection] of this.#eventClients) {
+      if (
+        connection.memberId === device.memberId &&
+        connection.sessionId === device.sessionId &&
+        connection.capabilities.has(OWNER_CALLS_CAPABILITY) &&
         client.readyState === webSockets.WebSocket.OPEN
       )
         client.send(payload);
@@ -1465,18 +1495,21 @@ export class TeamApiServer {
       )
         return;
       if (
+        (await routeOwnerCallVoice(context, {
+          voice: this.#options.ownerCallVoice,
+          ownerCalls: this.#options.ownerCalls,
+          ownerMemberId: () => this.#options.store.getOwnerMemberId(),
+          hiddenAgentIds: hidden,
+          hasEventConnection: (teamSessionId, memberId) => this.#hasOwnerCallConnection(teamSessionId, memberId),
+        })) === "handled"
+      )
+        return;
+      if (
         (await routeOwnerCalls(context, {
           ownerCalls: this.#options.ownerCalls,
           ownerMemberId: () => this.#options.store.getOwnerMemberId(),
           hiddenAgentIds: hidden,
-          hasEventConnection: (teamSessionId, memberId) =>
-            [...this.#eventClients].some(
-              ([client, connection]) =>
-                connection.sessionId === teamSessionId &&
-                connection.memberId === memberId &&
-                connection.capabilities.has(OWNER_CALLS_CAPABILITY) &&
-                client.readyState === webSockets.WebSocket.OPEN,
-            ),
+          hasEventConnection: (teamSessionId, memberId) => this.#hasOwnerCallConnection(teamSessionId, memberId),
         })) === "handled"
       )
         return;

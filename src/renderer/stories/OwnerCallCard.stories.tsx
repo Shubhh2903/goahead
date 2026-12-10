@@ -1,5 +1,5 @@
 import type { OwnerCallView } from "@openbot/contracts/ipc";
-import { OwnerCallCard } from "@openbot/ui/features/conversation/OwnerCallCard";
+import { OwnerCallCard, type OwnerCallVoiceView } from "@openbot/ui/features/conversation/OwnerCallCard";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 
 const call: OwnerCallView = {
@@ -26,6 +26,7 @@ const meta = {
     context: { channelName: null, approval: false },
     busy: false,
     error: null,
+    voice: null,
     onAnswer: () => undefined,
     onReplyInChat: () => undefined,
     onDecline: () => undefined,
@@ -49,7 +50,35 @@ type Story = StoryObj<typeof meta>;
 
 const live = { ...call, state: "claimed" as const, claimedHere: true };
 
+const voice: OwnerCallVoiceView = {
+  step: "listening",
+  muted: false,
+  error: null,
+  captions: [
+    {
+      role: "assistant",
+      text: "Which total should I use: gross sales of $24,680 or net sales of $23,940?",
+      final: true,
+    },
+    { role: "user", text: "Which did we use last week?", final: true },
+    { role: "assistant", text: "Last week's report used net sales after refunds.", final: true },
+  ],
+  proposal: null,
+  onToggleMute: () => undefined,
+};
+
 export const Ringing: Story = {};
+export const LiveVoice: Story = { args: { call: live, phase: "live", voice } };
+export const LiveVoiceSpeaking: Story = {
+  args: { call: live, phase: "live", voice: { ...voice, step: "speaking", proposal: "Use net sales, $23,940" } },
+};
+export const LiveVoiceMicrophoneRefused: Story = {
+  args: {
+    call: live,
+    phase: "live",
+    voice: { ...voice, step: "listening", muted: true, error: "Allow microphone access to talk.", captions: [] },
+  },
+};
 export const Live: Story = { args: { call: live, phase: "live" } };
 export const LiveInSharedChannel: Story = {
   args: { call: live, phase: "live", context: { channelName: "sales", approval: false } },

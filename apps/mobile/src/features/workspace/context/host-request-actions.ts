@@ -405,7 +405,9 @@ import {
   stageInstanceTransfer,
   startAgentTask,
   startLiveVoice,
+  startOwnerCallVoice,
   stopLiveVoice,
+  stopOwnerCallVoice,
   type TeamApiRequest,
   TeamRequestError,
   testOwnerCallRing,
@@ -542,6 +544,8 @@ type HostRequestActions = Pick<
   | "loadOwnerCallSettings"
   | "saveOwnerCallSettings"
   | "testOwnerCallRing"
+  | "startOwnerCallVoice"
+  | "stopOwnerCallVoice"
   | "compactContext"
   | "deleteAgentHistory"
   | "loadAgentSessionSettings"
@@ -1669,6 +1673,8 @@ export function createHostRequestActions({
     saveOwnerCallSettings: async (settings, serverId) =>
       runTeamRequest(changeOwnerCallSettings(ownerCallsApi(serverId), settings)),
     testOwnerCallRing: async (serverId) => runTeamRequest(testOwnerCallRing(ownerCallsApi(serverId))),
+    startOwnerCallVoice: async (input, serverId) => runTeamRequest(startOwnerCallVoice(ownerCallsApi(serverId), input)),
+    stopOwnerCallVoice: async (input, serverId) => runTeamRequest(stopOwnerCallVoice(ownerCallsApi(serverId), input)),
     startLiveVoice: async (input, serverId) =>
       runTeamRequest(
         startLiveVoice(capabilityApi(serverId, LIVE_VOICE_CAPABILITY, "mobile.chat.liveVoice.gptUnsupported"), input),

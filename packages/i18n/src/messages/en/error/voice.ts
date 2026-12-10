@@ -43,6 +43,7 @@ export const messages = defineMessages("error.voice", {
   "error.voice.live.refused":
     "OpenAI refused to start live voice. Try again later, or turn off live voice in Settings to talk by voice.",
   "error.voice.live.off": "Codex live voice is off. Turn it on in Settings → Voice.",
+  "error.voice.ownerCall.notLive": "This call is no longer live on this device.",
   "error.voice.server.routeOff": "The voice server is not set up for this. Check Settings → Voice.",
   "error.voice.server.keyRefused": "{host} refused the API key.",
   "error.voice.server.invalidAnswer": "{host} did not send an OpenAI-compatible answer.",

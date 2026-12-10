@@ -1,12 +1,13 @@
 // @vitest-environment node
 import { EventEmitter } from "node:events";
 import { DatabaseSync } from "node:sqlite";
-import { LOCAL_SERVER_ID, type OwnerCallServerEvent } from "@openbot/contracts/ipc";
+import { LOCAL_SERVER_ID, type OwnerCallServerEvent, type OwnerCallVoiceServerEvent } from "@openbot/contracts/ipc";
 import { OWNER_CALLS_ROUTES } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OwnerCallService } from "../../backend/agent/owner-call-service";
+import { OwnerCallVoice } from "../../backend/agent/owner-call-voice";
 import { migrateOpenBotDatabase } from "../../backend/openbot-database-schema";
 import { ownerCallIpcHandlers } from "./owner-call-handlers";
 
@@ -34,7 +35,7 @@ class FakeContents extends EventEmitter {
   }
 }
 
-function register(options: { owner?: string | null; remoteCapable?: boolean } = {}) {
+function register(options: { owner?: string | null; remoteCapable?: boolean; liveVoice?: boolean } = {}) {
   const db = new DatabaseSync(":memory:");
   databases.push(db);
   migrateOpenBotDatabase(db);
@@ -58,6 +59,31 @@ function register(options: { owner?: string | null; remoteCapable?: boolean } = 
   const windowIds = [1, 2];
   const remoteRequests: Array<{ serverId: string; path: string; body: unknown }> = [];
   const remoteEvents = new EventEmitter();
+  const voiceStarts: string[] = [];
+  const voiceStops: string[] = [];
+  const voice = new OwnerCallVoice({
+    calls: ownerCalls,
+    engine: {
+      start: (input, _voice, _owner, operation) =>
+        Effect.sync(() => {
+          voiceStarts.push(input.sdp);
+          operation.emit({
+            type: "transcript",
+            sessionId: "voice-1",
+            role: "assistant",
+            text: "Which total?",
+            final: true,
+          });
+          return { sessionId: "voice-1", sdp: "answer" };
+        }),
+      stop: (sessionId) => Effect.sync(() => void voiceStops.push(sessionId)),
+    },
+    agentName: () => "Mira",
+    taskTitle: () => null,
+    record: () => [],
+    redact: (text) => text,
+  });
+  const voiceEvents: OwnerCallVoiceServerEvent[] = [];
   const handlers = ownerCallIpcHandlers({
     ownerCalls,
     ownerMemberId: () => owner.id,
@@ -73,6 +99,9 @@ function register(options: { owner?: string | null; remoteCapable?: boolean } = 
       forwarded.push(eventFor(windowIds[0] ?? 0));
       for (const windowId of windowIds) windowEvents.push({ windowId, event: eventFor(windowId) });
     },
+    voice,
+    liveVoice: () => ({ enabled: options.liveVoice ?? true, voice: null }),
+    forwardVoice: (event) => voiceEvents.push(event),
   });
   for (const [name, bind] of Object.entries(handlers.ownerCalls)) bind(`ownerCalls:${name}`);
   const call = (name: string, sender: FakeContents, payload: unknown, serverId = LOCAL_SERVER_ID) => {
@@ -89,7 +118,18 @@ function register(options: { owner?: string | null; remoteCapable?: boolean } = 
       questionId: "owner-call",
       question: "Which total?",
     });
-  return { ownerCalls, call, invite, forwarded, windowEvents, remoteRequests, remoteEvents };
+  return {
+    ownerCalls,
+    call,
+    invite,
+    forwarded,
+    windowEvents,
+    remoteRequests,
+    remoteEvents,
+    voiceStarts,
+    voiceStops,
+    voiceEvents,
+  };
 }
 
 describe("owner call IPC", () => {
@@ -161,6 +201,47 @@ describe("owner call IPC", () => {
       sourceText("error.team.ownerCallsUnsupported"),
     );
     expect(older.remoteRequests).toEqual([]);
+  });
+
+  it("starts call voice only in the window that holds the claim, and ends it with the call", async () => {
+    const { call, invite, voiceStarts, voiceStops, voiceEvents } = register();
+    invite();
+    const main = new FakeContents(1);
+    const chat = new FakeContents(2);
+    await call("claim", main, "call-1");
+    await expect((async () => call("startVoice", chat, { callId: "call-1", sdp: "offer" }))()).rejects.toThrow(
+      sourceText("error.voice.ownerCall.notLive"),
+    );
+    expect(await call("startVoice", main, { callId: "call-1", sdp: "offer" })).toEqual({
+      voiceId: "voice-1",
+      sdp: "answer",
+    });
+    expect(voiceStarts).toEqual(["offer"]);
+    expect(voiceEvents).toContainEqual({
+      serverId: LOCAL_SERVER_ID,
+      voice: {
+        kind: "transcript",
+        callId: "call-1",
+        voiceId: "voice-1",
+        role: "assistant",
+        text: "Which total?",
+        final: true,
+      },
+    });
+    main.emit("destroyed");
+    await Effect.runPromise(Effect.yieldNow);
+    expect(voiceStops).toEqual(["voice-1"]);
+  });
+
+  it("keeps call voice off when live voice is off, so the call stays in chat", async () => {
+    const { call, invite, voiceStarts } = register({ liveVoice: false });
+    invite();
+    const main = new FakeContents(1);
+    await call("claim", main, "call-1");
+    await expect((async () => call("startVoice", main, { callId: "call-1", sdp: "offer" }))()).rejects.toThrow(
+      sourceText("error.voice.live.off"),
+    );
+    expect(voiceStarts).toEqual([]);
   });
 
   it("decodes the payload before it reaches the service", () => {

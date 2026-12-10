@@ -8,8 +8,15 @@ import {
   type OwnerCallView,
 } from "../ipc-owner-calls";
 import { teamCapabilitiesForProtocol } from "./current";
+import { optionalTeamEvent } from "./optional-events";
 import { optionalRouteCodec } from "./optional-routes";
-import { OWNER_CALL_EVENT, OWNER_CALLS_CAPABILITY, OWNER_CALLS_ROUTES, ownerCallEvent } from "./owner-calls-v1";
+import {
+  OWNER_CALL_EVENT,
+  OWNER_CALL_VOICE_EVENT,
+  OWNER_CALLS_CAPABILITY,
+  OWNER_CALLS_ROUTES,
+  ownerCallEvent,
+} from "./owner-calls-v1";
 
 const call: OwnerCallView = {
   callId: "call-1",
@@ -101,5 +108,29 @@ describe("owner-calls-v1", () => {
     expect(isOwnerCallQuietTime(day, new Date("2026-12-10T17:00:00Z"))).toBe(false);
     expect(isOwnerCallQuietTime({ ...day, end: "09:00" }, new Date("2026-12-10T09:00:00Z"))).toBe(false);
     expect(isOwnerCallQuietTime(null, new Date())).toBe(false);
+  });
+
+  it("bounds call voice starts and voice events, and fails closed on a malformed voice event", () => {
+    const start = optionalRouteCodec(OWNER_CALLS_ROUTES.voiceStart);
+    expect(start?.request({ callId: "call-1", sdp: "offer", voice: "juniper" })).toEqual({
+      callId: "call-1",
+      sdp: "offer",
+      voice: "juniper",
+    });
+    expect(() => start?.request({ callId: "call-1", sdp: "offer", voice: "nobody" })).toThrow();
+    expect(() => start?.request({ callId: "call-1", sdp: "" })).toThrow();
+    expect(start?.response(200, { voiceId: "voice-1", sdp: "answer" })).toEqual({ voiceId: "voice-1", sdp: "answer" });
+    const proposal = { kind: "proposal", callId: "call-1", voiceId: "voice-1", decision: "Use net sales" };
+    expect(optionalTeamEvent({ type: OWNER_CALL_VOICE_EVENT, voice: proposal })).toEqual({
+      type: OWNER_CALL_VOICE_EVENT,
+      voice: proposal,
+    });
+    expect(() => optionalTeamEvent({ type: OWNER_CALL_VOICE_EVENT, voice: { ...proposal, decision: "  " } })).toThrow();
+    expect(() =>
+      optionalTeamEvent({
+        type: OWNER_CALL_VOICE_EVENT,
+        voice: { kind: "transcript", callId: "call-1", voiceId: "voice-1", role: "system", text: "", final: true },
+      }),
+    ).toThrow();
   });
 });

@@ -9,6 +9,7 @@ import type {
   VoiceLiveSession,
   VoiceLiveStart,
 } from "@openbot/contracts/ipc";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -37,6 +38,16 @@ const CALL_NOT_FOUND = /\bstatus 404\b[\s\S]*\/realtime\/calls\b/;
 const FORBIDDEN = /^(?=[\s\S]*\brealtime\b)[\s\S]*(?:\bstatus 403\b|\b403 Forbidden\b)/;
 const ASK_TOOL = "ask_agent";
 const ASK_NAMESPACE = "openbot";
+const ASK_AGENT_TOOL: LiveVoiceCallTool = {
+  name: ASK_TOOL,
+  description: "Pass the user's spoken request to the agent and return its answer.",
+  inputSchema: {
+    type: "object",
+    properties: { request: { type: "string", description: "The user's request, verbatim." } },
+    required: ["request"],
+    additionalProperties: false,
+  },
+};
 const RELAY_VERBATIM_BYTES = 600;
 const RELAY_SUMMARY_WORDS = 150;
 const LONG_ANSWER_MARK = "[long answer]";
@@ -133,6 +144,21 @@ export interface LiveVoiceRelayed {
   readonly heard: readonly LiveVoiceLine[];
 }
 
+export interface LiveVoiceCallTool {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: DynamicRecord;
+}
+
+export interface LiveVoiceCall {
+  readonly key: string;
+  readonly instructions: string;
+  readonly opening: string;
+  readonly tools: readonly LiveVoiceCallTool[];
+  use(tool: string, input: DynamicRecord): Effect.Effect<LiveVoiceReply>;
+  emit(event: VoiceLiveEvent): void;
+}
+
 export interface LiveVoiceHooks {
   agent(agentId: string): AgentSummary;
   relay(agent: AgentSummary): Effect.Effect<LiveVoiceRelay, { readonly cause: unknown }>;
@@ -154,6 +180,7 @@ interface LiveSession {
   readonly id: string;
   readonly agentId: string;
   readonly owner: LiveVoiceOwner | null;
+  readonly call: LiveVoiceCall | null;
   readonly client: AgentClient;
   readonly cwd: string;
   threadId: string | null;
@@ -190,15 +217,16 @@ export class LiveVoice {
     input: VoiceLiveStart,
     voice: CodexLiveVoice | null,
     owner: LiveVoiceOwner | null = null,
+    call: LiveVoiceCall | null = null,
   ) {
     const agent = yield* liveStep(() => this.#hooks.agent(input.agentId));
     const name = this.#hooks
       .redact(agent.name.replace(/["\s]+/g, " ").trim())
       .slice(0, VOICE_NAME_LIMIT)
       .trim();
-    const key = owner?.memberId ?? null;
+    const key = call?.key ?? owner?.memberId ?? null;
     for (const session of [...this.#sessions.values()])
-      if ((session.owner?.memberId ?? null) === key) yield* this.#stopSession(session);
+      if (sessionKey(session) === key) yield* this.#stopSession(session);
     const start = (this.#starts.get(key) ?? 0) + 1;
     this.#starts.set(key, start);
     const relay = yield* this.#hooks.relay(agent).pipe(toLiveVoiceFailed);
@@ -207,10 +235,11 @@ export class LiveVoice {
       id: randomUUID(),
       agentId: agent.id,
       owner,
+      call,
       client: relay.client,
       cwd,
       threadId: null,
-      rule: oneLine(relayVoiceRule(name)),
+      rule: call ? "" : oneLine(relayVoiceRule(name)),
       heard: [],
       answer: Deferred.makeUnsafe<string, LiveVoiceFailed>(),
       onNotification: (notification) => this.#notification(session, notification),
@@ -244,22 +273,10 @@ export class LiveVoice {
                 type: "namespace",
                 name: ASK_NAMESPACE,
                 description: "GoAhead, which runs the agent.",
-                tools: [
-                  {
-                    type: "function",
-                    name: ASK_TOOL,
-                    description: "Pass the user's spoken request to the agent and return its answer.",
-                    inputSchema: {
-                      type: "object",
-                      properties: { request: { type: "string", description: "The user's request, verbatim." } },
-                      required: ["request"],
-                      additionalProperties: false,
-                    },
-                  },
-                ],
+                tools: (call?.tools ?? [ASK_AGENT_TOOL]).map((tool) => ({ type: "function", ...tool })),
               },
             ],
-            baseInstructions: RELAY_INSTRUCTIONS,
+            baseInstructions: call?.instructions ?? RELAY_INSTRUCTIONS,
             config: {
               ...config,
               features: {
@@ -296,9 +313,11 @@ export class LiveVoice {
           orElse: () => Effect.fail(liveFailure(sourceText("error.voice.live.timedOut"))),
         }),
       );
-      yield* relay.client
-        .request("thread/realtime/appendText", { threadId, text: relayVoiceRule(name) }, decodeRecordResponse)
-        .pipe(toLiveVoiceFailed);
+      if (call) this.#say(session, Effect.succeed(call.opening));
+      else
+        yield* relay.client
+          .request("thread/realtime/appendText", { threadId, text: relayVoiceRule(name) }, decodeRecordResponse)
+          .pipe(toLiveVoiceFailed);
       return answer;
     }).pipe(
       Effect.mapError((failure) => this.#startFailure(failure, session.agentId)),
@@ -321,7 +340,7 @@ export class LiveVoice {
     if (event.type === "queue-changed" || event.type === "turn-completed") this.#answerSettled();
     if (event.type !== "turn-completed" || event.status !== "completed" || event.quiet || event.continues) return;
     for (const session of this.#sessions.values()) {
-      if (session.agentId !== event.agentId || !session.threadId) continue;
+      if (session.call || session.agentId !== event.agentId || !session.threadId) continue;
       if (session.answeredTurns.delete(event.turnId)) continue;
       const answer = this.#hooks.answer(event.agentId, event.threadId, event.turnId);
       if (answer) this.#say(session, this.#speech(session.agentId, answer));
@@ -358,11 +377,7 @@ export class LiveVoice {
         if (role !== "user" && role !== "assistant") return;
         const final = notification.method === "thread/realtime/transcript/done";
         const text = getString(params, final ? "text" : "delta");
-        if (text)
-          this.#hooks.emit(
-            { type: "transcript", sessionId: session.id, role, text, final },
-            session.owner?.memberId ?? null,
-          );
+        if (text) this.#emit(session, { type: "transcript", sessionId: session.id, role, text, final });
         const line = final ? text?.trim() : undefined;
         if (line && !(role === "user" && oneLine(line) === session.rule)) {
           session.heard.push({ role, text: line });
@@ -373,7 +388,43 @@ export class LiveVoice {
     }
   }
 
+  #emit(session: LiveSession, event: VoiceLiveEvent): void {
+    if (session.call) session.call.emit(event);
+    else this.#hooks.emit(event, session.owner?.memberId ?? null);
+  }
+
+  #callRequest(session: LiveSession, call: LiveVoiceCall, request: AppServerRequest): void {
+    const params = request.params;
+    const tool = getString(params, "tool");
+    if (
+      request.method !== "item/tool/call" ||
+      getString(params, "threadId") !== session.threadId ||
+      getString(params, "namespace") !== ASK_NAMESPACE ||
+      !call.tools.some((known) => known.name === tool)
+    ) {
+      session.client.respondError(request.id, { code: -32601, message: "This call answers only its own tools." });
+      return;
+    }
+    Effect.runFork(
+      call.use(tool ?? "", getRecord(params, "arguments") ?? {}).pipe(
+        Effect.tap((reply) =>
+          Effect.sync(() => {
+            if (!this.#sessions.has(session.id)) return;
+            session.client.respond(request.id, {
+              contentItems: [{ type: "inputText", text: this.#hooks.redact(reply.text) }],
+              success: reply.success,
+            });
+          }),
+        ),
+      ),
+    );
+  }
+
   #request(session: LiveSession, request: AppServerRequest): void {
+    if (session.call) {
+      this.#callRequest(session, session.call, request);
+      return;
+    }
     const params = request.params;
     if (
       request.method !== "item/tool/call" ||
@@ -533,8 +584,12 @@ export class LiveVoice {
     );
     this.#closing.add(closing);
     closing.addObserver(() => this.#closing.delete(closing));
-    if (announce) this.#hooks.emit({ type: "ended", sessionId: session.id, error }, session.owner?.memberId ?? null);
+    if (announce) this.#emit(session, { type: "ended", sessionId: session.id, error });
   }
+}
+
+function sessionKey(session: LiveSession): string | null {
+  return session.call?.key ?? session.owner?.memberId ?? null;
 }
 
 function toolResult(reply: LiveVoiceReply): DynamicToolResult {

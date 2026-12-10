@@ -518,6 +518,10 @@ import type {
   OwnerCallServerEvent,
   OwnerCallSettings,
   OwnerCallView,
+  OwnerCallVoiceServerEvent,
+  OwnerCallVoiceSession,
+  OwnerCallVoiceStart,
+  OwnerCallVoiceStop,
 } from "./ipc-owner-calls";
 import type { PasswordManagerConnectInput, PasswordManagerId, PasswordManagerStatus } from "./ipc-password-managers";
 import type { PromptCacheTtl, PromptCacheTtlSetting } from "./ipc-prompt-cache";
@@ -1046,6 +1050,9 @@ export const IPC_ENDPOINTS = {
     setSettings: scopedRequest<OwnerCallSettings, OwnerCallSettings, "required">()("owner-calls:set-settings"),
     testRing: scopedQuery<OwnerCallView>()("owner-calls:test-ring"),
     changed: event<OwnerCallServerEvent>()("owner-calls:changed"),
+    startVoice: scopedRequest<OwnerCallVoiceStart, OwnerCallVoiceSession>()("owner-calls:start-voice"),
+    stopVoice: scopedRequest<OwnerCallVoiceStop, void>()("owner-calls:stop-voice"),
+    voice: event<OwnerCallVoiceServerEvent>()("owner-calls:voice"),
   },
   skills: {
     localList: request<undefined, MarketplaceSkillDetail[]>()("skills:local-list"),

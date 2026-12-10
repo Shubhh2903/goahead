@@ -7,6 +7,7 @@ import {
   type OwnerCallSettings,
   type OwnerCallView,
 } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 
 interface MockOwnerCallAgent {
   id: string;
@@ -108,5 +109,10 @@ export function mockOwnerCalls(
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    startVoice: async () => {
+      throw new Error(sourceText("error.voice.live.off"));
+    },
+    stopVoice: async () => undefined,
+    onVoice: () => () => undefined,
   };
 }

@@ -13,6 +13,7 @@ import { whenUnlocked } from "@/features/app-lock/model/app-lock";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { AudioWaveformHost } from "@/features/chat/components/audio-waveform-host";
 import { MermaidRendererHost } from "@/features/chat/components/mermaid-renderer-host";
+import { OwnerCallVoiceHost } from "@/features/chat/components/owner-call-voice-host";
 import { OutboxProvider } from "@/features/chat/context/outbox-context";
 import { QueuedMessagesProvider } from "@/features/chat/context/queued-messages-context";
 import { requestComposerText } from "@/features/chat/model/composer-requests";
@@ -456,6 +457,7 @@ export default function AuthenticatedLayout() {
                 </AuthenticatedSplit>
                 <MermaidRendererHost />
                 <AudioWaveformHost />
+                <OwnerCallVoiceHost />
               </QueuedMessagesProvider>
             </AppDrawerShell>
           </AgentPinTransitionProvider>

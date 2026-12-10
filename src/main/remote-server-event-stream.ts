@@ -19,7 +19,7 @@ import type { HostRestartEvent } from "@openbot/contracts/team-protocol/host-upd
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import type { MachineAlertEvent } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
-import type { OwnerCallEvent } from "@openbot/contracts/team-protocol/owner-calls-v1";
+import type { OwnerCallEvent, OwnerCallVoiceWireEvent } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import { addSkillSuggestionNames, SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import { TEAM_PROTOCOL_V1_WEBSOCKET } from "@openbot/contracts/team-protocol/v1";
 import {
@@ -97,6 +97,7 @@ export interface RemoteEventStreamOptions {
   onMachineAlert: (serverId: string, event: MachineAlertEvent) => void;
   onLiveVoice: (serverId: string, event: LiveVoiceEvent) => void;
   onOwnerCall: (serverId: string, event: OwnerCallEvent) => void;
+  onOwnerCallVoice: (serverId: string, event: OwnerCallVoiceWireEvent) => void;
   onOffline: (serverId: string) => void;
   onChanged: () => void;
 }
@@ -119,6 +120,7 @@ export class RemoteEventStream {
   readonly #onMachineAlert: RemoteEventStreamOptions["onMachineAlert"];
   readonly #onLiveVoice: RemoteEventStreamOptions["onLiveVoice"];
   readonly #onOwnerCall: RemoteEventStreamOptions["onOwnerCall"];
+  readonly #onOwnerCallVoice: RemoteEventStreamOptions["onOwnerCallVoice"];
   readonly #onOffline: RemoteEventStreamOptions["onOffline"];
   readonly #onChanged: RemoteEventStreamOptions["onChanged"];
   readonly #controllers = new Map<string, AbortController>();
@@ -151,6 +153,7 @@ export class RemoteEventStream {
     this.#onMachineAlert = options.onMachineAlert;
     this.#onLiveVoice = options.onLiveVoice;
     this.#onOwnerCall = options.onOwnerCall;
+    this.#onOwnerCallVoice = options.onOwnerCallVoice;
     this.#onOffline = options.onOffline;
     this.#onChanged = options.onChanged;
   }
@@ -568,6 +571,8 @@ export class RemoteEventStream {
               this.#onLiveVoice(serverId, event);
             } else if (event.type === "owner-call") {
               this.#onOwnerCall(serverId, event);
+            } else if (event.type === "owner-call-voice") {
+              this.#onOwnerCallVoice(serverId, event);
             } else if (event.type === "client-browser-command") {
             } else {
               if (!agentEventsReady) {

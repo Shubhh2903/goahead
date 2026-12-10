@@ -1,15 +1,30 @@
 import type { OwnerCallView } from "@openbot/contracts/ipc";
 import type { OwnerCallPhase } from "@openbot/contracts/owner-call-phase";
 import type { JSX } from "@solidjs/web";
-import { createStore, Match, Show, Switch } from "solid-js";
+import { createEffect, createStore, For, Match, Show, Switch } from "solid-js";
 import { Button } from "../../button";
 import { Textarea } from "../../form";
-import { PhoneCall, PhoneIncoming, PhoneMissed, PhoneOff, ShieldCheck } from "../../icons";
+import { Mic, MicOff, PhoneCall, PhoneIncoming, PhoneMissed, PhoneOff, ShieldCheck } from "../../icons";
 import { useText } from "../../text";
 
 export interface OwnerCallContext {
   channelName: string | null;
   approval: boolean;
+}
+
+export interface OwnerCallCaption {
+  role: "user" | "assistant";
+  text: string;
+  final: boolean;
+}
+
+export interface OwnerCallVoiceView {
+  step: "starting" | "listening" | "thinking" | "speaking" | "offline";
+  muted: boolean;
+  error: string | null;
+  captions: readonly OwnerCallCaption[];
+  proposal: string | null;
+  onToggleMute: () => void;
 }
 
 export interface OwnerCallCardProps {
@@ -19,6 +34,7 @@ export interface OwnerCallCardProps {
   context: OwnerCallContext | null;
   busy: boolean;
   error: string | null;
+  voice: OwnerCallVoiceView | null;
   onAnswer: () => void;
   onReplyInChat: () => void;
   onDecline: () => void;
@@ -92,6 +108,28 @@ export function OwnerCallCard(props: OwnerCallCardProps) {
     return <PhoneOff aria-hidden="true" />;
   };
 
+  createEffect(
+    () => props.voice?.proposal ?? null,
+    (proposal) => {
+      if (proposal === null) return;
+      setAnswer((state) => {
+        state.draft = proposal;
+        state.reviewing = false;
+      });
+    },
+  );
+
+  const voiceStep = (): string | null => {
+    const voice = props.voice;
+    if (!live() || !voice || voice.error) return null;
+    if (voice.step === "starting") return t("chat.ownerCall.voiceStarting");
+    if (voice.step === "speaking") return t("chat.ownerCall.voiceSpeaking", { agent: props.call.agentName });
+    if (voice.step === "thinking") return t("chat.ownerCall.voiceThinking");
+    if (voice.muted) return t("chat.ownerCall.voiceMuted");
+    return t("chat.ownerCall.voiceListening");
+  };
+  const voiceFailed = () => (live() && props.voice?.error) || null;
+
   const channelName = () => props.context?.channelName ?? null;
   const answerable = () => live() && props.context !== null;
 
@@ -109,7 +147,12 @@ export function OwnerCallCard(props: OwnerCallCardProps) {
 
   const canOpenTask = () =>
     !test() && (live() || props.phase === "delivered" || props.phase === "unresolved" || props.phase === "sending");
-  const canReplyInChat = () => !test() && (ringing() || props.phase === "missed" || props.phase === "ended");
+  const canReplyInChat = () =>
+    !test() &&
+    (ringing() ||
+      props.phase === "missed" ||
+      props.phase === "ended" ||
+      (live() && (props.voice === null || props.voice.error !== null)));
   const dismissable = () => !ringing() && !live();
 
   return (
@@ -140,6 +183,34 @@ export function OwnerCallCard(props: OwnerCallCardProps) {
             {text()}
           </p>
         )}
+      </Show>
+      <Show when={voiceStep()}>
+        {(step) => (
+          <p class="owner-call-card-voice" role="status" data-step={props.voice?.step}>
+            {step()}
+          </p>
+        )}
+      </Show>
+      <Show when={voiceFailed()}>
+        {(reason) => (
+          <p class="owner-call-card-error" role="alert">
+            {t("chat.ownerCall.voiceFailed", { reason: reason() })}
+          </p>
+        )}
+      </Show>
+      <Show when={live() && props.voice && props.voice.captions.length > 0}>
+        <ol class="owner-call-card-captions" aria-label={t("chat.ownerCall.captions")} aria-live="polite">
+          <For each={props.voice?.captions ?? []}>
+            {(line) => (
+              <li data-role={line.role}>
+                <span class="owner-call-card-caption-who">
+                  {line.role === "user" ? t("chat.ownerCall.captionYou") : props.call.agentName}
+                </span>
+                {line.text}
+              </li>
+            )}
+          </For>
+        </ol>
       </Show>
       <Show when={live() && props.context === null}>
         <p class="owner-call-card-status" role="note">
@@ -252,6 +323,14 @@ export function OwnerCallCard(props: OwnerCallCardProps) {
           >
             {t("chat.ownerCall.decline")}
           </Button>
+        </Show>
+        <Show when={live() ? props.voice : null}>
+          {(voice) => (
+            <Button type="button" size="sm" variant="outline" onClick={() => voice().onToggleMute()}>
+              {voice().muted ? <MicOff aria-hidden="true" /> : <Mic aria-hidden="true" />}
+              {voice().muted ? t("chat.ownerCall.unmute") : t("chat.ownerCall.mute")}
+            </Button>
+          )}
         </Show>
         <Show when={live()}>
           <Button type="button" size="sm" variant="destructive" disabled={props.busy} onClick={() => props.onEnd()}>

@@ -208,3 +208,86 @@ export function isOwnerCallQuietTime(quietHours: OwnerCallQuietHours | null, at:
     ? now >= quietHours.start && now < quietHours.end
     : now >= quietHours.start || now < quietHours.end;
 }
+
+export const OWNER_CALL_VOICE_LIMITS = {
+  sdp: 65_536,
+  caption: 100_000,
+  reason: 4_000,
+} as const;
+
+export interface OwnerCallVoiceStart {
+  callId: string;
+  sdp: string;
+}
+
+export interface OwnerCallVoiceStop {
+  callId: string;
+  voiceId: string;
+}
+
+export interface OwnerCallVoiceSession {
+  voiceId: string;
+  sdp: string;
+}
+
+export type OwnerCallVoiceEvent =
+  | {
+      kind: "transcript";
+      callId: string;
+      voiceId: string;
+      role: "user" | "assistant";
+      text: string;
+      final: boolean;
+    }
+  | { kind: "proposal"; callId: string; voiceId: string; decision: string }
+  | { kind: "ended"; callId: string; voiceId: string; error: string | null };
+
+export interface OwnerCallVoiceServerEvent {
+  serverId: string;
+  voice: OwnerCallVoiceEvent;
+}
+
+export function decodeOwnerCallVoiceStart(value: unknown): OwnerCallVoiceStart {
+  if (!isDynamicRecord(value)) return invalid();
+  const sdp = text(value.sdp, OWNER_CALL_VOICE_LIMITS.sdp);
+  if (!sdp) return invalid();
+  return { callId: identifier(value.callId), sdp };
+}
+
+export function decodeOwnerCallVoiceStop(value: unknown): OwnerCallVoiceStop {
+  if (!isDynamicRecord(value)) return invalid();
+  return { callId: identifier(value.callId), voiceId: identifier(value.voiceId) };
+}
+
+export function decodeOwnerCallVoiceSession(value: unknown): OwnerCallVoiceSession {
+  if (!isDynamicRecord(value)) return invalid();
+  const sdp = text(value.sdp, OWNER_CALL_VOICE_LIMITS.sdp);
+  if (!sdp) return invalid();
+  return { voiceId: identifier(value.voiceId), sdp };
+}
+
+export function decodeOwnerCallVoiceEvent(value: unknown): OwnerCallVoiceEvent {
+  if (!isDynamicRecord(value)) return invalid();
+  const callId = identifier(value.callId);
+  const voiceId = identifier(value.voiceId);
+  if (value.kind === "transcript") {
+    if ((value.role !== "user" && value.role !== "assistant") || !isBoolean(value.final)) return invalid();
+    const caption = text(value.text, OWNER_CALL_VOICE_LIMITS.caption);
+    return { kind: "transcript", callId, voiceId, role: value.role, text: caption, final: value.final };
+  }
+  if (value.kind === "proposal") {
+    const decision = text(value.decision, OWNER_CALL_LIMITS.decision);
+    if (!decision.trim()) return invalid();
+    return { kind: "proposal", callId, voiceId, decision };
+  }
+  if (value.kind === "ended") {
+    const error = value.error === null ? null : text(value.error, OWNER_CALL_VOICE_LIMITS.reason);
+    return { kind: "ended", callId, voiceId, error };
+  }
+  return invalid();
+}
+
+export function decodeOwnerCallVoiceServerEvent(value: unknown): OwnerCallVoiceServerEvent {
+  if (!isDynamicRecord(value) || !isString(value.serverId) || !value.serverId) return invalid();
+  return { serverId: value.serverId, voice: decodeOwnerCallVoiceEvent(value.voice) };
+}

@@ -17,7 +17,17 @@ import {
   ownerCallTest,
   setShownOwnerCall,
 } from "@/features/chat/model/owner-call-navigation";
+import {
+  beginOwnerCallVoice,
+  endOwnerCallVoice,
+  isOwnerCallVoiceOf,
+  type OwnerCallVoiceSnapshot,
+  toggleOwnerCallVoiceMute,
+  useOwnerCallVoice,
+} from "@/features/chat/model/owner-call-voice-session";
 import { SettingsContent, SettingsNote } from "@/features/settings/components/settings-content";
+import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
+import { useVoiceSettings } from "@/features/voice/model/voice-settings";
 import { useApprovalRequests } from "@/features/workspace/components/use-live-workspace";
 import {
   useMobileWorkspaceActions,
@@ -52,6 +62,23 @@ function headingFor(t: MobileText["t"], call: OwnerCallView, phase: OwnerCallPha
       return t("mobile.chat.ownerCall.unresolvedTitle");
     default:
       return t("mobile.chat.ownerCall.endedTitle");
+  }
+}
+
+function voiceStepFor(t: MobileText["t"], call: OwnerCallView, voice: OwnerCallVoiceSnapshot): string | null {
+  if (!voice.open || voice.error) return null;
+  switch (voice.phase) {
+    case "starting":
+      return t("mobile.chat.ownerCall.voiceStarting");
+    case "speaking":
+      return t("mobile.chat.ownerCall.voiceSpeaking", { agent: call.agentName });
+    case "thinking":
+    case "sending":
+      return t("mobile.chat.ownerCall.voiceThinking");
+    case "offline":
+      return null;
+    default:
+      return voice.muted ? t("mobile.chat.ownerCall.voiceMuted") : t("mobile.chat.ownerCall.voiceListening");
   }
 }
 
@@ -105,6 +132,16 @@ export function OwnerCallScreen() {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [reviewing, setReviewing] = useState(false);
+  const voiceChosen = useVoiceSettings((settings) => settings.gptLive) && liveVoiceWebRtc !== null;
+  const ownerVoice = useOwnerCallVoice();
+  const voice = isOwnerCallVoiceOf(ownerVoice.call, serverId, callId) ? ownerVoice : null;
+  const proposal = voice?.proposal ?? null;
+
+  useEffect(() => {
+    if (proposal === null) return;
+    setDraft(proposal);
+    setReviewing(false);
+  }, [proposal]);
 
   useEffect(() => {
     setShownOwnerCall(ownerCallKey(serverId, callId));
@@ -207,13 +244,25 @@ export function OwnerCallScreen() {
     openOwnerCallThread(target);
   }
 
+  function talk(view: OwnerCallView) {
+    if (!voiceChosen) return;
+    beginOwnerCallVoice({ serverId, callId, agentId: view.agentId, agentName: view.agentName });
+  }
+
   function answer() {
     void haptics.impact("medium");
     if (call?.test) {
       setState((current) => ({ ...current, notice: "test-answered" }));
       return;
     }
-    void act(() => actions.claimOwnerCall(callId, serverId));
+    void act(() => actions.claimOwnerCall(callId, serverId)).then((result) => {
+      if (result?.ok && result.call.state === "claimed" && result.call.claimedHere) talk(result.call);
+    });
+  }
+
+  function end() {
+    endOwnerCallVoice(serverId, callId);
+    void act(() => actions.endOwnerCall(callId, serverId));
   }
 
   function decline() {
@@ -226,6 +275,10 @@ export function OwnerCallScreen() {
 
   function replyInChat() {
     if (call?.state === "ringing") void actions.declineOwnerCall(callId, serverId).catch(() => undefined);
+    if (live) {
+      endOwnerCallVoice(serverId, callId);
+      void actions.endOwnerCall(callId, serverId).catch(() => undefined);
+    }
     openThread();
   }
 
@@ -242,6 +295,10 @@ export function OwnerCallScreen() {
   }
 
   const status = statusFor(t, call, phase);
+  const voiceOpen = live && voice?.open === true;
+  const voiceStep = live && voice ? voiceStepFor(t, call, voice) : null;
+  const voiceFailed = voiceOpen && voice?.error ? voice.error : null;
+  const chatFallback = live && (!voiceOpen || voiceFailed !== null);
   const ringingNow = phase === "ringing";
   const question = (ringingNow || live) && !call.test ? call.question : "";
 
@@ -261,6 +318,21 @@ export function OwnerCallScreen() {
           ) : null}
           {question ? <Typography.Paragraph>{question}</Typography.Paragraph> : null}
           {status ? <Typography.Paragraph accessibilityLiveRegion="polite">{status}</Typography.Paragraph> : null}
+          {voiceStep ? (
+            <Typography.Paragraph accessibilityLiveRegion="polite" className="text-grouped-secondary">
+              {voiceStep}
+            </Typography.Paragraph>
+          ) : null}
+          {voiceOpen && voice?.caption ? (
+            <Typography.Paragraph accessibilityLabel={t("mobile.chat.ownerCall.captions")}>
+              {voice.caption}
+            </Typography.Paragraph>
+          ) : null}
+          {voiceFailed ? (
+            <Typography.Paragraph accessibilityRole="alert" type="body-xs" className="text-danger-text">
+              {t("mobile.chat.ownerCall.voiceFailed", { reason: voiceFailed })}
+            </Typography.Paragraph>
+          ) : null}
           {live && approval ? (
             <Typography.Paragraph type="body-xs" className="text-grouped-secondary">
               {t("mobile.chat.ownerCall.approvalNote")}
@@ -313,7 +385,19 @@ export function OwnerCallScreen() {
               <Button.Label>{t("mobile.chat.ownerCall.openApproval")}</Button.Label>
             </Button>
           ) : null}
-          {!call.test && (ringingNow || phase === "missed" || phase === "ended") ? (
+          {voiceOpen ? (
+            <Button variant="secondary" onPress={toggleOwnerCallVoiceMute}>
+              <Button.Label>
+                {voice?.muted ? t("mobile.chat.ownerCall.unmute") : t("mobile.chat.ownerCall.mute")}
+              </Button.Label>
+            </Button>
+          ) : null}
+          {live && !voiceOpen && voiceChosen ? (
+            <Button variant="secondary" isDisabled={busy} onPress={() => talk(call)}>
+              <Button.Label>{t("mobile.chat.ownerCall.talk")}</Button.Label>
+            </Button>
+          ) : null}
+          {!call.test && (ringingNow || phase === "missed" || phase === "ended" || chatFallback) ? (
             <Button variant="ghost" isDisabled={busy} onPress={replyInChat}>
               <Button.Label>{t("mobile.chat.ownerCall.replyInChat")}</Button.Label>
             </Button>
@@ -329,11 +413,7 @@ export function OwnerCallScreen() {
             </Button>
           ) : null}
           {live ? (
-            <Button
-              variant="danger"
-              isDisabled={busy}
-              onPress={() => void act(() => actions.endOwnerCall(callId, serverId))}
-            >
+            <Button variant="danger" isDisabled={busy} onPress={end}>
               <Button.Label>{t("mobile.chat.ownerCall.end")}</Button.Label>
             </Button>
           ) : null}
