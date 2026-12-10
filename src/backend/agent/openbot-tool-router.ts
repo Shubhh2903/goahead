@@ -230,6 +230,8 @@ import {
   requireRunnableChange,
   requireRunnableProvider,
 } from "./model-tools";
+import type { OwnerCallSource } from "./owner-call-service";
+import { OWNER_CALL_QUESTION_ID, ownerCallQuestionArguments } from "./owner-call-tool";
 import {
   createAgentToolSchema,
   listModelsToolSchema,
@@ -492,6 +494,11 @@ export interface OpenBotToolRouterHooks {
   providerVersion(provider: AgentProvider): string | null;
 }
 
+/** The part of `OwnerCallService` that the router uses. */
+export interface OwnerCallInvites {
+  invite(source: OwnerCallSource): unknown;
+}
+
 export interface OpenBotToolRouterOptions {
   capturedSteps?: (session: ProviderSession) => Effect.Effect<Map<string, string> | null, ToolOperationFailed>;
   store: AgentStore;
@@ -533,6 +540,8 @@ export interface OpenBotToolRouterOptions {
   feedbackFacts?: FeedbackFacts | null | undefined;
   feedback?: AgentFeedback | null | undefined;
   feedbackWithdrawal?: FeedbackWithdrawal | undefined;
+  /** Places a call to the server owner about an open question, or null when calls are not available. */
+  ownerCalls?: OwnerCallInvites | null | undefined;
   serverClaims?: AgentServerClaims | null | undefined;
   browserProfiles?: (() => AgentBrowserProfiles | null) | undefined;
   crm?: (() => CrmHandle | null) | undefined;
@@ -590,6 +599,7 @@ export class OpenBotToolRouter {
   readonly #feedbackFacts: FeedbackFacts | null;
   readonly #feedback: AgentFeedback | null;
   readonly #feedbackWithdrawal: FeedbackWithdrawal | null;
+  readonly #ownerCalls: OwnerCallInvites | null;
   readonly #toolFailures = new Map<string, { at: number; text: string }[]>();
   readonly #feedbackSearched = new Set<string>();
   readonly #routineRunTurns = new Map<string, RoutineRunTurn>();
@@ -663,6 +673,7 @@ export class OpenBotToolRouter {
     this.#feedbackFacts = options.feedbackFacts ?? null;
     this.#feedback = options.feedback ?? null;
     this.#feedbackWithdrawal = options.feedbackWithdrawal ?? null;
+    this.#ownerCalls = options.ownerCalls ?? null;
     this.#serverClaims = options.serverClaims ?? null;
     this.#browserProfiles = options.browserProfiles ?? (() => null);
     this.#crm = options.crm ?? (() => null);
@@ -999,6 +1010,10 @@ export class OpenBotToolRouter {
               this.#attention.surfaceDynamicPrompt(client, toolRequest);
               return;
             }
+            if (toolRequest.params.tool === "request_owner_call") {
+              this.#requestOwnerCall(client, toolRequest, toolRequest.params);
+              return;
+            }
             if (toolRequest.params.tool === "ask_ui") {
               this.#askUi(client, toolRequest, toolRequest.params);
               return;
@@ -1169,6 +1184,33 @@ export class OpenBotToolRouter {
       ? openBotToolFailure(servers.redact(outcome.success.error))
       : mcpToolCallResponse(outcome.success.result);
   });
+
+  /**
+   * Asks the question in chat like `ask_user`; the chat question owns the decision. Then, when the
+   * question is pending, invites the server owner to a call about it. The host, not the tool call,
+   * picks the recipient, thread and turn.
+   */
+  #requestOwnerCall(client: AgentClient, request: AppServerRequest, params: DynamicToolCallParams): void {
+    const questionArguments = ownerCallQuestionArguments(params.arguments);
+    if (!questionArguments) {
+      client.respond(request.id, openBotToolFailure("Give one short question in `question` and retry."));
+      return;
+    }
+    this.#attention.surfaceDynamicPrompt(client, {
+      ...request,
+      params: { ...params, arguments: questionArguments },
+    });
+    const agentId = this.#attention.agentIdForRequest(request.id);
+    if (!agentId || !this.#ownerCalls) return;
+    this.#ownerCalls.invite({
+      agentId,
+      threadId: this.#conversation.publicThreadId(agentId, params.threadId),
+      turnId: params.turnId,
+      requestId: request.id,
+      questionId: OWNER_CALL_QUESTION_ID,
+      question: questionArguments.questions[0].question,
+    });
+  }
 
   #askUi(client: AgentClient, request: AppServerRequest, params: DynamicToolCallParams): void {
     const refuse = (message: string) => client.respond(request.id, openBotToolFailure(message));

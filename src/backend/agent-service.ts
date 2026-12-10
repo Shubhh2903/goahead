@@ -285,6 +285,7 @@ import {
   type McpServerOwnerHooks,
   OpenBotToolRouter,
 } from "./agent/openbot-tool-router";
+import { OwnerCallService } from "./agent/owner-call-service";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { ProfileClients } from "./agent/profile-clients";
 import {
@@ -478,6 +479,8 @@ interface AgentServiceEvents {
 }
 
 export interface AgentServiceOptions {
+  /** The current server owner, for agent calls to the owner. Null or absent when the host has no team. */
+  ownerMemberId?: (() => string | null) | undefined;
   /** The clock of the automatic model choice (how long a provider thread has been quiet). Tests set it. */
   now?: () => number;
   store: AgentStore;
@@ -663,6 +666,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #hostedSites: HostedSiteCoordinator;
   readonly #conversation: ConversationRuntime;
   readonly #attention: AttentionRegistry;
+  readonly #ownerCalls: OwnerCallService;
   readonly #images: ImageGenRuntime;
   readonly #threads: ThreadLifecycle;
   readonly #codexIdleSessions: CodexIdleSessions;
@@ -2225,6 +2229,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         settleModelMoves: () => this.#endpoints.runExclusive(() => Effect.void),
       },
     });
+    this.#ownerCalls = new OwnerCallService({
+      database: () => store.database.connection,
+      ownerMemberId: options.ownerMemberId ?? (() => null),
+      questions: {
+        isOpen: (requestId) => this.#attention.agentIdForRequest(requestId) !== undefined,
+        answer: (requestId, answers) => this.respondToPrompt({ requestId, answers }),
+      },
+      now: () => new Date(),
+      newId: () => randomUUID(),
+    });
     this.#tools = new OpenBotToolRouter({
       capturedSteps: (session) => this.#threads.capturedWorkSteps(session).pipe(toToolOperationFailed),
       store,
@@ -2275,6 +2289,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       feedbackFacts: options.feedbackFacts ?? null,
       feedback: options.feedback ?? null,
       feedbackWithdrawal: this.#feedbackWithdrawal,
+      ownerCalls: this.#ownerCalls,
       serverClaims: options.serverClaims ?? null,
       ...(options.browserProfiles === undefined ? {} : { browserProfiles: options.browserProfiles }),
       ...(options.clientBrowser === undefined ? {} : { clientBrowser: options.clientBrowser }),
@@ -2678,6 +2693,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   suspendRoutines(): void {
     this.#routineTimer.suspend();
+  }
+
+  /** Calls from agents to the server owner, for the host routes. */
+  get ownerCalls(): OwnerCallService {
+    return this.#ownerCalls;
+  }
+
+  /** After start: ends calls that rang or were live before, and settles saved decisions. */
+  recoverOwnerCalls(): Effect.Effect<void> {
+    return this.#ownerCalls.recover();
   }
 
   resumeRoutines(): void {

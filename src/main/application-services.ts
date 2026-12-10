@@ -2198,6 +2198,7 @@ export async function createApplicationServices({
   let hostedStorageGb: number | null = null;
   const service: AgentService = new AgentService({
     store,
+    ownerMemberId: () => (teamStore.configured ? teamStore.getOwnerMemberId() : null),
     mailbox,
     browser,
     finishCheck: true,
@@ -2416,6 +2417,7 @@ export async function createApplicationServices({
       }),
     tables,
   });
+  Effect.runFork(service.recoverOwnerCalls());
   teardown.push(TEARDOWN_ORDER.service, "the agent service", () => runCauseEffect(service.stop()));
   const gmailWatcher = new GmailWatcher({
     gmail: googleWorkspace.gmail,
