@@ -188,6 +188,14 @@ function replyEndedUnlessDropped(agent: SpeechAgent): () => void {
   };
 }
 
+export function speakVoiceReply(agent: SpeechAgent, markdown: string): Promise<void> {
+  dictated.delete(agentKey(agent));
+  const language = speechLanguageOf(markdown, "en") ?? "en";
+  return readAfterReadings(markdown, { ...agent, messageId: null }, language, "voice_conversation").finally(
+    replyEndedUnlessDropped(agent),
+  );
+}
+
 export function readDictatedReplies(event: AgentEvent, serverId: string): void {
   if (event.type === "conversation") {
     readProgressUpdates(event.snapshot.messages, { serverId, agentId: event.snapshot.agentId });

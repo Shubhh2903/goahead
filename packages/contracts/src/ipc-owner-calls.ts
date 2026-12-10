@@ -213,6 +213,8 @@ export const OWNER_CALL_VOICE_LIMITS = {
   sdp: 65_536,
   caption: 100_000,
   reason: 4_000,
+  turn: 4_000,
+  reply: 8_000,
 } as const;
 
 export interface OwnerCallVoiceStart {
@@ -228,6 +230,18 @@ export interface OwnerCallVoiceStop {
 export interface OwnerCallVoiceSession {
   voiceId: string;
   sdp: string;
+}
+
+export interface OwnerCallVoiceTurn {
+  callId: string;
+  text: string;
+}
+
+export interface OwnerCallVoiceReply {
+  say: string;
+  proposal: string | null;
+  sent: boolean;
+  notice: string | null;
 }
 
 export type OwnerCallVoiceEvent =
@@ -264,6 +278,23 @@ export function decodeOwnerCallVoiceSession(value: unknown): OwnerCallVoiceSessi
   const sdp = text(value.sdp, OWNER_CALL_VOICE_LIMITS.sdp);
   if (!sdp) return invalid();
   return { voiceId: identifier(value.voiceId), sdp };
+}
+
+export function decodeOwnerCallVoiceTurn(value: unknown): OwnerCallVoiceTurn {
+  if (!isDynamicRecord(value)) return invalid();
+  const said = text(value.text, OWNER_CALL_VOICE_LIMITS.turn);
+  if (!said.trim()) return invalid();
+  return { callId: identifier(value.callId), text: said };
+}
+
+export function decodeOwnerCallVoiceReply(value: unknown): OwnerCallVoiceReply {
+  if (!isDynamicRecord(value) || !isBoolean(value.sent)) return invalid();
+  return {
+    say: text(value.say, OWNER_CALL_VOICE_LIMITS.reply),
+    proposal: value.proposal === null ? null : text(value.proposal, OWNER_CALL_LIMITS.decision),
+    sent: value.sent,
+    notice: value.notice === null ? null : text(value.notice, OWNER_CALL_VOICE_LIMITS.reason),
+  };
 }
 
 export function decodeOwnerCallVoiceEvent(value: unknown): OwnerCallVoiceEvent {

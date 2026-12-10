@@ -8,9 +8,11 @@ import {
   decodeOwnerCallView,
   decodeOwnerCallViews,
   decodeOwnerCallVoiceEvent,
+  decodeOwnerCallVoiceReply,
   decodeOwnerCallVoiceSession,
   decodeOwnerCallVoiceStart,
   decodeOwnerCallVoiceStop,
+  decodeOwnerCallVoiceTurn,
   type OwnerCallChange,
   type OwnerCallView,
   type OwnerCallVoiceEvent,
@@ -35,6 +37,7 @@ export const OWNER_CALLS_ROUTES = {
   testRing: "/v1/owner-calls/test-ring",
   voiceStart: "/v1/owner-calls/voice/start",
   voiceStop: "/v1/owner-calls/voice/stop",
+  voiceTurn: "/v1/owner-calls/voice/turn",
 } as const;
 
 export const OWNER_CALL_EVENT = "owner-call";
@@ -70,6 +73,8 @@ const settings = json(decodeOwnerCallSettings);
 const voiceStart = json(decodeOwnerCallVoiceStartRequest);
 const voiceStop = json(decodeOwnerCallVoiceStop);
 const voiceSession = json(decodeOwnerCallVoiceSession);
+const voiceTurn = json(decodeOwnerCallVoiceTurn);
+const voiceReply = json(decodeOwnerCallVoiceReply);
 
 export const OWNER_CALLS_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [OWNER_CALLS_ROUTES.pending, adminRoute(empty, pending)],
@@ -83,6 +88,7 @@ export const OWNER_CALLS_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new M
   [OWNER_CALLS_ROUTES.testRing, adminRoute(empty, json(decodeOwnerCallView))],
   [OWNER_CALLS_ROUTES.voiceStart, adminRoute(voiceStart, voiceSession)],
   [OWNER_CALLS_ROUTES.voiceStop, adminRoute(voiceStop, empty)],
+  [OWNER_CALLS_ROUTES.voiceTurn, adminRoute(voiceTurn, voiceReply)],
 ]);
 
 export function decodeOwnerCallVoiceStartRequest(value: unknown): OwnerCallVoiceStartRequest {

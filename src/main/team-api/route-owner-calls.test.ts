@@ -71,6 +71,7 @@ function host() {
     taskTitle: () => null,
     record: () => [],
     redact: (text) => text,
+    answer: () => Effect.succeed(JSON.stringify({ say: "Net sales are $23,940.", action: "answer", decision: "" })),
   });
   const live = new Set(["phone", "desktop"]);
   const hidden = new Set<string>();
@@ -146,6 +147,32 @@ function host() {
 }
 
 describe("owner calls Team API route", () => {
+  it("answers a spoken turn only for the device session that holds the claim", async () => {
+    const { request, invite, live } = host();
+    invite("request-1");
+    const turn = { callId: "call-1", text: "What are net sales?" };
+    expect(await request(OWNER_CALLS_ROUTES.voiceTurn, turn)).toEqual({
+      status: 409,
+      body: sourceText("error.voice.ownerCall.notLive"),
+    });
+    await request(OWNER_CALLS_ROUTES.claim, { callId: "call-1" });
+    expect(await request(OWNER_CALLS_ROUTES.voiceTurn, turn, { sessionId: "desktop" })).toEqual({
+      status: 409,
+      body: sourceText("error.voice.ownerCall.notLive"),
+    });
+    expect(await request(OWNER_CALLS_ROUTES.voiceTurn, { callId: "call-1", text: " " })).toMatchObject({ status: 400 });
+    live.delete("phone");
+    expect(await request(OWNER_CALLS_ROUTES.voiceTurn, turn)).toEqual({
+      status: 409,
+      body: sourceText("error.team.ownerCallDeviceOffline"),
+    });
+    live.add("phone");
+    expect(await request(OWNER_CALLS_ROUTES.voiceTurn, turn)).toEqual({
+      status: 200,
+      body: { say: "Net sales are $23,940.", proposal: null, sent: false, notice: null },
+    });
+  });
+
   it("starts call voice only for the device session that holds the claim", async () => {
     const { request, invite, live, hidden, voiceStops } = host();
     invite("request-1");

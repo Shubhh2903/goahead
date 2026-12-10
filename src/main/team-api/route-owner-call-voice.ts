@@ -1,5 +1,6 @@
 import {
   decodeOwnerCallVoiceStop,
+  decodeOwnerCallVoiceTurn,
   isCodexLiveVoice,
   OWNER_CALL_VOICE_LIMITS,
   type OwnerCallVoiceEvent,
@@ -45,6 +46,25 @@ function badRequest(): never {
   throw new HttpError(400, sourceText("error.team.requestFailed"));
 }
 
+function requireLiveCall(context: TeamApiRequestContext, options: OwnerCallVoiceRouteOptions, callId: string): void {
+  const { member, sessionId } = context;
+  const call = options.ownerCalls?.call(callId);
+  if (!call || call.ownerMemberId !== member.id) throw new HttpError(409, sourceText("error.voice.ownerCall.notLive"));
+  if (options.hiddenAgentIds.has(call.agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
+  requireAgentLevel(context, call.agentId, "chat");
+  if (!options.hasEventConnection(sessionId, member.id))
+    throw new HttpError(409, sourceText("error.team.ownerCallDeviceOffline"));
+}
+
+async function fixedFailures<A>(run: () => Promise<A>): Promise<A> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof Error && isFixedSourceText(error.message)) throw new HttpError(409, error.message);
+    throw error;
+  }
+}
+
 export async function routeOwnerCallVoice(
   context: TeamApiRequestContext,
   options: OwnerCallVoiceRouteOptions,
@@ -52,7 +72,9 @@ export async function routeOwnerCallVoice(
   const { method, url, capabilities, member, sessionId, request, json } = context;
   if (
     method !== "POST" ||
-    (url.pathname !== OWNER_CALLS_ROUTES.voiceStart && url.pathname !== OWNER_CALLS_ROUTES.voiceStop)
+    (url.pathname !== OWNER_CALLS_ROUTES.voiceStart &&
+      url.pathname !== OWNER_CALLS_ROUTES.voiceStop &&
+      url.pathname !== OWNER_CALLS_ROUTES.voiceTurn)
   )
     return "unmatched";
   const voice = options.voice;
@@ -71,27 +93,28 @@ export async function routeOwnerCallVoice(
     await runCauseEffect(voice.stop(stop, device));
     return json(200, {});
   }
+  if (url.pathname === OWNER_CALLS_ROUTES.voiceTurn) {
+    let turn: ReturnType<typeof decodeOwnerCallVoiceTurn>;
+    try {
+      turn = decodeOwnerCallVoiceTurn(body);
+    } catch {
+      return badRequest();
+    }
+    requireLiveCall(context, options, turn.callId);
+    return json(200, await fixedFailures(() => runCauseEffect(voice.turn(turn, device))));
+  }
   let start: ReturnType<typeof decodeOwnerCallVoiceStartRequest>;
   try {
     start = decodeOwnerCallVoiceStartRequest(body);
   } catch {
     return badRequest();
   }
-  const call = options.ownerCalls.call(start.callId);
-  if (!call || call.ownerMemberId !== member.id) throw new HttpError(409, sourceText("error.voice.ownerCall.notLive"));
-  if (options.hiddenAgentIds.has(call.agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
-  requireAgentLevel(context, call.agentId, "chat");
-  if (!options.hasEventConnection(sessionId, member.id))
-    throw new HttpError(409, sourceText("error.team.ownerCallDeviceOffline"));
-  let session: OwnerCallVoiceSession;
-  try {
-    session = await runCauseEffect(
+  requireLiveCall(context, options, start.callId);
+  const session: OwnerCallVoiceSession = await fixedFailures(() =>
+    runCauseEffect(
       voice.start({ callId: start.callId, sdp: start.sdp }, isCodexLiveVoice(start.voice) ? start.voice : null, device),
-    );
-  } catch (error) {
-    if (error instanceof Error && isFixedSourceText(error.message)) throw new HttpError(409, error.message);
-    throw error;
-  }
+    ),
+  );
   if (!options.hasEventConnection(sessionId, member.id)) {
     await runCauseEffect(voice.stop({ callId: start.callId, voiceId: session.voiceId }, device));
     throw new HttpError(409, sourceText("error.team.ownerCallDeviceOffline"));

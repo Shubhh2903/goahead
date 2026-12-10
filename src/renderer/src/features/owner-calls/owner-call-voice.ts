@@ -6,14 +6,20 @@ import type {
   OwnerCallVoiceStop,
   VoiceLiveEvent,
 } from "@openbot/contracts/ipc";
-import type { OwnerCallCaption } from "@openbot/ui/features/conversation/OwnerCallCard";
-import { createRoot, createStore, flush, onCleanup } from "solid-js";
+import type { OwnerCallCaption, OwnerCallVoiceView } from "@openbot/ui/features/conversation/OwnerCallCard";
+import { currentText } from "@openbot/ui/text";
+import { createRoot, createSignal, createStore, flush, getOwner, onCleanup, runWithOwner } from "solid-js";
 import { type CodexLivePort, createCodexLiveConversation } from "../conversation/stores/codex-live-conversation-store";
+import { createOwnerCallTranscribedVoice, type OwnerCallTranscribedPort } from "./owner-call-transcribed-voice";
 
 const CAPTION_LINES = 4;
 
+export type OwnerCallVoiceMode = "realtime" | "transcribed";
+
 export interface OwnerCallVoicePort {
   available(serverId: string): boolean;
+  mode(serverId: string): Promise<OwnerCallVoiceMode | null>;
+  transcribed?: OwnerCallTranscribedPort;
   start(serverId: string, input: OwnerCallVoiceStart): Promise<OwnerCallVoiceSession>;
   stop(serverId: string, input: OwnerCallVoiceStop): Promise<void>;
   onVoice(listener: (event: OwnerCallVoiceServerEvent) => void): () => void;
@@ -23,6 +29,14 @@ export interface OwnerCallVoiceTarget {
   serverId: string;
   callId: string;
   agentId: string;
+  question: string;
+}
+
+interface OwnerCallVoiceEngine {
+  step(): OwnerCallVoiceView["step"];
+  muted(): boolean;
+  error(): string | null;
+  toggleMute(): void;
 }
 
 function liveEvent(event: OwnerCallVoiceEvent): VoiceLiveEvent | null {
@@ -42,7 +56,7 @@ export function createOwnerCallVoice(
     const ours = (event: OwnerCallVoiceServerEvent) =>
       event.serverId === target.serverId && event.voice.callId === target.callId;
 
-    function caption(event: Extract<OwnerCallVoiceEvent, { kind: "transcript" }>): void {
+    function caption(event: OwnerCallCaption): void {
       setCaptions((draft) => {
         const last = draft.lines.at(-1);
         if (last && last.role === event.role && !last.final) {
@@ -62,27 +76,56 @@ export function createOwnerCallVoice(
       }),
     );
 
-    const livePort: CodexLivePort = {
-      startLive: (input) =>
-        port
-          .start(target.serverId, { callId: target.callId, sdp: input.sdp })
-          .then((session) => ({ sessionId: session.voiceId, sdp: session.sdp })),
-      stopLive: ({ sessionId }) => port.stop(target.serverId, { callId: target.callId, voiceId: sessionId }),
-      onLiveEvent: (listener) =>
-        port.onVoice((event) => {
-          if (!ours(event)) return;
-          const live = liveEvent(event.voice);
-          if (live) listener(live);
-        }),
-    };
-    const live = createCodexLiveConversation({ agentId: target.agentId, serverId: target.serverId, port: livePort });
+    function realtime(): OwnerCallVoiceEngine {
+      const livePort: CodexLivePort = {
+        startLive: (input) =>
+          port
+            .start(target.serverId, { callId: target.callId, sdp: input.sdp })
+            .then((session) => ({ sessionId: session.voiceId, sdp: session.sdp })),
+        stopLive: ({ sessionId }) => port.stop(target.serverId, { callId: target.callId, voiceId: sessionId }),
+        onLiveEvent: (listener) =>
+          port.onVoice((event) => {
+            if (!ours(event)) return;
+            const live = liveEvent(event.voice);
+            if (live) listener(live);
+          }),
+      };
+      const live = createCodexLiveConversation({ agentId: target.agentId, serverId: target.serverId, port: livePort });
+      return { step: live.phase, muted: live.muted, error: live.error, toggleMute: live.toggleMute };
+    }
+
+    function unavailable(): OwnerCallVoiceEngine {
+      const reason = currentText().t("error.voice.live.off");
+      return { step: () => "listening", muted: () => true, error: () => reason, toggleMute: () => {} };
+    }
+
+    const owner = getOwner();
+    let disposed = false;
+    onCleanup(() => {
+      disposed = true;
+    });
+    const [engine, setEngine] = createSignal<OwnerCallVoiceEngine | null>(null);
+    function open(mode: OwnerCallVoiceMode | null): void {
+      if (disposed) return;
+      const transcribed = port.transcribed;
+      const next = runWithOwner(owner, () =>
+        mode === "realtime"
+          ? realtime()
+          : mode === "transcribed" && transcribed
+            ? createOwnerCallTranscribedVoice(transcribed, target, { caption, proposal: onProposal })
+            : unavailable(),
+      );
+      setEngine(() => next);
+      flush();
+    }
+    port.mode(target.serverId).then(open, () => open(null));
 
     return {
-      step: live.phase,
-      muted: live.muted,
-      error: live.error,
+      step: (): OwnerCallVoiceView["step"] => engine()?.step() ?? "starting",
+      muted: () => engine()?.muted() ?? false,
+      error: () => engine()?.error() ?? null,
       captions: () => captions.lines,
-      toggleMute: live.toggleMute,
+      toggleMute: () => engine()?.toggleMute(),
       dispose,
     };
   });

@@ -6,15 +6,18 @@ import {
   decodeOwnerCallResult,
   decodeOwnerCallSettings,
   decodeOwnerCallView,
+  decodeOwnerCallVoiceReply,
   decodeOwnerCallVoiceSession,
   decodeOwnerCallVoiceStart,
   decodeOwnerCallVoiceStop,
+  decodeOwnerCallVoiceTurn,
   LOCAL_SERVER_ID,
   type OwnerCallDecisionInput,
   type OwnerCallResult,
   type OwnerCallServerEvent,
   type OwnerCallSettings,
   type OwnerCallView,
+  type OwnerCallVoiceReply,
   type OwnerCallVoiceServerEvent,
   type OwnerCallVoiceSession,
   type OwnerCallVoiceStop,
@@ -229,6 +232,24 @@ export function ownerCallIpcHandlers({
             },
           });
         },
+      ),
+      voiceTurn: eventPayloadHandler(
+        agentRequest(decodeOwnerCallVoiceTurn),
+        (event, { serverId, payload: turn }): Promise<OwnerCallVoiceReply> =>
+          routeToServer(serverId, {
+            local: () =>
+              runCauseEffect(voice.turn(turn, { memberId: requireOwner(), sessionId: localSession(event.sender) })),
+            remote: (target) => {
+              requireRemoteSupport(target);
+              return runCauseEffect(
+                remoteServers.request(target, OWNER_CALLS_ROUTES.voiceTurn, decodeOwnerCallVoiceReply, {
+                  method: "POST",
+                  body: turn,
+                  timeoutMs: REMOTE_VOICE_START_TIMEOUT_MS,
+                }),
+              );
+            },
+          }),
       ),
       stopVoice: eventPayloadHandler(agentRequest(decodeOwnerCallVoiceStop), (event, { serverId, payload: stop }) =>
         routeToServer(serverId, {

@@ -76,7 +76,12 @@ export function createOwnerCallsStore(port: OwnerCallsPort, options: OwnerCallsS
     if (!entry || voices.has(key) || !voicePort?.available(entry.serverId) || !heldHere(entry)) return;
     const voice = createOwnerCallVoice(
       voicePort,
-      { serverId: entry.serverId, callId: entry.call.callId, agentId: entry.call.agentId },
+      {
+        serverId: entry.serverId,
+        callId: entry.call.callId,
+        agentId: entry.call.agentId,
+        question: entry.call.question,
+      },
       (decision) =>
         update(key, (draft) => {
           draft.proposal = decision;

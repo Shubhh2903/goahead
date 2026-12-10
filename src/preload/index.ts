@@ -78,6 +78,7 @@ import {
   decodeOwnerCallSettings,
   decodeOwnerCallView,
   decodeOwnerCallViews,
+  decodeOwnerCallVoiceReply,
   decodeOwnerCallVoiceServerEvent,
   decodeOwnerCallVoiceSession,
   decodePromptCacheTtlSetting,
@@ -953,6 +954,7 @@ const openbotApi: OpenBotDesktopApi = {
     changed: decodeOwnerCallServerEvent,
     startVoice: decodeOwnerCallVoiceSession,
     stopVoice: decodeVoid,
+    voiceTurn: decodeOwnerCallVoiceReply,
     voice: decodeOwnerCallVoiceServerEvent,
   }),
   providerRuntimes: bridgeGroup(IPC_ENDPOINTS.providerRuntimes, {

@@ -518,10 +518,12 @@ import type {
   OwnerCallServerEvent,
   OwnerCallSettings,
   OwnerCallView,
+  OwnerCallVoiceReply,
   OwnerCallVoiceServerEvent,
   OwnerCallVoiceSession,
   OwnerCallVoiceStart,
   OwnerCallVoiceStop,
+  OwnerCallVoiceTurn,
 } from "./ipc-owner-calls";
 import type { PasswordManagerConnectInput, PasswordManagerId, PasswordManagerStatus } from "./ipc-password-managers";
 import type { PromptCacheTtl, PromptCacheTtlSetting } from "./ipc-prompt-cache";
@@ -1052,6 +1054,7 @@ export const IPC_ENDPOINTS = {
     changed: event<OwnerCallServerEvent>()("owner-calls:changed"),
     startVoice: scopedRequest<OwnerCallVoiceStart, OwnerCallVoiceSession>()("owner-calls:start-voice"),
     stopVoice: scopedRequest<OwnerCallVoiceStop, void>()("owner-calls:stop-voice"),
+    voiceTurn: scopedRequest<OwnerCallVoiceTurn, OwnerCallVoiceReply>()("owner-calls:voice-turn"),
     voice: event<OwnerCallVoiceServerEvent>()("owner-calls:voice"),
   },
   skills: {

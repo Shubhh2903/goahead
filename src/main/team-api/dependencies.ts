@@ -719,4 +719,4 @@ export type TeamApiOwnerCalls = Pick<
   | "enforceOwner"
 >;
 
-export type TeamApiOwnerCallVoice = Pick<OwnerCallVoice, "start" | "stop" | "subscribe">;
+export type TeamApiOwnerCallVoice = Pick<OwnerCallVoice, "start" | "stop" | "subscribe" | "turn">;

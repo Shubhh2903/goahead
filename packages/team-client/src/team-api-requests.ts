@@ -32,6 +32,7 @@ import {
   decodeOwnerCallResult,
   decodeOwnerCallSettings,
   decodeOwnerCallView,
+  decodeOwnerCallVoiceReply,
   decodeOwnerCallVoiceSession,
   decodeRemoteAgentImportPreview,
   decodeRemoteAgentImportResult,
@@ -65,8 +66,10 @@ import {
   type OwnerCallResult,
   type OwnerCallSettings,
   type OwnerCallView,
+  type OwnerCallVoiceReply,
   type OwnerCallVoiceSession,
   type OwnerCallVoiceStop,
+  type OwnerCallVoiceTurn,
   type PinnedMessagesSnapshot,
   type QueuedMessageReceipt,
   type ReadAgentTaskAroundInput,
@@ -1238,4 +1241,16 @@ export const setAgentMemoryInclusion = Effect.fn("TeamClient.setAgentMemoryInclu
   const state = yield* readAgentMemorySelection(request, input.agentId, true);
   if (state === null) throw new Error("The host returned no memory selection.");
   return state;
+});
+
+export const ownerCallVoiceTurn = Effect.fn("TeamClient.ownerCallVoiceTurn")(function* (
+  request: TeamApiRequest,
+  input: OwnerCallVoiceTurn,
+): Effect.fn.Return<OwnerCallVoiceReply, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", OWNER_CALLS_ROUTES.voiceTurn, decodeOwnerCallVoiceReply, {
+      callId: input.callId,
+      text: input.text,
+    }),
+  );
 });

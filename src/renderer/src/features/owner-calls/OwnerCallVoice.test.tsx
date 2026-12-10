@@ -105,6 +105,7 @@ function setup() {
     },
     voice: {
       available: () => true,
+      mode: async () => "realtime" as const,
       start: vi.fn(async (_serverId: string, _input: OwnerCallVoiceStart) => ({
         voiceId: "voice-1",
         sdp: "answer-sdp",

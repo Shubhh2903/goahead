@@ -391,6 +391,7 @@ import {
   markAgentThreadRead,
   ownerCallSettings,
   ownerCallState,
+  ownerCallVoiceTurn,
   pendingOwnerCalls,
   readAgentMemories,
   readAgentMemorySelection,
@@ -546,6 +547,7 @@ type HostRequestActions = Pick<
   | "testOwnerCallRing"
   | "startOwnerCallVoice"
   | "stopOwnerCallVoice"
+  | "ownerCallVoiceTurn"
   | "compactContext"
   | "deleteAgentHistory"
   | "loadAgentSessionSettings"
@@ -1675,6 +1677,7 @@ export function createHostRequestActions({
     testOwnerCallRing: async (serverId) => runTeamRequest(testOwnerCallRing(ownerCallsApi(serverId))),
     startOwnerCallVoice: async (input, serverId) => runTeamRequest(startOwnerCallVoice(ownerCallsApi(serverId), input)),
     stopOwnerCallVoice: async (input, serverId) => runTeamRequest(stopOwnerCallVoice(ownerCallsApi(serverId), input)),
+    ownerCallVoiceTurn: async (input, serverId) => runTeamRequest(ownerCallVoiceTurn(ownerCallsApi(serverId), input)),
     startLiveVoice: async (input, serverId) =>
       runTeamRequest(
         startLiveVoice(capabilityApi(serverId, LIVE_VOICE_CAPABILITY, "mobile.chat.liveVoice.gptUnsupported"), input),

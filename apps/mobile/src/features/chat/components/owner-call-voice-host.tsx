@@ -24,6 +24,7 @@ import {
   useOwnerCallVoice,
 } from "../model/owner-call-voice-session";
 import { useGptLiveConversation } from "./use-gpt-live-conversation";
+import { useOwnerCallTranscribedVoice } from "./use-owner-call-transcribed-voice";
 
 const CALL_PATH = "/owner-call";
 
@@ -39,9 +40,10 @@ export function OwnerCallVoiceHost() {
   const chosenVoice = useVoiceSettings((state) => state.gptLiveVoice);
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const live = useGptLiveConversation({
-    active: call !== null && liveVoiceWebRtc !== null,
-    enabled: call !== null,
+  const realtime = call?.mode === "realtime";
+  const gpt = useGptLiveConversation({
+    active: realtime && liveVoiceWebRtc !== null,
+    enabled: realtime,
     online,
     focused: true,
     foreground,
@@ -60,6 +62,19 @@ export function OwnerCallVoiceHost() {
       if (call) await actions.stopOwnerCallVoice({ callId: call.callId, voiceId: sessionId }, call.serverId);
     },
   });
+  const transcribed = useOwnerCallTranscribedVoice({
+    active: call?.mode === "transcribed",
+    foreground,
+    question: call?.question ?? "",
+    turn: async (text) => {
+      if (!call) throw new Error(t("mobile.chat.ownerCall.actionFailed"));
+      return actions.ownerCallVoiceTurn({ callId: call.callId, text }, call.serverId);
+    },
+    onProposal: (decision) => {
+      if (call) proposeOwnerCallDecision(call.serverId, call.callId, decision);
+    },
+  });
+  const live = realtime ? gpt : transcribed;
 
   const callKey = call ? `${call.serverId}\n${call.callId}` : null;
   const started = useRef<string | null>(null);

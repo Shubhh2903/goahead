@@ -4,7 +4,9 @@ import type {
   OwnerCallServerEvent,
   OwnerCallSettings,
   OwnerCallView,
+  OwnerCallVoiceTurn,
 } from "@openbot/contracts/ipc";
+import { desktopOwnerCallSpeech } from "./owner-call-desktop-speech";
 import type { OwnerCallVoicePort } from "./owner-call-voice";
 
 export interface OwnerCallsPort {
@@ -40,6 +42,18 @@ export function desktopOwnerCallsPort(): (OwnerCallsPort & OwnerCallSettingsCall
     testRing: (serverId) => calls.testRing(serverId),
     voice: {
       available: () => true,
+      mode: async () => {
+        const voice = window.openbot?.voice;
+        if (!voice) return "realtime";
+        return (await voice.getSpeechSettings()).codexLive ? "realtime" : "transcribed";
+      },
+      ...(window.openbot?.voice
+        ? {
+            transcribed: desktopOwnerCallSpeech(window.openbot.voice, (serverId: string, input: OwnerCallVoiceTurn) =>
+              calls.voiceTurn(input, serverId),
+            ),
+          }
+        : {}),
       start: (serverId, input) => calls.startVoice(input, serverId),
       stop: (serverId, input) => calls.stopVoice(input, serverId),
       onVoice: (listener) => calls.onVoice(listener),

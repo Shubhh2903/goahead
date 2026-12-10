@@ -112,8 +112,10 @@ import type {
   OwnerCallResult,
   OwnerCallSettings,
   OwnerCallView,
+  OwnerCallVoiceReply,
   OwnerCallVoiceSession,
   OwnerCallVoiceStop,
+  OwnerCallVoiceTurn,
   PasswordManagerConnectInput,
   PasswordManagerId,
   PasswordManagerStatus,
@@ -449,6 +451,7 @@ export interface MobileWorkspaceContextValue {
   testOwnerCallRing: (serverId: string) => Promise<OwnerCallView>;
   startOwnerCallVoice: (input: OwnerCallVoiceStartRequest, serverId: string) => Promise<OwnerCallVoiceSession>;
   stopOwnerCallVoice: (input: OwnerCallVoiceStop, serverId: string) => Promise<void>;
+  ownerCallVoiceTurn: (input: OwnerCallVoiceTurn, serverId: string) => Promise<OwnerCallVoiceReply>;
   canManageServerVoiceModel: (serverId: string) => boolean;
   canManageServerSignalHome: (serverId: string) => boolean;
   servesServerSignalHome: (serverId: string) => boolean;

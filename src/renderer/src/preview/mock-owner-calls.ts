@@ -113,6 +113,9 @@ export function mockOwnerCalls(
       throw new Error(sourceText("error.voice.live.off"));
     },
     stopVoice: async () => undefined,
+    voiceTurn: async () => {
+      throw new Error(sourceText("error.voice.live.off"));
+    },
     onVoice: () => () => undefined,
   };
 }

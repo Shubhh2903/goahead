@@ -10,6 +10,7 @@ import { Button, Spinner, Typography } from "heroui-native";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useChannels } from "@/features/channels/components/use-channels";
+import { ownerCallTranscribedAvailable } from "@/features/chat/components/use-owner-call-transcribed-voice";
 import {
   forgetOwnerCallTest,
   openOwnerCallThread,
@@ -21,6 +22,7 @@ import {
   beginOwnerCallVoice,
   endOwnerCallVoice,
   isOwnerCallVoiceOf,
+  type OwnerCallVoiceMode,
   type OwnerCallVoiceSnapshot,
   toggleOwnerCallVoiceMute,
   useOwnerCallVoice,
@@ -132,7 +134,13 @@ export function OwnerCallScreen() {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [reviewing, setReviewing] = useState(false);
-  const voiceChosen = useVoiceSettings((settings) => settings.gptLive) && liveVoiceWebRtc !== null;
+  const gptLive = useVoiceSettings((settings) => settings.gptLive) && liveVoiceWebRtc !== null;
+  const voiceMode: OwnerCallVoiceMode | null = gptLive
+    ? "realtime"
+    : ownerCallTranscribedAvailable
+      ? "transcribed"
+      : null;
+  const voiceChosen = voiceMode !== null;
   const ownerVoice = useOwnerCallVoice();
   const voice = isOwnerCallVoiceOf(ownerVoice.call, serverId, callId) ? ownerVoice : null;
   const proposal = voice?.proposal ?? null;
@@ -245,8 +253,15 @@ export function OwnerCallScreen() {
   }
 
   function talk(view: OwnerCallView) {
-    if (!voiceChosen) return;
-    beginOwnerCallVoice({ serverId, callId, agentId: view.agentId, agentName: view.agentName });
+    if (!voiceMode) return;
+    beginOwnerCallVoice({
+      serverId,
+      callId,
+      agentId: view.agentId,
+      agentName: view.agentName,
+      question: view.question,
+      mode: voiceMode,
+    });
   }
 
   function answer() {

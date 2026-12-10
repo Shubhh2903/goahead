@@ -82,6 +82,7 @@ function register(options: { owner?: string | null; remoteCapable?: boolean; liv
     taskTitle: () => null,
     record: () => [],
     redact: (text) => text,
+    answer: () => Effect.succeed(JSON.stringify({ say: "Net sales.", action: "answer", decision: "" })),
   });
   const voiceEvents: OwnerCallVoiceServerEvent[] = [];
   const handlers = ownerCallIpcHandlers({
@@ -231,6 +232,24 @@ describe("owner call IPC", () => {
     main.emit("destroyed");
     await Effect.runPromise(Effect.yieldNow);
     expect(voiceStops).toEqual(["voice-1"]);
+  });
+
+  it("answers spoken turns only in the window that holds the claim, also when live voice is off", async () => {
+    const { call, invite } = register({ liveVoice: false });
+    invite();
+    const main = new FakeContents(1);
+    const chat = new FakeContents(2);
+    await call("claim", main, "call-1");
+    const turn = { callId: "call-1", text: "Which total?" };
+    await expect((async () => call("voiceTurn", chat, turn))()).rejects.toThrow(
+      sourceText("error.voice.ownerCall.notLive"),
+    );
+    expect(await call("voiceTurn", main, turn)).toEqual({
+      say: "Net sales.",
+      proposal: null,
+      sent: false,
+      notice: null,
+    });
   });
 
   it("keeps call voice off when live voice is off, so the call stays in chat", async () => {

@@ -88,6 +88,7 @@ export interface VoiceConversationDeps {
   ) => Promise<boolean>;
   serverOnline: () => boolean;
   progressUpdate: (message: ConversationMessage) => boolean;
+  keepRecordings?: boolean;
 }
 
 interface Recording {
@@ -701,7 +702,8 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
   }
 
   async function keepRecording(recording: Blob): Promise<string | undefined> {
-    if (deps.serverId !== LOCAL_SERVER_ID || !recording.type.startsWith("audio/webm")) return undefined;
+    if (deps.keepRecordings === false || deps.serverId !== LOCAL_SERVER_ID || !recording.type.startsWith("audio/webm"))
+      return undefined;
     if (recording.size > VOICE_AUDIO_LIMITS.maximumRecordingBytes) return undefined;
     try {
       return (await speechPort().voice.keepRecording({ audio: new Uint8Array(await recording.arrayBuffer()) })).id;

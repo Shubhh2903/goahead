@@ -44,6 +44,13 @@ export const messages = defineMessages("error.voice", {
     "OpenAI refused to start live voice. Try again later, or turn off live voice in Settings to talk by voice.",
   "error.voice.live.off": "Codex live voice is off. Turn it on in Settings → Voice.",
   "error.voice.ownerCall.notLive": "This call is no longer live on this device.",
+  "error.voice.ownerCall.answeredInChat": "The question was already answered in the chat. Nothing more is needed.",
+  "error.voice.ownerCall.deliveryFailed":
+    "GoAhead saved your decision, but could not give it to the task. The decision is in the chat.",
+  "error.voice.ownerCall.noDecision": "Tell me your decision first.",
+  "error.voice.ownerCall.confirmFirst": "Say yes to confirm the decision that I read back.",
+  "error.voice.ownerCall.busy": "Wait. I am still working on your last answer.",
+  "error.voice.ownerCall.answerFailed": "The agent could not answer. Try again, or reply in chat.",
   "error.voice.server.routeOff": "The voice server is not set up for this. Check Settings → Voice.",
   "error.voice.server.keyRefused": "{host} refused the API key.",
   "error.voice.server.invalidAnswer": "{host} did not send an OpenAI-compatible answer.",

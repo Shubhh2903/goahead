@@ -1,11 +1,15 @@
 import { useSyncExternalStore } from "react";
 import type { LiveConversationPhase } from "./live-conversation";
 
+export type OwnerCallVoiceMode = "realtime" | "transcribed";
+
 export interface OwnerCallVoiceCall {
   serverId: string;
   callId: string;
   agentId: string;
   agentName: string;
+  question: string;
+  mode: OwnerCallVoiceMode;
 }
 
 export interface OwnerCallVoiceSnapshot {

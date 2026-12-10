@@ -715,4 +715,5 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.ownerCall.unmute": "Unmute",
   "mobile.chat.ownerCall.talk": "Talk",
   "mobile.chat.ownerCall.returnToCall": "Return to call with {agent}",
+  "mobile.chat.ownerCall.voiceUnavailable": "Voice is not available on this phone.",
 });

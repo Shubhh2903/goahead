@@ -286,7 +286,7 @@ import {
   OpenBotToolRouter,
 } from "./agent/openbot-tool-router";
 import { OwnerCallService } from "./agent/owner-call-service";
-import { OwnerCallVoice } from "./agent/owner-call-voice";
+import { OWNER_CALL_TURN_SCHEMA, OwnerCallVoice } from "./agent/owner-call-voice";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { ProfileClients } from "./agent/profile-clients";
 import {
@@ -2257,6 +2257,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           .readConversationPage(call.agentId, call.threadId, { type: "latest" }, OWNER_CALL_RECORD_MESSAGES)
           .messages.map((message) => ({ author: message.author, text: message.text })),
       redact: (text) => this.#mcp.redact(redactText(text)),
+      answer: (call, prompt) => this.#answerOwnerCall(call.agentId, prompt),
     });
     this.#tools = new OpenBotToolRouter({
       capturedSteps: (session) => this.#threads.capturedWorkSteps(session).pipe(toToolOperationFailed),
@@ -3194,6 +3195,50 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         );
     },
     Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "ask side question", cause: failure.cause })),
+  ).bind(this);
+
+  readonly #answerOwnerCall = Effect.fn("AgentService.answerOwnerCall")(
+    function* (this: AgentService, agentId: string, prompt: string) {
+      const failed = (message: string) => new ProfileGenerationFailed({ cause: new Error(message) });
+      const agent = this.listAgents().find((candidate) => candidate.id === agentId);
+      if (!agent) return yield* failed(sourceText("error.agent.gone"));
+      if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
+      if (this.#profileClients.busy()) return yield* failed(sourceText("error.voice.ownerCall.busy"));
+      yield* this.#providers.ensureProvider(agent.provider);
+      const model = this.#agentModels(agent).find(
+        (candidate) => candidate.provider === agent.provider && candidate.id === agent.model,
+      );
+      if (!model) return yield* failed(sourceText("error.provider.noModel"));
+      const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId);
+      return yield* this.#profileClients
+        .run(client, (cancelled) =>
+          generateTextWithoutTools(
+            client,
+            { ...model, defaultReasoningEffort: agent.reasoningEffort },
+            prompt,
+            cancelled,
+            undefined,
+            "text",
+            [],
+            OWNER_CALL_TURN_SCHEMA,
+          ),
+        )
+        .pipe(
+          Effect.tapError((failure) =>
+            Effect.sync(() =>
+              logger.warn("Could not answer on an owner call.", { provider: agent.provider, error: failure.cause }),
+            ),
+          ),
+          Effect.mapError((failure) =>
+            failed(
+              failure instanceof GenerationUsageLimitError
+                ? sourceText("error.provider.usageLimitReached")
+                : sourceText("error.voice.ownerCall.answerFailed"),
+            ),
+          ),
+        );
+    },
+    Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "answer owner call", cause: failure.cause })),
   ).bind(this);
 
   readonly #checkFinish = Effect.fn("AgentService.checkFinish")(

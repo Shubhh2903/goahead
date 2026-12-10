@@ -133,4 +133,17 @@ describe("owner-calls-v1", () => {
       }),
     ).toThrow();
   });
+
+  it("bounds spoken call turns and their replies", () => {
+    const turn = optionalRouteCodec(OWNER_CALLS_ROUTES.voiceTurn);
+    expect(turn?.request({ callId: "call-1", text: "Use net sales." })).toEqual({
+      callId: "call-1",
+      text: "Use net sales.",
+    });
+    expect(() => turn?.request({ callId: "call-1", text: "  " })).toThrow();
+    expect(() => turn?.request({ callId: "call-1", text: "x".repeat(4_001) })).toThrow();
+    const reply = { say: "Use net sales?", proposal: "Use net sales", sent: false, notice: null };
+    expect(turn?.response(200, reply)).toEqual(reply);
+    expect(() => turn?.response(200, { ...reply, sent: "no" })).toThrow();
+  });
 });

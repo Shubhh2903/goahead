@@ -48,6 +48,7 @@ export function webOwnerCalls(
     testRing: (serverId) => run(testOwnerCallRing(request(serverId))),
     voice: {
       available: () => liveVoiceChosen(),
+      mode: async () => (liveVoiceChosen() ? "realtime" : null),
       start: (serverId, input) => run(startOwnerCallVoice(request(serverId), input)),
       stop: (serverId, input) => run(stopOwnerCallVoice(request(serverId), input)),
       onVoice: (listener) =>
