@@ -21,7 +21,7 @@ import { importProviderHistory } from "./provider-history-import";
 // - a deleted thread leaves import, turn or staging rows behind;
 // - the first import after the upgrade deletes a saved row or drops its attachments.
 
-const LATEST = 74;
+const LATEST = 75;
 const STAMP = "2026-10-01T07:00:00.000Z";
 const HISTORY_OBJECTS = [
   "provider_history_imports",

@@ -65,6 +65,7 @@ import { migration as migration0071 } from "./0071-workflow-step-settings";
 import { migration as migration0072 } from "./0072-thread-message-ordinal-index";
 import { migration as migration0073 } from "./0073-workflow-paused";
 import { migration as migration0074 } from "./0074-messaging-sender-mode";
+import { migration as migration0075 } from "./0075-owner-calls";
 import type { OpenBotMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. GoAhead versions 28-31 and 37 are GoAhead-only; versions 32-36 are upstream OpenBot 28, 29, 31, 32 and 33; version 38 is upstream 30; versions 39 and later are upstream 34 and later, plus five. */
@@ -136,4 +137,5 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   migration0072,
   migration0073,
   migration0074,
+  migration0075,
 ];

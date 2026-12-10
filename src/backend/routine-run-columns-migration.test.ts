@@ -128,7 +128,7 @@ describe("routine missed-run and run source migrations", () => {
       const before = rows(db);
       migrateOpenBotDatabase(db);
       expect(rows(db, Object.keys(before))).toEqual(withAddedColumns(before));
-      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 74 });
+      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 75 });
       expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
       expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -183,9 +183,9 @@ describe("routine missed-run and run source migrations", () => {
     const db = databaseAt(35);
     seedRoutines(db, 35);
     const before = rows(db);
-    db.exec("INSERT INTO schema_migrations VALUES(75, 'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(76, 'now')");
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version = 75; DELETE FROM schema_migrations WHERE version = 27");
+    db.exec("DELETE FROM schema_migrations WHERE version=76; DELETE FROM schema_migrations WHERE version = 27");
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 27");
     expect(rows(db)).toEqual(before);
   });
@@ -240,9 +240,9 @@ describe("routine run source migration", () => {
     const db = databaseAt(39);
     seedRoutines(db, 39);
     const before = rows(db);
-    db.exec("INSERT INTO schema_migrations VALUES(75, 'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(76, 'now')");
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version = 75; DELETE FROM schema_migrations WHERE version = 36");
+    db.exec("DELETE FROM schema_migrations WHERE version=76; DELETE FROM schema_migrations WHERE version = 36");
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 36");
     expect(rows(db)).toEqual(before);
   });
