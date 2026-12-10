@@ -89,7 +89,9 @@ export function OwnerCallScreen() {
   const { t, errorMessage } = text;
   const { serverId, callId } = useLocalSearchParams<{ serverId: string; callId: string }>();
   const actions = useMobileWorkspaceActions();
-  const allowed = useMobileWorkspaceSelector((workspace) => workspace.canUseOwnerCalls(serverId));
+  const allowed = useMobileWorkspaceSelector(
+    (workspace) => workspace.servers.find((server) => server.id === serverId)?.role === "owner",
+  );
   const serverName = useMobileWorkspaceSelector(
     (workspace) => workspace.servers.find((server) => server.id === serverId)?.name ?? "",
   );

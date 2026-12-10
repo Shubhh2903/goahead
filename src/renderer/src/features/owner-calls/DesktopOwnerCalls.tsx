@@ -15,8 +15,14 @@ import { desktopOwnerCallsPort } from "./owner-calls-port";
 import { createOwnerCallsStore } from "./stores/owner-calls-store";
 
 export function ownsServerCalls(server: ServerSummary): boolean {
+  return server.kind === "local" || server.role === "owner";
+}
+
+export function takesServerCalls(server: ServerSummary): boolean {
   if (server.kind === "local") return true;
-  return server.role === "owner" && serverSupportsCapability(server, OWNER_CALLS_CAPABILITY);
+  return (
+    server.state === "online" && ownsServerCalls(server) && serverSupportsCapability(server, OWNER_CALLS_CAPABILITY)
+  );
 }
 
 function joinedIds(list: readonly ServerSummary[]): string {
@@ -45,9 +51,7 @@ function OwnerCallsForServers(props: { port: NonNullable<ReturnType<typeof deskt
   onCleanup(onOwnerCallTestRing((serverId, call) => store.addTest(serverId, call)));
 
   const ownedServers = createMemo(() => joinedIds(servers().filter(ownsServerCalls)));
-  const onlineServers = createMemo(() =>
-    joinedIds(servers().filter((server) => ownsServerCalls(server) && server.state === "online")),
-  );
+  const onlineServers = createMemo(() => joinedIds(servers().filter(takesServerCalls)));
   let owned = new Set<string>();
   createEffect(ownedServers, (joined) => {
     const next = idSet(joined);
