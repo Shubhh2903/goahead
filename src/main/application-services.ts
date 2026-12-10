@@ -2200,6 +2200,7 @@ export async function createApplicationServices({
   const service: AgentService = new AgentService({
     store,
     ownerMemberId: () => (teamStore.configured ? teamStore.getOwnerMemberId() : null),
+    ownerKey: () => teamStore.getOwnerKey(),
     mailbox,
     browser,
     finishCheck: true,

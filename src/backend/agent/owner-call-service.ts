@@ -56,6 +56,7 @@ export interface OwnerCallQuestions {
 export interface OwnerCallServiceOptions {
   database: () => DatabaseSync;
   ownerMemberId: () => string | null;
+  ownerKey: () => string | null;
   questions: OwnerCallQuestions;
   now: () => Date;
   newId: () => string;
@@ -161,8 +162,8 @@ export class OwnerCallService {
   }
 
   settings(): OwnerCallSettings {
-    const owner = this.#options.ownerMemberId();
-    const row = owner ? ownerCallSettingsRow(this.#db, owner) : null;
+    const key = this.#options.ownerKey();
+    const row = key && this.#options.ownerMemberId() ? ownerCallSettingsRow(this.#db, key) : null;
     if (!row) return { ...DEFAULT_OWNER_CALL_SETTINGS, agentIds: [] };
     try {
       return decodeOwnerCallSettings({
@@ -176,10 +177,11 @@ export class OwnerCallService {
   }
 
   setSettings(memberId: string, settings: OwnerCallSettings): OwnerCallSettings | null {
-    if (memberId !== this.#options.ownerMemberId()) return null;
+    const key = this.#options.ownerKey();
+    if (!key || memberId !== this.#options.ownerMemberId()) return null;
     saveOwnerCallSettingsRow(
       this.#db,
-      memberId,
+      key,
       {
         enabled: settings.enabled,
         agentIdsJson: JSON.stringify(settings.agentIds),

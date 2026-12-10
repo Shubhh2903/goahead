@@ -15,6 +15,18 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
+function callsFor(store: TeamStore, db: DatabaseSync, newId: () => string) {
+  return new OwnerCallService({
+    database: () => db,
+    ownerMemberId: () => (store.configured ? store.getOwnerMemberId() : null),
+    ownerKey: () => store.getOwnerKey(),
+    questions: { isOpen: () => true, answer: () => Effect.void },
+    now: () => new Date("2026-12-10T10:00:00.000Z"),
+    newId,
+    ringMs: 60_000,
+  });
+}
+
 async function setup() {
   const root = await mkdtemp(join(tmpdir(), "owner-call-owner-watch-"));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
@@ -31,14 +43,7 @@ async function setup() {
     (thread_id, agent_id, title, active_turn_id, created_at, updated_at, last_event_sequence)
     VALUES ('thread-mira', 'mira', 'Weekly sales', 'turn-1', '2026-12-10', '2026-12-10', 1)`).run();
   let next = 0;
-  const ownerCalls = new OwnerCallService({
-    database: () => db,
-    ownerMemberId: () => (store.configured ? store.getOwnerMemberId() : null),
-    questions: { isOpen: () => true, answer: () => Effect.void },
-    now: () => new Date("2026-12-10T10:00:00.000Z"),
-    newId: () => `call-${++next}`,
-    ringMs: 60_000,
-  });
+  const ownerCalls = callsFor(store, db, () => `call-${++next}`);
   const owner = store.getOwnerMemberId();
   if (!owner) throw new Error("no owner");
   ownerCalls.setSettings(owner, { enabled: true, agentIds: ["mira"], quietHours: null });
@@ -52,7 +57,7 @@ async function setup() {
       questionId: "q1",
       question: "Which total should I use?",
     });
-  return { store, ownerCalls, serverId: identity.serverId, owner, ring };
+  return { store, ownerCalls, serverId: identity.serverId, owner, ring, root, db };
 }
 
 describe("watchOwnerForCalls", () => {
@@ -89,5 +94,37 @@ describe("watchOwnerForCalls", () => {
     if (!ringing) throw new Error("no call");
     await Effect.runPromise(store.createInvite("member"));
     expect(ownerCalls.call(ringing.call.callId)?.status).toBe("ringing");
+  });
+
+  it("starts the new owner with calls off when the transfer keeps the owner member id", async () => {
+    const { store, ownerCalls, serverId, owner, ring } = await setup();
+    await Effect.runPromise(
+      store.transferOwnership(serverId, {
+        id: "account-second",
+        email: "second@example.com",
+        name: "Second",
+        avatarUrl: null,
+      }),
+    );
+    expect(store.getOwnerMemberId()).toBe(owner);
+    expect(ownerCalls.settings()).toEqual({ enabled: false, agentIds: [], quietHours: null });
+    expect(ring()).toBeNull();
+  });
+
+  it("keeps the owner's settings across a sign-out and sign-in of the same owner", async () => {
+    const { store, ownerCalls } = await setup();
+    await Effect.runPromise(store.deactivate());
+    await Effect.runPromise(
+      store.activateAccount({ id: "account-first", email: "first@example.com", name: "First", avatarUrl: null }),
+    );
+    expect(ownerCalls.settings()).toEqual({ enabled: true, agentIds: ["mira"], quietHours: null });
+  });
+
+  it("keeps the owner's settings across a restart", async () => {
+    const { root, db } = await setup();
+    const reopened = new TeamStore(join(root, "team.json"));
+    await Effect.runPromise(reopened.initialize());
+    const restarted = callsFor(reopened, db, () => "call-after-restart");
+    expect(restarted.settings()).toEqual({ enabled: true, agentIds: ["mira"], quietHours: null });
   });
 });

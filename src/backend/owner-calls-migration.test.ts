@@ -125,12 +125,12 @@ describe("owner calls migration", () => {
     const db = databaseAt(74);
     migrateOpenBotDatabase(db);
     const insert = db.prepare(
-      "INSERT INTO owner_call_settings (owner_member_id, enabled, agent_ids, quiet_hours, updated_at) VALUES (?, ?, '[]', NULL, 'now')",
+      "INSERT INTO owner_call_settings (owner_key, enabled, agent_ids, quiet_hours, updated_at) VALUES (?, ?, '[]', NULL, 'now')",
     );
     expect(() => insert.run("", 0)).toThrow("CHECK constraint failed");
-    expect(() => insert.run("member-owner", 2)).toThrow("CHECK constraint failed");
-    insert.run("member-owner", 1);
-    expect(() => insert.run("member-owner", 0)).toThrow("UNIQUE constraint failed");
+    expect(() => insert.run("owner-key", 2)).toThrow("CHECK constraint failed");
+    insert.run("owner-key", 1);
+    expect(() => insert.run("owner-key", 0)).toThrow("UNIQUE constraint failed");
     expectHealthy(db);
   });
 

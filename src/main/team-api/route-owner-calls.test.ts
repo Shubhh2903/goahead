@@ -35,6 +35,7 @@ function host() {
   const ownerCalls = new OwnerCallService({
     database: () => db,
     ownerMemberId: () => owner.id,
+    ownerKey: () => owner.id,
     questions: {
       isOpen: (requestId) => open.has(requestId),
       answer: (requestId, answers) =>

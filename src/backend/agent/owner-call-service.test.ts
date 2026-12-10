@@ -38,6 +38,7 @@ function harness(options: { failAnswer?: boolean; settings?: OwnerCallSettings |
   const service = new OwnerCallService({
     database: () => db,
     ownerMemberId: () => owner.id,
+    ownerKey: () => owner.id,
     questions: {
       isOpen: (requestId) => open.has(requestId),
       answer: (requestId, answers) =>
@@ -196,6 +197,7 @@ describe("OwnerCallService", () => {
     const restarted = new OwnerCallService({
       database: () => first.db,
       ownerMemberId: () => "member-owner",
+      ownerKey: () => "member-owner",
       questions: {
         isOpen: (requestId) => requestId === "request-1",
         answer: (requestId, answers) => Effect.sync(() => void first.answered.push({ requestId, answers })),

@@ -480,6 +480,7 @@ interface AgentServiceEvents {
 
 export interface AgentServiceOptions {
   ownerMemberId?: (() => string | null) | undefined;
+  ownerKey?: (() => string | null) | undefined;
   /** The clock of the automatic model choice (how long a provider thread has been quiet). Tests set it. */
   now?: () => number;
   store: AgentStore;
@@ -2231,6 +2232,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#ownerCalls = new OwnerCallService({
       database: () => store.database.connection,
       ownerMemberId: options.ownerMemberId ?? (() => null),
+      ownerKey: options.ownerKey ?? (() => null),
       questions: {
         isOpen: (requestId) => this.#attention.agentIdForRequest(requestId) !== undefined,
         answer: (requestId, answers) => this.respondToPrompt({ requestId, answers }),

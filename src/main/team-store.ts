@@ -357,9 +357,13 @@ export class TeamStore {
     };
   }
 
-  #noticeOwner(): void {
+  getOwnerKey(): string | null {
     const owner = this.#state ? hostOwner(this.#state) : undefined;
-    const key = owner ? JSON.stringify([this.#state?.serverId, owner.id, owner.accountId ?? null]) : null;
+    return owner ? JSON.stringify([this.#state?.serverId, owner.id, owner.accountId ?? null]) : null;
+  }
+
+  #noticeOwner(): void {
+    const key = this.getOwnerKey();
     if (key === this.#ownerKey) return;
     const known = this.#ownerKey !== undefined;
     this.#ownerKey = key;

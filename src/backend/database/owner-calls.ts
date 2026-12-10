@@ -152,11 +152,9 @@ export interface OwnerCallSettingsRow {
   quietHoursJson: string | null;
 }
 
-export function ownerCallSettingsRow(db: DatabaseSync, ownerMemberId: string): OwnerCallSettingsRow | null {
+export function ownerCallSettingsRow(db: DatabaseSync, ownerKey: string): OwnerCallSettingsRow | null {
   const row = databaseRow(
-    db
-      .prepare("SELECT enabled, agent_ids, quiet_hours FROM owner_call_settings WHERE owner_member_id = ?")
-      .get(ownerMemberId),
+    db.prepare("SELECT enabled, agent_ids, quiet_hours FROM owner_call_settings WHERE owner_key = ?").get(ownerKey),
   );
   if (!row) return null;
   return {
@@ -168,15 +166,15 @@ export function ownerCallSettingsRow(db: DatabaseSync, ownerMemberId: string): O
 
 export function saveOwnerCallSettingsRow(
   db: DatabaseSync,
-  ownerMemberId: string,
+  ownerKey: string,
   settings: OwnerCallSettingsRow,
   updatedAt: string,
 ): void {
   db.prepare(
-    `INSERT INTO owner_call_settings (owner_member_id, enabled, agent_ids, quiet_hours, updated_at)
+    `INSERT INTO owner_call_settings (owner_key, enabled, agent_ids, quiet_hours, updated_at)
      VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(owner_member_id) DO UPDATE SET
+     ON CONFLICT(owner_key) DO UPDATE SET
        enabled = excluded.enabled, agent_ids = excluded.agent_ids, quiet_hours = excluded.quiet_hours,
        updated_at = excluded.updated_at`,
-  ).run(ownerMemberId, settings.enabled ? 1 : 0, settings.agentIdsJson, settings.quietHoursJson, updatedAt);
+  ).run(ownerKey, settings.enabled ? 1 : 0, settings.agentIdsJson, settings.quietHoursJson, updatedAt);
 }

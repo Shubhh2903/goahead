@@ -46,6 +46,7 @@ function register(options: { owner?: string | null; remoteCapable?: boolean } = 
   const ownerCalls = new OwnerCallService({
     database: () => db,
     ownerMemberId: () => owner.id,
+    ownerKey: () => owner.id,
     questions: { isOpen: () => true, answer: () => Effect.void },
     now: () => new Date("2026-12-10T10:00:00.000Z"),
     newId: () => `call-${++next}`,
