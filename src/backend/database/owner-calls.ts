@@ -1,5 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
-import { checkedColumn, databaseRow, databaseRows, optionalStringColumn, requiredStringColumn } from "./database-rows";
+import {
+  checkedColumn,
+  databaseRow,
+  databaseRows,
+  optionalStringColumn,
+  requiredNumberColumn,
+  requiredStringColumn,
+} from "./database-rows";
 
 export const OWNER_CALL_STATUSES = [
   "ringing",
@@ -137,4 +144,48 @@ export function moveOwnerCall(
       JSON.stringify(from),
     );
   return Number(result.changes) === 1;
+}
+
+/** The title of the call's thread, or null when it has none. */
+export function ownerCallThreadTitle(db: DatabaseSync, threadId: string): string | null {
+  const row = databaseRow(db.prepare("SELECT title FROM projection_threads WHERE thread_id = ?").get(threadId));
+  const title = row ? optionalStringColumn(row, "title") : null;
+  return title?.trim() ? title : null;
+}
+
+export interface OwnerCallSettingsRow {
+  enabled: boolean;
+  /** JSON array of agent ids. */
+  agentIdsJson: string;
+  /** JSON `{ start, end, timeZone }`, or null for no quiet hours. */
+  quietHoursJson: string | null;
+}
+
+export function ownerCallSettingsRow(db: DatabaseSync, ownerMemberId: string): OwnerCallSettingsRow | null {
+  const row = databaseRow(
+    db
+      .prepare("SELECT enabled, agent_ids, quiet_hours FROM owner_call_settings WHERE owner_member_id = ?")
+      .get(ownerMemberId),
+  );
+  if (!row) return null;
+  return {
+    enabled: requiredNumberColumn(row, "enabled") === 1,
+    agentIdsJson: requiredStringColumn(row, "agent_ids"),
+    quietHoursJson: optionalStringColumn(row, "quiet_hours"),
+  };
+}
+
+export function saveOwnerCallSettingsRow(
+  db: DatabaseSync,
+  ownerMemberId: string,
+  settings: OwnerCallSettingsRow,
+  updatedAt: string,
+): void {
+  db.prepare(
+    `INSERT INTO owner_call_settings (owner_member_id, enabled, agent_ids, quiet_hours, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(owner_member_id) DO UPDATE SET
+       enabled = excluded.enabled, agent_ids = excluded.agent_ids, quiet_hours = excluded.quiet_hours,
+       updated_at = excluded.updated_at`,
+  ).run(ownerMemberId, settings.enabled ? 1 : 0, settings.agentIdsJson, settings.quietHoursJson, updatedAt);
 }

@@ -77,6 +77,7 @@ function contents(db: DatabaseSync): Record<string, unknown[]> {
 const PIN_TABLES = {
   projection_messaging_history: [],
   projection_pinned_thread_messages: [],
+  owner_call_settings: [],
   owner_calls: [],
   ...CRM_TABLES_AFTER_MIGRATION,
   ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,

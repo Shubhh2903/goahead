@@ -14,6 +14,7 @@ import {
   IPC_ENDPOINTS,
   LOCAL_SERVER_ID,
   latestTurnAnswer,
+  type OwnerCallServerEvent,
   type ServerNotificationLevel,
   type SpeechModelStatus,
   type VoiceLiveEvent,
@@ -645,6 +646,10 @@ export function createRendererForwarders({
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.liveEvent, event);
   }
 
+  function forwardOwnerCallChange(event: OwnerCallServerEvent): void {
+    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.ownerCalls.changed, event);
+  }
+
   function forwardProviderRuntimeStatus(snapshot: import("@openbot/contracts/ipc").ProviderRuntimeSnapshot): void {
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.providerRuntimes.event, snapshot);
   }
@@ -797,6 +802,7 @@ export function createRendererForwarders({
     forwardVoiceModelStatus,
     forwardVoiceStreamTranscript,
     forwardVoiceLiveEvent,
+    forwardOwnerCallChange,
     forwardSpeechModelStatus,
     forwardVoiceServerSettings,
     forwardProviderRuntimeStatus,

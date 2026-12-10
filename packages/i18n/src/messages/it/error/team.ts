@@ -202,6 +202,9 @@ export const messages = {
   "error.team.mcpAccessStale": "Qualcuno ha modificato l’accesso a questo server MCP. Ripeti la modifica.",
   "error.team.mcpServerNotYours":
     "Solo la persona che ha aggiunto questo server MCP, o un amministratore, può modificarlo.",
+  "error.team.ownerCallDeviceOffline": "Collega questo dispositivo al server per rispondere alla chiamata.",
+  "error.team.ownerCallsUnsupported":
+    "Questo server non supporta le chiamate degli agenti. Aggiorna GoAhead sul computer che lo esegue.",
   "error.team.ownerRequired": "Solo il proprietario di questo server può farlo.",
   "error.team.requestTooLarge": "Il corpo della richiesta è troppo grande.",
   "error.team.signInRelayUnsupported": "Questo server non può inoltrare gli accessi. Aggiorna GoAhead sull'host.",

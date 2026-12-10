@@ -183,6 +183,9 @@ export const messages = {
   "error.team.adminRequired": "Yönetici erişimi gereklidir.",
   "error.team.mcpAccessStale": "Birisi bu MCP sunucusuna erişimi değiştirdi. Değişikliğinizi yeniden yapın.",
   "error.team.mcpServerNotYours": "Bu MCP sunucusunu yalnızca onu ekleyen kişi veya bir yönetici değiştirebilir.",
+  "error.team.ownerCallDeviceOffline": "Aramayı yanıtlamak için bu cihazı sunucuya bağlayın.",
+  "error.team.ownerCallsUnsupported":
+    "Bu sunucu ajan aramalarını desteklemiyor. GoAhead’i sunucuyu çalıştıran bilgisayarda güncelleyin.",
   "error.team.ownerRequired": "Bunu yalnızca bu sunucunun sahibi yapabilir.",
   "error.team.requestTooLarge": "İstek gövdesi çok büyük.",
   "error.team.signInRelayUnsupported": "Bu sunucu oturum açmaları aktaramaz. Ana makinedeki GoAhead'u güncelleyin.",

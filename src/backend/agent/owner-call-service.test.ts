@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
+import type { OwnerCallSettings } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { migrateOpenBotDatabase } from "../openbot-database-schema";
-import { OwnerCallService, type OwnerCallSource } from "./owner-call-service";
+import { OwnerCallService, type OwnerCallServiceChange, type OwnerCallSource } from "./owner-call-service";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -17,9 +18,12 @@ interface Harness {
   open: Set<string | number>;
   clock: { ms: number };
   owner: { id: string | null };
+  changes: OwnerCallServiceChange[];
 }
 
-function harness(options: { failAnswer?: boolean } = {}): Harness {
+const ON: OwnerCallSettings = { enabled: true, agentIds: ["mira"], quietHours: null };
+
+function harness(options: { failAnswer?: boolean; settings?: OwnerCallSettings | null } = {}): Harness {
   const db = new DatabaseSync(":memory:");
   databases.push(db);
   migrateOpenBotDatabase(db);
@@ -47,8 +51,13 @@ function harness(options: { failAnswer?: boolean } = {}): Harness {
     now: () => new Date(clock.ms),
     newId: () => `call-${++next}`,
     ringMs: 60_000,
+    agentName: (agentId) => (agentId === "mira" ? "Mira" : null),
   });
-  return { service, db, answered, open, clock, owner };
+  const settings = options.settings === undefined ? ON : options.settings;
+  if (settings) service.setSettings("member-owner", settings);
+  const changes: OwnerCallServiceChange[] = [];
+  service.subscribe((change) => changes.push(change));
+  return { service, db, answered, open, clock, owner, changes };
 }
 
 const source: OwnerCallSource = {
@@ -214,5 +223,136 @@ describe("OwnerCallService", () => {
     service.claim("call-1", { memberId: "member-owner", sessionId: "phone" });
     await run(service.confirm("call-1", { memberId: "member-owner", sessionId: "phone", decision: "Gross" }));
     expect(answered).toEqual([{ requestId: 7, answers: { q1: ["Gross"] } }]);
+  });
+
+  it("starts with calls off: no call and no ring until the owner turns calls on", () => {
+    const { service, db } = harness({ settings: null });
+    expect(service.settings()).toEqual({ enabled: false, agentIds: [], quietHours: null });
+    expect(service.invite(source)).toBeNull();
+    expect(db.prepare("SELECT COUNT(*) AS count FROM owner_calls").get()).toEqual({ count: 0 });
+    service.setSettings("member-owner", { ...ON, enabled: false });
+    expect(service.invite(source)).toBeNull();
+    service.setSettings("member-owner", ON);
+    expect(service.invite(source)).toMatchObject({ ring: true });
+  });
+
+  it("rings only for the agents that the owner named", () => {
+    const { service, db } = harness({ settings: { ...ON, agentIds: ["ada"] } });
+    expect(service.invite(source)).toBeNull();
+    expect(db.prepare("SELECT COUNT(*) AS count FROM owner_calls").get()).toEqual({ count: 0 });
+  });
+
+  it("places no call during quiet hours on the owner's clock", () => {
+    // 10:00 UTC is 15:30 in Kolkata.
+    const quiet = { start: "15:00", end: "16:00", timeZone: "Asia/Kolkata" };
+    const { service, clock } = harness({ settings: { ...ON, quietHours: quiet } });
+    expect(service.invite(source)).toBeNull();
+    clock.ms += 60 * 60_000;
+    expect(service.invite(source)).toMatchObject({ ring: true });
+    expect(service.settings().quietHours).toEqual(quiet);
+  });
+
+  it("lets only the current owner change the settings, and a new owner starts with calls off", () => {
+    const { service, owner } = harness();
+    expect(service.setSettings("member-other", { ...ON, agentIds: ["ada"] })).toBeNull();
+    expect(service.settings()).toEqual(ON);
+    owner.id = "member-new-owner";
+    expect(service.settings()).toEqual({ enabled: false, agentIds: [], quietHours: null });
+    expect(service.invite(source)).toBeNull();
+  });
+
+  it("gives a test ring to the asking device only: no call, no task, and only for the owner", () => {
+    const { service, db, changes } = harness({ settings: null });
+    const ring = service.testRing("member-owner");
+    expect(ring).toMatchObject({ test: true, state: "ringing", claimedHere: false, question: "" });
+    expect(service.testRing("member-other")).toBeNull();
+    expect(db.prepare("SELECT COUNT(*) AS count FROM owner_calls").get()).toEqual({ count: 0 });
+    expect(changes).toEqual([]);
+  });
+
+  it("announces a new ring, keeps it silent during another call, and clears the other devices on claim", () => {
+    const { service, changes } = harness();
+    service.invite(source);
+    service.invite(source);
+    service.claim("call-1", { memberId: "member-owner", sessionId: "phone" });
+    service.invite({ ...source, requestId: 7 });
+    expect(
+      changes.map((change) => [
+        change.kind,
+        change.call.callId,
+        change.call.status,
+        "silent" in change && change.silent,
+      ]),
+    ).toEqual([
+      ["ring", "call-1", "ringing", false],
+      ["state", "call-1", "claimed", false],
+      ["ring", "call-2", "ringing", true],
+    ]);
+  });
+
+  it("clears a ring when chat answers the question first", () => {
+    const { service, open, changes } = harness();
+    service.invite(source);
+    open.delete("request-1");
+    service.questionClosed("request-1");
+    expect(service.call("call-1")?.status).toBe("ended");
+    expect(changes.at(-1)).toMatchObject({ kind: "state", call: { callId: "call-1", status: "ended" } });
+    service.invite({ ...source, requestId: 7 });
+    open.delete(7);
+    expect(service.claim("call-2", { memberId: "member-owner", sessionId: "phone" })).toEqual({
+      ok: false,
+      reason: "question-closed",
+    });
+    expect(service.pending("member-owner")).toEqual([]);
+  });
+
+  it("ends the call of a device whose session ends, and leaves the question open", () => {
+    const { service, answered, changes } = harness();
+    service.invite(source);
+    service.claim("call-1", { memberId: "member-owner", sessionId: "phone" });
+    service.releaseSession("desktop");
+    expect(service.call("call-1")?.status).toBe("claimed");
+    service.releaseSession("phone");
+    expect(service.call("call-1")?.status).toBe("ended");
+    expect(changes.at(-1)).toMatchObject({ kind: "state", call: { status: "ended" } });
+    expect(answered).toEqual([]);
+  });
+
+  it("stops every ring and call of a former owner when the owner changes or access ends", () => {
+    const { service, owner, changes } = harness();
+    service.invite(source);
+    service.invite({ ...source, requestId: 7 });
+    service.claim("call-2", { memberId: "member-owner", sessionId: "phone" });
+    service.enforceOwner();
+    expect(service.call("call-1")?.status).toBe("ringing");
+    owner.id = "member-new-owner";
+    service.enforceOwner();
+    expect(service.call("call-1")?.status).toBe("missed");
+    expect(service.call("call-2")?.status).toBe("ended");
+    expect(changes.slice(-2).map((change) => change.call.status)).toEqual(["missed", "ended"]);
+  });
+
+  it("shows the agent, the task and the question, and marks only the claiming device", () => {
+    const { service, db } = harness();
+    service.invite(source);
+    service.claim("call-1", { memberId: "member-owner", sessionId: "phone" });
+    const call = service.call("call-1");
+    if (!call) throw new Error("no call");
+    expect(service.view(call, "phone")).toEqual({
+      callId: "call-1",
+      agentId: "mira",
+      agentName: "Mira",
+      threadId: "thread-mira",
+      taskTitle: "Weekly sales",
+      question: "Which total should I use in the weekly report?",
+      state: "claimed",
+      expiresAt: "2026-12-10T10:01:00.000Z",
+      claimedHere: true,
+      decision: null,
+      test: false,
+    });
+    expect(service.view(call, "desktop").claimedHere).toBe(false);
+    db.prepare("UPDATE projection_threads SET title = '' WHERE thread_id = 'thread-mira'").run();
+    expect(service.view(call, null).taskTitle).toBeNull();
   });
 });

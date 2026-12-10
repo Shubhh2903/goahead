@@ -179,6 +179,8 @@ export const messages = {
   "error.team.adminRequired": "需要管理员权限。",
   "error.team.mcpAccessStale": "有人更改了此 MCP 服务器的访问权限。请重新进行更改。",
   "error.team.mcpServerNotYours": "只有添加此 MCP 服务器的人或管理员可以更改它。",
+  "error.team.ownerCallDeviceOffline": "请将此设备连接到服务器以接听来电。",
+  "error.team.ownerCallsUnsupported": "此服务器不支持代理来电。请在运行它的电脑上更新 GoAhead。",
   "error.team.ownerRequired": "只有此服务器的所有者可以执行此操作。",
   "error.team.requestTooLarge": "请求体过大。",
   "error.team.signInRelayUnsupported": "该服务器无法中继登录，请更新主机上的 GoAhead。",

@@ -195,6 +195,9 @@ export const messages = {
   "error.team.mcpAccessStale": "Iemand heeft de toegang tot deze MCP-server gewijzigd. Breng je wijziging opnieuw aan.",
   "error.team.mcpServerNotYours":
     "Alleen de persoon die deze MCP-server heeft toegevoegd, of een beheerder, kan hem wijzigen.",
+  "error.team.ownerCallDeviceOffline": "Verbind dit apparaat met de server om de oproep te beantwoorden.",
+  "error.team.ownerCallsUnsupported":
+    "Deze server ondersteunt geen agentoproepen. Werk GoAhead bij op de computer waarop de server draait.",
   "error.team.ownerRequired": "Alleen de eigenaar van deze server kan dit doen.",
   "error.team.requestTooLarge": "De inhoud van het verzoek is te groot.",
   "error.team.signInRelayUnsupported": "Deze server kan geen inlogs doorgeven. Werk GoAhead bij op de host.",

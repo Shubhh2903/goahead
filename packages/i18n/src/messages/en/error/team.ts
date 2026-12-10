@@ -194,6 +194,9 @@ export const messages = defineMessages("error.team", {
   "error.team.adminRequired": "Administrator access is required.",
   "error.team.mcpAccessStale": "Someone changed the access to this MCP server. Make your change again.",
   "error.team.mcpServerNotYours": "Only the person who added this MCP server, or an admin, can change it.",
+  "error.team.ownerCallDeviceOffline": "Connect this device to the server to answer the call.",
+  "error.team.ownerCallsUnsupported":
+    "This server does not support agent calls. Update GoAhead on the computer that runs it.",
   "error.team.ownerRequired": "Only the owner of this server can do this.",
   "error.team.requestTooLarge": "Request body is too large.",
   "error.team.signInRelayUnsupported": "This server cannot relay sign-ins. Update GoAhead on the host.",

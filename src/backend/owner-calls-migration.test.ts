@@ -42,7 +42,9 @@ function contents(db: DatabaseSync): Record<string, unknown[]> {
 }
 
 function ownerCallTables(db: DatabaseSync) {
-  return db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'owner_call%' AND type='table'").all();
+  return db
+    .prepare("SELECT name FROM sqlite_master WHERE name LIKE 'owner_call%' AND type='table' ORDER BY name")
+    .all();
 }
 
 function expectHealthy(db: DatabaseSync): void {
@@ -72,7 +74,7 @@ describe("owner calls migration", () => {
     const db = new DatabaseSync(":memory:");
     databases.push(db);
     migrateOpenBotDatabase(db);
-    expect(ownerCallTables(db)).toEqual([{ name: "owner_calls" }]);
+    expect(ownerCallTables(db)).toEqual([{ name: "owner_call_settings" }, { name: "owner_calls" }]);
     expectHealthy(db);
   });
 
@@ -116,6 +118,19 @@ describe("owner calls migration", () => {
     expect(() => insert.run("call-1", "mira:request-1", "thread-mira", "answered")).toThrow("CHECK constraint failed");
     insert.run("call-1", "mira:request-1", "thread-mira", "ringing");
     expect(() => insert.run("call-2", "mira:request-1", "thread-mira", "ringing")).toThrow("UNIQUE constraint failed");
+    expectHealthy(db);
+  });
+
+  it("keeps one settings row per owner and refuses an empty owner or an unknown switch value", () => {
+    const db = databaseAt(74);
+    migrateOpenBotDatabase(db);
+    const insert = db.prepare(
+      "INSERT INTO owner_call_settings (owner_member_id, enabled, agent_ids, quiet_hours, updated_at) VALUES (?, ?, '[]', NULL, 'now')",
+    );
+    expect(() => insert.run("", 0)).toThrow("CHECK constraint failed");
+    expect(() => insert.run("member-owner", 2)).toThrow("CHECK constraint failed");
+    insert.run("member-owner", 1);
+    expect(() => insert.run("member-owner", 0)).toThrow("UNIQUE constraint failed");
     expectHealthy(db);
   });
 

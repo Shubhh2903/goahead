@@ -264,6 +264,7 @@ import { createMockLicense } from "./mock-license";
 import { createMockLinkAccount } from "./mock-link-account";
 import { createMockMessaging } from "./mock-messaging";
 import { createMockOnePasswordConnector } from "./mock-onepassword-connector";
+import { mockOwnerCalls } from "./mock-owner-calls";
 import { createMockPasswordManagers } from "./mock-password-managers";
 import { createMockProviderRuntimes, type MockProviderRuntimeOptions } from "./mock-provider-runtimes";
 import { createMockReferral } from "./mock-referral";
@@ -1714,6 +1715,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     openUrl: async () => undefined,
     voice: mockVoice.voice,
     routineFlows: mockRoutineFlows({ routines, routineRuns }),
+    ownerCalls: mockOwnerCalls(() => agents),
     workflows: mockWorkflows(
       options.workflows ?? [],
       (workflowId) => emitAgentEvent({ type: "workflows-changed", workflowId }),

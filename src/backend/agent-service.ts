@@ -2238,6 +2238,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       now: () => new Date(),
       newId: () => randomUUID(),
+      agentName: (agentId) => this.#store.get(agentId)?.name ?? null,
     });
     this.#tools = new OpenBotToolRouter({
       capturedSteps: (session) => this.#threads.capturedWorkSteps(session).pipe(toToolOperationFailed),
@@ -7864,11 +7865,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }, Effect.uninterruptible).bind(this);
 
   respondToPrompt(input: RespondToPromptInput, responder?: PromptResponder): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#attention
-      .respondToPrompt(input, responder)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "respondToPrompt", cause: failure.cause })),
-      );
+    return this.#attention.respondToPrompt(input, responder).pipe(
+      // A chat answer ends the ring or call about the same question.
+      Effect.tap(() => Effect.sync(() => this.#ownerCalls.questionClosed(input.requestId))),
+      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "respondToPrompt", cause: failure.cause })),
+    );
   }
 
   respondToApproval(

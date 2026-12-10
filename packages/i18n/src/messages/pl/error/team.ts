@@ -184,6 +184,9 @@ export const messages = {
   "error.team.adminRequired": "Wymagany jest dostęp administratora.",
   "error.team.mcpAccessStale": "Ktoś zmienił dostęp do tego serwera MCP. Wprowadź zmianę ponownie.",
   "error.team.mcpServerNotYours": "Ten serwer MCP może zmienić tylko osoba, która go dodała, albo administrator.",
+  "error.team.ownerCallDeviceOffline": "Połącz to urządzenie z serwerem, aby odebrać połączenie.",
+  "error.team.ownerCallsUnsupported":
+    "Ten serwer nie obsługuje połączeń od agentów. Zaktualizuj GoAhead na komputerze, na którym działa.",
   "error.team.ownerRequired": "Tylko właściciel tego serwera może to zrobić.",
   "error.team.requestTooLarge": "Treść żądania jest za duża.",
   "error.team.signInRelayUnsupported": "Ten serwer nie może przekazywać logowań. Zaktualizuj GoAhead na hoście.",

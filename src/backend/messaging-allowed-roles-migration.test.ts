@@ -116,6 +116,7 @@ describe("messaging allowed roles migration", () => {
         ...CRM_TABLES_AFTER_MIGRATION,
         ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
         projection_pinned_thread_messages: [],
+        owner_call_settings: [],
         owner_calls: [],
       });
       expectHealthy(db);
@@ -162,6 +163,7 @@ describe("messaging allowed roles migration", () => {
       ...CRM_TABLES_AFTER_MIGRATION,
       ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
       projection_pinned_thread_messages: [],
+      owner_call_settings: [],
       owner_calls: [],
     });
     expectHealthy(db);

@@ -191,6 +191,9 @@ export const messages = {
   "error.team.adminRequired": "É necessário acesso de administrador.",
   "error.team.mcpAccessStale": "Alguém alterou o acesso a este servidor MCP. Faça a alteração novamente.",
   "error.team.mcpServerNotYours": "Só a pessoa que adicionou este servidor MCP, ou um administrador, pode alterá-lo.",
+  "error.team.ownerCallDeviceOffline": "Conecte este dispositivo ao servidor para atender a chamada.",
+  "error.team.ownerCallsUnsupported":
+    "Este servidor não oferece suporte a chamadas de agentes. Atualize o GoAhead no computador que o executa.",
   "error.team.ownerRequired": "Só o proprietário deste servidor pode fazer isso.",
   "error.team.requestTooLarge": "O corpo da solicitação é muito grande.",
   "error.team.signInRelayUnsupported":

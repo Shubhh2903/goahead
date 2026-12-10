@@ -185,6 +185,9 @@ export const messages = {
   "error.team.adminRequired": "Требуется доступ администратора.",
   "error.team.mcpAccessStale": "Кто-то изменил доступ к этому MCP-серверу. Внесите изменение ещё раз.",
   "error.team.mcpServerNotYours": "Изменить этот MCP-сервер может только тот, кто его добавил, или администратор.",
+  "error.team.ownerCallDeviceOffline": "Подключите это устройство к серверу, чтобы ответить на звонок.",
+  "error.team.ownerCallsUnsupported":
+    "Этот сервер не поддерживает звонки от агентов. Обновите GoAhead на компьютере, на котором он работает.",
   "error.team.ownerRequired": "Это может сделать только владелец сервера.",
   "error.team.requestTooLarge": "Тело запроса слишком большое.",
   "error.team.signInRelayUnsupported": "Этот сервер не может передавать входы. Обновите GoAhead на хосте.",

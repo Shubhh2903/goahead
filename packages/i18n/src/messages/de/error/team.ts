@@ -198,6 +198,9 @@ export const messages = {
     "Jemand hat den Zugriff auf diesen MCP-Server geändert. Nimm deine Änderung noch einmal vor.",
   "error.team.mcpServerNotYours":
     "Nur die Person, die diesen MCP-Server hinzugefügt hat, oder ein Admin kann ihn ändern.",
+  "error.team.ownerCallDeviceOffline": "Verbinde dieses Gerät mit dem Server, um den Anruf anzunehmen.",
+  "error.team.ownerCallsUnsupported":
+    "Dieser Server unterstützt keine Agentenanrufe. Aktualisiere GoAhead auf dem Computer, auf dem er läuft.",
   "error.team.ownerRequired": "Nur der Eigentümer dieses Servers kann das tun.",
   "error.team.requestTooLarge": "Der Anfragetext ist zu groß.",
   "error.team.signInRelayUnsupported":

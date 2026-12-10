@@ -121,6 +121,7 @@ import { memoryIpcHandlers } from "./ipc/memory-handlers";
 import { messagingIpcHandlers } from "./ipc/messaging-handlers";
 import { notificationIpcHandlers } from "./ipc/notification-handlers";
 import { onePasswordConnectorIpcHandlers } from "./ipc/onepassword-connector-handlers";
+import { ownerCallIpcHandlers } from "./ipc/owner-call-handlers";
 import { passwordManagersIpcHandlers } from "./ipc/password-managers-handlers";
 import { pluginIpcHandlers } from "./ipc/plugin-handlers";
 import { providerAdminIpcHandlers } from "./ipc/provider-admin-handlers";
@@ -551,6 +552,7 @@ const {
   forwardVoiceModelStatus,
   forwardVoiceStreamTranscript,
   forwardVoiceLiveEvent,
+  forwardOwnerCallChange,
   forwardSpeechModelStatus,
   forwardVoiceServerSettings,
   forwardProviderRuntimeStatus,
@@ -923,6 +925,12 @@ function registerIpcHandlers({
       platform: process.platform,
       agents: () => service.listAgents(),
       remoteServers,
+    }),
+    ...ownerCallIpcHandlers({
+      ownerCalls: service.ownerCalls,
+      ownerMemberId: () => (teamStore.configured ? teamStore.getOwnerMemberId() : null),
+      remoteServers,
+      forwardChange: forwardOwnerCallChange,
     }),
     ...providerIpcHandlers({
       service,

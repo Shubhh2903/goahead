@@ -163,6 +163,7 @@ describe("agent thread migration", () => {
         ...withoutTasks(before),
         ...EMPTY_GITHUB_TABLES,
         ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
+        owner_call_settings: [],
         owner_calls: [],
       });
       expect(threads(db)).toEqual(THREADS);

@@ -108,6 +108,7 @@ describe("agent wait migration", () => {
         ...CRM_TABLES_AFTER_MIGRATION,
         ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
         projection_pinned_thread_messages: [],
+        owner_call_settings: [],
         owner_calls: [],
       });
       expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 75 });
@@ -162,6 +163,7 @@ describe("agent wait migration", () => {
       ...CRM_TABLES_AFTER_MIGRATION,
       ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
       projection_pinned_thread_messages: [],
+      owner_call_settings: [],
       owner_calls: [],
     });
   });

@@ -146,6 +146,7 @@ import { MODEL_STEERING_CAPABILITY } from "./model-steering-v1";
 import { MODEL_VISIBILITY_KEPT_CAPABILITY } from "./model-visibility-kept-v1";
 import { MODEL_VISIBILITY_CAPABILITY } from "./model-visibility-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "./onepassword-connector-v1";
+import { OWNER_CALLS_CAPABILITY } from "./owner-calls-v1";
 import { OWNER_TRANSFER_CAPABILITY } from "./owner-transfer-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "./password-managers-v1";
 import { PENDING_APPROVAL_CAPABILITY } from "./pending-approval-v1";
@@ -843,6 +844,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [WHATSAPP_READ_ONLY_CAPABILITY, V10],
   [VOICE_TRANSCRIPTION_CAPABILITY, V10],
   [CLIENT_BROWSER_CAPABILITY, V10],
+  [OWNER_CALLS_CAPABILITY, V10],
   // GoAhead only. Protocol 6 and older get both through `GOAHEAD_PROTOCOL_6_CAPABILITIES`.
   [ANDROID_LIVE_UPDATE_PUSH_CAPABILITY, V10_BOOTSTRAP],
   [CHAT_FOLDERS_CAPABILITY, V10_BOOTSTRAP],

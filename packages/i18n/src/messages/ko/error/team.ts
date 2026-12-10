@@ -186,6 +186,9 @@ export const messages = {
   "error.team.adminRequired": "관리자 권한이 필요해요.",
   "error.team.mcpAccessStale": "다른 사람이 이 MCP 서버의 접근 권한을 변경했어요. 다시 변경해 주세요.",
   "error.team.mcpServerNotYours": "이 MCP 서버는 추가한 사람이나 관리자만 변경할 수 있어요.",
+  "error.team.ownerCallDeviceOffline": "통화를 받으려면 이 기기를 서버에 연결해 주세요.",
+  "error.team.ownerCallsUnsupported":
+    "이 서버는 에이전트 통화를 지원하지 않아요. 서버를 실행하는 컴퓨터에서 GoAhead을 업데이트해 주세요.",
   "error.team.ownerRequired": "이 서버의 소유자만 할 수 있어요.",
   "error.team.requestTooLarge": "요청 본문이 너무 커요.",
   "error.team.signInRelayUnsupported": "이 서버는 로그인을 중계할 수 없어요. 호스트의 GoAhead을 업데이트해 주세요.",

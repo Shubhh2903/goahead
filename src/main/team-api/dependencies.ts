@@ -25,6 +25,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { Logger } from "@openbot/logging";
 import type { Effect } from "effect";
+import type { OwnerCallService } from "../../backend/agent/owner-call-service";
 import type { AgentService } from "../../backend/agent-service";
 import type { BrowserHost } from "../../backend/browser-host";
 import type { ChannelService } from "../../backend/channel-service";
@@ -648,6 +649,7 @@ export interface TeamApiOptions {
   machine?: TeamApiMachine;
   backgroundProcesses?: TeamApiBackgroundProcesses;
   liveVoice?: TeamApiLiveVoice;
+  ownerCalls?: TeamApiOwnerCalls;
   voiceTranscription?: TeamApiVoiceTranscription;
   clientBrowser?: TeamApiClientBrowser;
   hostedSites?: TeamApiHostedSites;
@@ -697,3 +699,20 @@ export interface TeamApiOptions {
   now?: (() => number) | undefined;
   logger?: Logger | undefined;
 }
+
+export type TeamApiOwnerCalls = Pick<
+  OwnerCallService,
+  | "call"
+  | "pending"
+  | "claim"
+  | "decline"
+  | "end"
+  | "confirm"
+  | "settings"
+  | "setSettings"
+  | "testRing"
+  | "view"
+  | "subscribe"
+  | "releaseSession"
+  | "enforceOwner"
+>;

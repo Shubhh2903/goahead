@@ -29,6 +29,9 @@ import {
   decodeChannelRoutines,
   decodeChannelSummaries,
   decodeInstalledSkills,
+  decodeOwnerCallResult,
+  decodeOwnerCallSettings,
+  decodeOwnerCallView,
   decodeRemoteAgentImportPreview,
   decodeRemoteAgentImportResult,
   decodeRemoteInstanceTransferPreview,
@@ -57,6 +60,10 @@ import {
   type LocalBrowserSecretResponse,
   type MarkAgentTaskReadInput,
   type OpenBotDesktopApi,
+  type OwnerCallDecisionInput,
+  type OwnerCallResult,
+  type OwnerCallSettings,
+  type OwnerCallView,
   type PinnedMessagesSnapshot,
   type QueuedMessageReceipt,
   type ReadAgentTaskAroundInput,
@@ -123,6 +130,11 @@ import {
   type LiveVoiceStartRequest,
 } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { decodeMessagePinsResponse, MESSAGE_PINS_ROUTES } from "@openbot/contracts/team-protocol/message-pins-v1";
+import {
+  decodeOwnerCallStateResponse,
+  decodeOwnerCallsPendingResponse,
+  OWNER_CALLS_ROUTES,
+} from "@openbot/contracts/team-protocol/owner-calls-v1";
 import {
   decodePendingApprovalResponse,
   PENDING_APPROVAL_ROUTES,
@@ -259,6 +271,80 @@ export const stopLiveVoice = Effect.fn("TeamClient.stopLiveVoice")(function* (
   sessionId: string,
 ): Effect.fn.Return<void, TeamRequestError> {
   return yield* teamCall(() => request("POST", LIVE_VOICE_ROUTES.stop, ignoreResponse, { sessionId }));
+});
+
+export const pendingOwnerCalls = Effect.fn("TeamClient.pendingOwnerCalls")(function* (
+  request: TeamApiRequest,
+): Effect.fn.Return<OwnerCallView[], TeamRequestError> {
+  return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.pending, decodeOwnerCallsPendingResponse, {}));
+});
+
+/** The current state of one call by its opaque id, for example after a reconnect. */
+export const ownerCallState = Effect.fn("TeamClient.ownerCallState")(function* (
+  request: TeamApiRequest,
+  callId: string,
+): Effect.fn.Return<OwnerCallView | null, TeamRequestError> {
+  return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.state, decodeOwnerCallStateResponse, { callId }));
+});
+
+export const claimOwnerCall = Effect.fn("TeamClient.claimOwnerCall")(function* (
+  request: TeamApiRequest,
+  callId: string,
+): Effect.fn.Return<OwnerCallResult, TeamRequestError> {
+  return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.claim, decodeOwnerCallResult, { callId }));
+});
+
+export const declineOwnerCall = Effect.fn("TeamClient.declineOwnerCall")(function* (
+  request: TeamApiRequest,
+  callId: string,
+): Effect.fn.Return<OwnerCallResult, TeamRequestError> {
+  return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.decline, decodeOwnerCallResult, { callId }));
+});
+
+/** Ends a ring or a live call, also after the media connection failed. The question stays open in chat. */
+export const endOwnerCall = Effect.fn("TeamClient.endOwnerCall")(function* (
+  request: TeamApiRequest,
+  callId: string,
+): Effect.fn.Return<OwnerCallResult, TeamRequestError> {
+  return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.end, decodeOwnerCallResult, { callId }));
+});
+
+export const confirmOwnerCall = Effect.fn("TeamClient.confirmOwnerCall")(function* (
+  request: TeamApiRequest,
+  input: OwnerCallDecisionInput,
+): Effect.fn.Return<OwnerCallResult, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", OWNER_CALLS_ROUTES.confirm, decodeOwnerCallResult, {
+      callId: input.callId,
+      decision: input.decision,
+    }),
+  );
+});
+
+export const ownerCallSettings = Effect.fn("TeamClient.ownerCallSettings")(function* (
+  request: TeamApiRequest,
+): Effect.fn.Return<OwnerCallSettings, TeamRequestError> {
+  return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.settings, decodeOwnerCallSettings, {}));
+});
+
+export const changeOwnerCallSettings = Effect.fn("TeamClient.changeOwnerCallSettings")(function* (
+  request: TeamApiRequest,
+  settings: OwnerCallSettings,
+): Effect.fn.Return<OwnerCallSettings, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", OWNER_CALLS_ROUTES.changeSettings, decodeOwnerCallSettings, {
+      enabled: settings.enabled,
+      agentIds: [...settings.agentIds],
+      quietHours: settings.quietHours ? { ...settings.quietHours } : null,
+    }),
+  );
+});
+
+/** A test ring for this device only. It creates no call and no task. */
+export const testOwnerCallRing = Effect.fn("TeamClient.testOwnerCallRing")(function* (
+  request: TeamApiRequest,
+): Effect.fn.Return<OwnerCallView, TeamRequestError> {
+  return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.testRing, decodeOwnerCallView, {}));
 });
 
 const decodeAgentTasks = guardedDecoder(isAgentTasksSnapshot, "agent tasks response");

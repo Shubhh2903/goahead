@@ -182,6 +182,9 @@ export const messages = {
   "error.team.adminRequired": "管理者のアクセス権が必要です。",
   "error.team.mcpAccessStale": "他の人がこの MCP サーバーへのアクセスを変更しました。もう一度変更してください。",
   "error.team.mcpServerNotYours": "この MCP サーバーを変更できるのは、追加した人か管理者だけです。",
+  "error.team.ownerCallDeviceOffline": "通話に応答するには、このデバイスをサーバーに接続してください。",
+  "error.team.ownerCallsUnsupported":
+    "このサーバーはエージェントからの通話に対応していません。サーバーを実行しているコンピューターの GoAhead を更新してください。",
   "error.team.ownerRequired": "この操作ができるのはこのサーバーのオーナーだけです。",
   "error.team.requestTooLarge": "リクエストの本文が大きすぎます。",
   "error.team.signInRelayUnsupported":

@@ -185,6 +185,8 @@ export const messages = {
   "error.team.adminRequired": "يلزم وصول المسؤول.",
   "error.team.mcpAccessStale": "غيّر شخص ما صلاحيات الوصول إلى خادم MCP هذا. أجرِ تغييرك مرة أخرى.",
   "error.team.mcpServerNotYours": "لا يمكن تغيير خادم MCP هذا إلا للشخص الذي أضافه أو لمسؤول.",
+  "error.team.ownerCallDeviceOffline": "اربط هذا الجهاز بالخادم للرد على المكالمة.",
+  "error.team.ownerCallsUnsupported": "لا يدعم هذا الخادم مكالمات الوكلاء. حدّث GoAhead على الحاسوب الذي يشغّله.",
   "error.team.ownerRequired": "لا يمكن إلا لمالك هذا الخادم فعل ذلك.",
   "error.team.requestTooLarge": "نص الطلب كبير جدًا.",
   "error.team.signInRelayUnsupported": "لا يمكن لهذا الخادم تمرير عمليات تسجيل الدخول. حدّث GoAhead على المضيف.",

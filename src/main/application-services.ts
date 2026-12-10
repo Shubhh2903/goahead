@@ -3419,6 +3419,7 @@ export async function createApplicationServices({
       list: () => listBackgroundProcesses(process.platform, service.listAgents()),
       stop: (id) => stopBackgroundProcess(process.platform, id),
     },
+    ownerCalls: service.ownerCalls,
     liveVoice: {
       startLiveVoice: (input, voice, owner) => service.startLiveVoice(input, voice, owner),
       stopLiveVoice: (sessionId, memberId) => service.stopLiveVoice(sessionId, memberId),

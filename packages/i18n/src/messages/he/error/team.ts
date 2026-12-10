@@ -183,6 +183,8 @@ export const messages = {
   "error.team.adminRequired": "נדרשת גישת מנהל.",
   "error.team.mcpAccessStale": "מישהו שינה את הגישה לשרת ה-MCP הזה. יש לבצע את השינוי שוב.",
   "error.team.mcpServerNotYours": "רק מי שהוסיף את שרת ה-MCP הזה, או מנהל, יכול לשנות אותו.",
+  "error.team.ownerCallDeviceOffline": "יש לחבר את המכשיר הזה לשרת כדי לענות לשיחה.",
+  "error.team.ownerCallsUnsupported": "השרת הזה אינו תומך בשיחות מסוכנים. יש לעדכן את GoAhead במחשב שמריץ אותו.",
   "error.team.ownerRequired": "רק הבעלים של השרת הזה יכול לבצע זאת.",
   "error.team.requestTooLarge": "גוף הבקשה גדול מדי.",
   "error.team.signInRelayUnsupported": "השרת הזה אינו יכול להעביר התחברויות. יש לעדכן את GoAhead במארח.",
