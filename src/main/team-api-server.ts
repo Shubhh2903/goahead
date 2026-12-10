@@ -958,6 +958,8 @@ export class TeamApiServer {
     const ownerCalls = this.#options.ownerCalls;
     if (!ownerCalls) return;
     const owner = this.#options.store.getOwnerMemberId();
+    if (change.kind === "ring" && !change.silent && change.call.ownerMemberId === owner)
+      this.#options.pushNotifications?.ownerCallRing(change.call);
     for (const [client, connection] of this.#eventClients) {
       if (!connection.capabilities.has(OWNER_CALLS_CAPABILITY) || client.readyState !== webSockets.WebSocket.OPEN)
         continue;

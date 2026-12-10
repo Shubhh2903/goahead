@@ -8,6 +8,7 @@
     "./android-live-update-relay": "./src/android-live-update-relay.ts",
     "./notification-relay": "./src/notification-relay.ts",
     "./agent-mention-rank": "./src/agent-mention-rank.ts",
+    "./owner-call-phase": "./src/owner-call-phase.ts",
     "./agent-providers": "./src/agent-providers.ts",
     "./feedback": "./src/feedback.ts",
     "./agent-welcome": "./src/agent-welcome.ts",

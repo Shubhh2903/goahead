@@ -14,6 +14,7 @@ import {
   type NotificationSound,
 } from "@openbot/contracts/notification-relay";
 import { TEAM_CHANNEL_ATTENTION_CAPABILITY } from "@openbot/contracts/team-protocol/current";
+import { OWNER_CALLS_CAPABILITY } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/push-notification-threads-v1";
 import { resolveLocale, translateFor } from "@openbot/i18n";
 import { redactText, toLogValue } from "@openbot/logging";
@@ -375,6 +376,31 @@ export class PushNotificationService {
       );
     }
   });
+
+  ownerCallRing(call: { ownerMemberId: string; agentId: string; threadId: string }): void {
+    const now = this.#now();
+    for (const registration of this.#registrations.values()) {
+      const { stored } = registration;
+      if (stored.memberId !== call.ownerMemberId || !registration.capabilities.has(OWNER_CALLS_CAPABILITY)) continue;
+      if (stored.platform !== "android" && stored.value.token === null) continue;
+      if (!stored.value.away && registration.connected) continue;
+      if (stored.value.mutedUntil !== null && stored.value.mutedUntil * 1_000 > now) continue;
+      if (!this.#options.memberActive(stored.memberId)) continue;
+      const translate = translateFor(resolveLocale("system", stored.value.locale));
+      const body = translate("notification.ownerCall.body");
+      const content: PushNotificationContent = {
+        serverId: stored.value.serverId,
+        agentId: call.agentId,
+        threadId: call.threadId,
+        kind: "call",
+        title: translate("notification.ownerCall.title"),
+        body,
+      };
+      Effect.runFork(
+        this.#send(registration, content, body).pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
+      );
+    }
+  }
 
   #reaches(
     registration: Registration,

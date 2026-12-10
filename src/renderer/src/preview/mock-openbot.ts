@@ -321,6 +321,7 @@ export interface MockOpenBotOptions
   storyForeignAgent?: boolean;
   channels?: MockChannelSeed[];
   sidebarLayout?: SidebarLayoutSnapshot;
+  ownerCallRinging?: boolean;
 }
 
 export interface MockSentMessage {
@@ -1715,7 +1716,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     openUrl: async () => undefined,
     voice: mockVoice.voice,
     routineFlows: mockRoutineFlows({ routines, routineRuns }),
-    ownerCalls: mockOwnerCalls(() => agents),
+    ownerCalls: mockOwnerCalls(() => agents, options.ownerCallRinging === true),
     workflows: mockWorkflows(
       options.workflows ?? [],
       (workflowId) => emitAgentEvent({ type: "workflows-changed", workflowId }),

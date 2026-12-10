@@ -12,6 +12,7 @@ import Earth from "lucide-react-native/icons/earth";
 import Fingerprint from "lucide-react-native/icons/fingerprint-pattern";
 import HardDrive from "lucide-react-native/icons/hard-drive";
 import KeyRound from "lucide-react-native/icons/key-round";
+import PhoneCall from "lucide-react-native/icons/phone-call";
 import RadioTower from "lucide-react-native/icons/radio-tower";
 import RefreshCcw from "lucide-react-native/icons/refresh-ccw";
 import RefreshCw from "lucide-react-native/icons/refresh-cw";
@@ -340,12 +341,20 @@ export function ServerGeneralSection({ serverId }: { serverId: string }) {
   const updateRow = row((checks) => checks.serverUpdateAccess(serverId));
   const timezoneRow = row((checks) => checks.canManageServerTimezone(serverId));
   const agentsRow = row((checks) => permitsAgentSettings(checks, serverId));
+  const callsRow = row((checks) => checks.canUseOwnerCalls(serverId));
   const signalHomeAccess = row((checks) => checks.servesServerSignalHome(serverId));
   const signalHomes = signalHome.query.data;
   const signalHomeRow = signalHome.query.isError || (signalHomes?.homes.length ?? 0) > 1 ? signalHomeAccess : "hidden";
   const signalHomeInUse = signalHomes?.homes.find((home) => home.id === signalHomes.current);
   const updateShown = Boolean(update.access || update.query.data) || updateRow === "disabled";
-  if (!updateShown && timezoneRow === "hidden" && agentsRow === "hidden" && signalHomeRow === "hidden") return null;
+  if (
+    !updateShown &&
+    timezoneRow === "hidden" &&
+    agentsRow === "hidden" &&
+    callsRow === "hidden" &&
+    signalHomeRow === "hidden"
+  )
+    return null;
   const zone = timezone.query.data;
   return (
     <SettingsSection
@@ -405,6 +414,15 @@ export function ServerGeneralSection({ serverId }: { serverId: string }) {
           onPress={() => router.push({ pathname: "/server-settings/agents", params: { serverId } })}
         >
           <Typography.Paragraph>{t("mobile.server.route.agents")}</Typography.Paragraph>
+        </SettingsRow>
+      )}
+      {callsRow === "hidden" ? null : (
+        <SettingsRow
+          leading={<RowIcon icon={PhoneCall} />}
+          disabled={callsRow === "disabled"}
+          onPress={() => router.push({ pathname: "/server-settings/calls", params: { serverId } })}
+        >
+          <Typography.Paragraph>{t("mobile.server.settings.calls")}</Typography.Paragraph>
         </SettingsRow>
       )}
     </SettingsSection>

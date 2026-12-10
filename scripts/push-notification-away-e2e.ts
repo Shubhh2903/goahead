@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { AgentEvent, AgentProviderState, AgentRuntimeSnapshot, AgentSummary } from "@openbot/contracts/ipc";
 import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
+import { OWNER_CALLS_CAPABILITY } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/push-notification-threads-v1";
 import { createOpenBotLogger } from "@openbot/logging";
 import { encodeLiveActivityBytes, LIVE_ACTIVITY_SECRET_BYTES } from "@openbot/team-client/live-activity-seal";
@@ -159,6 +160,7 @@ const iphoneSecret = encodeLiveActivityBytes(secrets.get(IPHONE) ?? new Uint8Arr
 function openedContent(request: NotificationRelayRequest): {
   kind: string;
   agentId: string;
+  threadId: string;
   title: string;
   body: string;
 } {
@@ -435,6 +437,35 @@ try {
       const second = await sendsUntil(ANDROID, again, `failed ${AGENT_B}`);
       assert.deepEqual(second, [`sign-in ${AGENT_A}`, `failed ${AGENT_B}`]);
       return { first, iphoneFirst, second, content };
+    },
+  );
+  await step(
+    "an agent call alerts only the owner's phones that take calls and keeps the question off the alert",
+    async () => {
+      signInWaits.statusChanged(providerState("available"));
+      registerAndroid(true, [OWNER_CALLS_CAPABILITY]);
+      const from = sent.length;
+      const call = {
+        callId: "call-1",
+        ownerMemberId: MEMBER,
+        agentId: AGENT_A,
+        threadId: "agent-a-report",
+        question: "Gross or net sales?",
+      };
+      phones.ownerCallRing({ ...call, ownerMemberId: "someone-else" });
+      phones.ownerCallRing(call);
+      const said = await sendsUntil(ANDROID, from, `call ${AGENT_A}`);
+      assert.deepEqual(said, [`call ${AGENT_A}`]);
+      const iphone = sent.slice(from).filter((request) => request.push.sessionId === IPHONE);
+      assert.deepEqual(iphone, [], "A phone without call support got the call alert.");
+      const content = sent
+        .slice(from)
+        .map(openedContent)
+        .find((item) => item.kind === "call");
+      assert.equal(content?.threadId, "agent-a-report");
+      assert.equal(content?.title, "GoAhead agent call");
+      assert.ok(!content?.body.includes("Gross"), "The call alert showed the question.");
+      return { said, content };
     },
   );
   passed = true;

@@ -15,7 +15,10 @@ interface MockOwnerCallAgent {
 
 const RING_MS = 60_000;
 
-export function mockOwnerCalls(agents: () => readonly MockOwnerCallAgent[]): OpenBotDesktopApi["ownerCalls"] {
+export function mockOwnerCalls(
+  agents: () => readonly MockOwnerCallAgent[],
+  ringing = false,
+): OpenBotDesktopApi["ownerCalls"] {
   const listeners = new Set<(event: OwnerCallServerEvent) => void>();
   const agent = agents()[0] ?? { id: "mira", name: "Mira" };
   let settings: OwnerCallSettings = {
@@ -23,24 +26,29 @@ export function mockOwnerCalls(agents: () => readonly MockOwnerCallAgent[]): Ope
     agentIds: [agent.id],
     quietHours: { start: "22:00", end: "07:00", timeZone: "Europe/Berlin" },
   };
-  const calls = new Map<string, OwnerCallView>([
-    [
-      "owner-call-sample",
-      {
-        callId: "owner-call-sample",
-        agentId: agent.id,
-        agentName: agent.name,
-        threadId: `${agent.id}-weekly-sales`,
-        taskTitle: "Weekly sales report",
-        question: "Which total should I use in the weekly report: gross sales of $24,680 or net sales of $23,940?",
-        state: "ringing",
-        expiresAt: new Date(Date.now() + RING_MS).toISOString(),
-        claimedHere: false,
-        decision: null,
-        test: false,
-      },
-    ],
-  ]);
+  const calls = new Map<string, OwnerCallView>(
+    ringing
+      ? [
+          [
+            "owner-call-sample",
+            {
+              callId: "owner-call-sample",
+              agentId: agent.id,
+              agentName: agent.name,
+              threadId: `${agent.id}-weekly-sales`,
+              taskTitle: "Weekly sales report",
+              question:
+                "Which total should I use in the weekly report: gross sales of $24,680 or net sales of $23,940?",
+              state: "ringing",
+              expiresAt: new Date(Date.now() + RING_MS).toISOString(),
+              claimedHere: false,
+              decision: null,
+              test: false,
+            },
+          ],
+        ]
+      : [],
+  );
   let tests = 0;
 
   const emit = (change: OwnerCallChange) => {

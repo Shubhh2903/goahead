@@ -176,6 +176,7 @@ import {
   MODEL_VISIBILITY_KEPT_ROUTES,
 } from "@openbot/contracts/team-protocol/model-visibility-kept-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/onepassword-connector-v1";
+import { OWNER_CALLS_CAPABILITY } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@openbot/contracts/team-protocol/password-managers-v1";
 import { PROVIDER_ACCOUNT_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-models-v1";
 import { PROVIDER_ACCOUNT_POOL_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-v1";
@@ -372,17 +373,25 @@ import {
   applyAgentImport,
   applyInstanceTransfer,
   branchAgentThread,
+  changeOwnerCallSettings,
+  claimOwnerCall,
   clearAgentContext,
+  confirmOwnerCall,
+  declineOwnerCall,
   deleteAgentThread,
   discardAgentImport,
   discardInstanceTransfer,
   downloadInstanceTransfer,
+  endOwnerCall,
   listAgentTasks,
   listAgentThreadBranches,
   listAgentThreadReads,
   listMessagePins,
   loadInstanceTransferSummary,
   markAgentThreadRead,
+  ownerCallSettings,
+  ownerCallState,
+  pendingOwnerCalls,
   readAgentMemories,
   readAgentMemorySelection,
   readAgentTask,
@@ -399,6 +408,7 @@ import {
   stopLiveVoice,
   type TeamApiRequest,
   TeamRequestError,
+  testOwnerCallRing,
 } from "@openbot/team-client/team-api-requests";
 import type { QueryClient } from "@tanstack/react-query";
 import { Effect } from "effect";
@@ -523,6 +533,15 @@ type HostRequestActions = Pick<
   | "startNewChat"
   | "startLiveVoice"
   | "stopLiveVoice"
+  | "loadOwnerCalls"
+  | "loadOwnerCall"
+  | "claimOwnerCall"
+  | "declineOwnerCall"
+  | "endOwnerCall"
+  | "confirmOwnerCall"
+  | "loadOwnerCallSettings"
+  | "saveOwnerCallSettings"
+  | "testOwnerCallRing"
   | "compactContext"
   | "deleteAgentHistory"
   | "loadAgentSessionSettings"
@@ -809,6 +828,8 @@ export function createHostRequestActions({
   const eventsAdmin = (serverId: string) =>
     capabilityApi(serverId, EVENTS_CAPABILITY, "mobile.agent.record.eventsUnsupported");
   const recovery = (serverId: string) => has(serverId, ROUTINE_RECOVERY_CAPABILITY);
+  const ownerCallsApi = (serverId: string) =>
+    capabilityApi(serverId, OWNER_CALLS_CAPABILITY, "mobile.chat.ownerCall.unsupported");
   const routineResultsAdmin = (serverId: string) =>
     capabilityApi(serverId, ROUTINE_RESULTS_CAPABILITY, "mobile.agent.record.resultDestinationUnsupported");
   const sessionSettingsAdmin = (serverId: string) =>
@@ -1638,6 +1659,16 @@ export function createHostRequestActions({
       requireCapability(capabilities, serverId, CONTEXT_RESET_CAPABILITY, "mobile.agent.newChat.unsupported");
       await runTeamRequest(clearAgentContext(teamApi(serverId), agentId));
     },
+    loadOwnerCalls: async (serverId) => runTeamRequest(pendingOwnerCalls(ownerCallsApi(serverId))),
+    loadOwnerCall: async (callId, serverId) => runTeamRequest(ownerCallState(ownerCallsApi(serverId), callId)),
+    claimOwnerCall: async (callId, serverId) => runTeamRequest(claimOwnerCall(ownerCallsApi(serverId), callId)),
+    declineOwnerCall: async (callId, serverId) => runTeamRequest(declineOwnerCall(ownerCallsApi(serverId), callId)),
+    endOwnerCall: async (callId, serverId) => runTeamRequest(endOwnerCall(ownerCallsApi(serverId), callId)),
+    confirmOwnerCall: async (input, serverId) => runTeamRequest(confirmOwnerCall(ownerCallsApi(serverId), input)),
+    loadOwnerCallSettings: async (serverId) => runTeamRequest(ownerCallSettings(ownerCallsApi(serverId))),
+    saveOwnerCallSettings: async (settings, serverId) =>
+      runTeamRequest(changeOwnerCallSettings(ownerCallsApi(serverId), settings)),
+    testOwnerCallRing: async (serverId) => runTeamRequest(testOwnerCallRing(ownerCallsApi(serverId))),
     startLiveVoice: async (input, serverId) =>
       runTeamRequest(
         startLiveVoice(capabilityApi(serverId, LIVE_VOICE_CAPABILITY, "mobile.chat.liveVoice.gptUnsupported"), input),

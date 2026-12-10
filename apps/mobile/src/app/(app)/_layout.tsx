@@ -16,6 +16,8 @@ import { MermaidRendererHost } from "@/features/chat/components/mermaid-renderer
 import { OutboxProvider } from "@/features/chat/context/outbox-context";
 import { QueuedMessagesProvider } from "@/features/chat/context/queued-messages-context";
 import { requestComposerText } from "@/features/chat/model/composer-requests";
+import { setOwnerCallThreadOpener } from "@/features/chat/model/owner-call-navigation";
+import { useOwnerCallRinger } from "@/features/chat/model/use-owner-call-ringer";
 import { setLiveActivityNavigator } from "@/features/live-activity/model/live-activity-link";
 import { HomeOnboardingProvider, useHomeOnboarding } from "@/features/onboarding/context/home-onboarding-context";
 import type { NotificationTarget } from "@/features/push-notifications/push-notifications-native.types";
@@ -276,6 +278,11 @@ function AuthenticatedStack() {
     [targetSources],
   );
   useNotificationTaps(openTarget, onScreen);
+  useEffect(() => {
+    setOwnerCallThreadOpener(openTarget);
+    return () => setOwnerCallThreadOpener(null);
+  }, [openTarget]);
+  useOwnerCallRinger();
 
   return (
     <Stack
@@ -406,6 +413,7 @@ function AuthenticatedStack() {
       <Stack.Screen name="pinned-messages" options={formSheet([0.6, 0.85])} />
       <Stack.Screen name="queued-messages" options={formSheet([0.85])} />
       <Stack.Screen name="vault-request" options={formSheet([0.85])} />
+      <Stack.Screen name="owner-call" options={formSheet([0.85])} />
       <Stack.Screen name="turn-thinking" options={formSheet([0.85])} />
       <Stack.Screen name="subagent" options={formSheet([0.85])} />
       <Stack.Screen name="memory-changes" options={formSheet([0.85])} />

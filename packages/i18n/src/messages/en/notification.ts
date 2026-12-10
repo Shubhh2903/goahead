@@ -39,4 +39,6 @@ export const messages = defineMessages("notification", {
   "notification.tokenBudget.title": "{name} used {percent}% of its weekly token budget",
   "notification.tokenBudget.body":
     "{used} of {budget} tokens this week. Work continues. Change the budget in the agent settings.",
+  "notification.ownerCall.title": "GoAhead agent call",
+  "notification.ownerCall.body": "An agent needs one decision from you. Open GoAhead to answer.",
 });

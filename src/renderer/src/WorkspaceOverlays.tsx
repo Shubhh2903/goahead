@@ -48,6 +48,8 @@ import { createProviderDetectionStore } from "./features/custom-providers/stores
 import type { ServerStorageOptions } from "./features/files/ServerStoragePanel";
 import { FirstRunWizard } from "./features/onboarding/FirstRunWizard";
 import { useSetup } from "./features/onboarding/onboarding-context";
+import { DesktopOwnerCalls } from "./features/owner-calls/DesktopOwnerCalls";
+import { desktopOwnerCallsPort } from "./features/owner-calls/owner-calls-port";
 import { useRemoteDesktop } from "./features/remote-desktop/remote-desktop-context";
 import { desktopScheduleSource } from "./features/schedule/schedule-port";
 import { AddServerOverlay } from "./features/servers/AddServerOverlay";
@@ -127,11 +129,21 @@ export function WorkspaceOverlays(props: AccountProps) {
       <RemoteDesktop />
       <ChannelCreateOverlay />
       <OwnerTransfers />
+      <OwnerCalls />
     </>
   );
 }
 
 const OWNER_TRANSFER_FOCUS_RELOAD_MS = 60_000;
+
+function OwnerCalls() {
+  const platform = usePlatform();
+  return (
+    <Show when={platform.chatWindow === null}>
+      <DesktopOwnerCalls />
+    </Show>
+  );
+}
 
 function OwnerTransfers() {
   const platform = usePlatform();
@@ -476,6 +488,7 @@ function RestartServer() {
 
 function ServerSettings() {
   const windowPage = useWindowPage();
+  const ownerCallSettings = desktopOwnerCallsPort();
   const { serverSettingsOpen: googleReadOpen } = useServerSettings();
   const google = createGoogleConnector();
   createEffect(googleReadOpen, (open) => {
@@ -941,6 +954,11 @@ function ServerSettings() {
             }
             hostUpdate={{}}
             hostTimezone={{}}
+            ownerCalls={
+              ownerCallSettings
+                ? { calls: ownerCallSettings, agents: (serverId) => appPort().agent.listAgents(serverId) }
+                : undefined
+            }
             hostVoiceModel={{}}
             hostSignalHome={{}}
             hostTurnLimits={{}}

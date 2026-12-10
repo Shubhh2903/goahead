@@ -85,6 +85,7 @@ import { INSTANCE_TRANSFER_CAPABILITY } from "@openbot/contracts/team-protocol/i
 import { MCP_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-sign-in-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
+import { OWNER_CALLS_CAPABILITY } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import { OWNER_TRANSFER_CAPABILITY } from "@openbot/contracts/team-protocol/owner-transfer-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { ROUTINE_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/routine-recovery-v1";
@@ -285,6 +286,9 @@ import { trackUsageLimitShown, usageLimitAskFrom } from "../conversation/usage-l
 import { createCrmEnabled } from "../crm/crm-enabled";
 import type { FilesPort } from "../files/files-port";
 import { hostSetupProviderProps } from "../onboarding/host-setup-provider-props";
+import { OwnerCallsLayer, type OwnerCallTarget } from "../owner-calls/OwnerCallsLayer";
+import { onOwnerCallTestRing } from "../owner-calls/owner-call-test-rings";
+import { createOwnerCallsStore } from "../owner-calls/stores/owner-calls-store";
 import { createRoutineTimezonePrompt } from "../schedule/routine-timezone-prompt";
 import type { ScheduleRoutine } from "../schedule/SchedulePanel";
 import { scheduleRoutinePorts } from "../schedule/schedule-routine-create";
@@ -387,6 +391,7 @@ import { createWebNotificationRouting } from "./web-notification-routing";
 import { createWebNotificationSettings } from "./web-notification-settings";
 import { requestWebNotificationPermission } from "./web-notifications";
 import { webOnePasswordConnectorPort } from "./web-onepassword-connector";
+import { webOwnerCalls } from "./web-owner-calls";
 import { webPasswordManagersPort } from "./web-password-managers";
 import { createWebProviderSettings, openWebDestination } from "./web-provider-admin";
 import type { WebAdminRuntime } from "./web-runtime";
@@ -2646,6 +2651,39 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     channels.close();
     await workspace.select(id);
   }
+  const ownerCalls = webOwnerCalls(
+    (serverId) => hostRequest(serverId),
+    () => server()?.id,
+    workspace.onHostEvent,
+  );
+  const ownerCallStore = createOwnerCallsStore(ownerCalls);
+  onCleanup(ownerCallStore.dispose);
+  onCleanup(onOwnerCallTestRing((serverId, call) => ownerCallStore.addTest(serverId, call)));
+  const ownsCalls = () =>
+    workspace.state.host?.role === "owner" && workspace.state.capabilities.includes(OWNER_CALLS_CAPABILITY);
+  createEffect(
+    () => (ownsCalls() ? (server()?.id ?? null) : null),
+    (serverId, previous) => {
+      if (previous && previous !== serverId) ownerCallStore.forgetServer(previous);
+    },
+  );
+  createEffect(
+    () => (ownsCalls() && workspace.state.status === "online" ? (server()?.id ?? null) : null),
+    (serverId) => {
+      if (serverId) void ownerCallStore.refresh(serverId).catch(() => undefined);
+    },
+  );
+  const callInThread = (target: OwnerCallTarget) => (item: { agentId: string; threadId: string }) =>
+    item.agentId === target.agentId && item.threadId === target.threadId;
+  function openOwnerCallThread(target: OwnerCallTarget): void {
+    if (target.serverId !== server()?.id) return;
+    const mainThread = workspace.state.agents.some(
+      (agent) => agent.id === target.agentId && agent.threadId === target.threadId,
+    );
+    if (!mainThread && target.threadId) agentThreads()?.tabs.open(target.agentId, target.threadId);
+    setMobilePane("conversation");
+    void select(target.agentId);
+  }
   function openChannel(id: string, edit = false) {
     userOpensChat("channel", id);
     setMobilePane("conversation");
@@ -2877,6 +2915,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           }
         >
           <WindowBackdrop pages="srcdoc" />
+          <OwnerCallsLayer
+            store={ownerCallStore}
+            serverName={(serverId) => servers().find((item) => item.id === serverId)?.name ?? ""}
+            channelName={(target) =>
+              channels.state.channels.find((channel) => channel.threads?.some(callInThread(target)))?.name ?? null
+            }
+            hasApproval={(target) => workspace.state.approvals.some(callInThread(target))}
+            onOpenThread={openOwnerCallThread}
+          />
           <div
             class="app-window web-app-window"
             data-loading-waited-long={loadingCover() && loadingWaitedLong() ? "" : undefined}
@@ -3539,6 +3586,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         providers={providerSettings()}
                         hostUpdate={{ calls: hostUpdateCalls }}
                         hostTimezone={{ calls: hostTimezoneCalls }}
+                        ownerCalls={{ calls: ownerCalls, agents: async () => workspace.state.agents }}
                         hostVoiceModel={{ calls: hostVoiceModelCalls }}
                         hostSignalHome={{ calls: hostSignalHomeCalls }}
                         hostTurnLimits={{ calls: hostTurnLimitsCalls }}

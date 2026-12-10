@@ -1,0 +1,330 @@
+import type { OwnerCallResult, OwnerCallView } from "@openbot/contracts/ipc";
+import {
+  type OwnerCallNotice,
+  type OwnerCallPhase,
+  ownerCallPhase,
+  ownerCallRefusalNotice,
+} from "@openbot/contracts/owner-call-phase";
+import { router, useLocalSearchParams } from "expo-router";
+import { Button, Spinner, Typography } from "heroui-native";
+import { useEffect, useState } from "react";
+import { View } from "react-native";
+import { useChannels } from "@/features/channels/components/use-channels";
+import {
+  forgetOwnerCallTest,
+  openOwnerCallThread,
+  ownerCallKey,
+  ownerCallTest,
+  setShownOwnerCall,
+} from "@/features/chat/model/owner-call-navigation";
+import { SettingsContent, SettingsNote } from "@/features/settings/components/settings-content";
+import { useApprovalRequests } from "@/features/workspace/components/use-live-workspace";
+import {
+  useMobileWorkspaceActions,
+  useMobileWorkspaceSelector,
+} from "@/features/workspace/context/mobile-workspace-context";
+import { subscribeOwnerCallChanges } from "@/features/workspace/model/owner-call-events";
+import { SheetCloseAction } from "@/shared/components/sheet-close-action";
+import { SheetFormField } from "@/shared/components/sheet-form-field";
+import { haptics } from "@/shared/lib/haptics";
+import { type MobileText, useText } from "@/shared/lib/text";
+
+interface CallState {
+  call: OwnerCallView | null;
+  notice: OwnerCallNotice | null;
+  loaded: boolean;
+}
+
+function headingFor(t: MobileText["t"], call: OwnerCallView, phase: OwnerCallPhase): string {
+  if (call.test) return t("mobile.chat.ownerCall.testTitle");
+  switch (phase) {
+    case "ringing":
+      return t("mobile.chat.ownerCall.calling", { agent: call.agentName });
+    case "live":
+      return t("mobile.chat.ownerCall.onCall", { agent: call.agentName });
+    case "missed":
+      return t("mobile.chat.ownerCall.missedTitle");
+    case "sending":
+      return t("mobile.chat.ownerCall.sendingTitle");
+    case "delivered":
+      return t("mobile.chat.ownerCall.deliveredTitle");
+    case "unresolved":
+      return t("mobile.chat.ownerCall.unresolvedTitle");
+    default:
+      return t("mobile.chat.ownerCall.endedTitle");
+  }
+}
+
+function statusFor(t: MobileText["t"], call: OwnerCallView, phase: OwnerCallPhase): string | null {
+  const decision = call.decision ?? "";
+  switch (phase) {
+    case "elsewhere":
+      return t("mobile.chat.ownerCall.elsewhere");
+    case "declined":
+      return t("mobile.chat.ownerCall.declined");
+    case "missed":
+      return t("mobile.chat.ownerCall.missed", { agent: call.agentName });
+    case "ended":
+    case "cleared":
+      return t("mobile.chat.ownerCall.ended");
+    case "answered-in-chat":
+      return t("mobile.chat.ownerCall.answeredInChat");
+    case "access-ended":
+      return t("mobile.chat.ownerCall.accessEnded");
+    case "sending":
+      return t("mobile.chat.ownerCall.sending");
+    case "delivered":
+      return t("mobile.chat.ownerCall.receipt", { decision });
+    case "unresolved":
+      return t("mobile.chat.ownerCall.unresolved", { decision });
+    case "test-answered":
+      return t("mobile.chat.ownerCall.testAnswered");
+    default:
+      return call.test ? t("mobile.chat.ownerCall.testBody") : null;
+  }
+}
+
+export function OwnerCallScreen() {
+  const text = useText();
+  const { t, errorMessage } = text;
+  const { serverId, callId } = useLocalSearchParams<{ serverId: string; callId: string }>();
+  const actions = useMobileWorkspaceActions();
+  const allowed = useMobileWorkspaceSelector((workspace) => workspace.canUseOwnerCalls(serverId));
+  const serverName = useMobileWorkspaceSelector(
+    (workspace) => workspace.servers.find((server) => server.id === serverId)?.name ?? "",
+  );
+  const { channels } = useChannels(serverId);
+  const approvals = useApprovalRequests(serverId);
+  const [state, setState] = useState<CallState>(() => {
+    const test = ownerCallTest(serverId, callId);
+    return { call: test, notice: null, loaded: test !== null };
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [reviewing, setReviewing] = useState(false);
+
+  useEffect(() => {
+    setShownOwnerCall(ownerCallKey(serverId, callId));
+    return () => {
+      setShownOwnerCall(null);
+      forgetOwnerCallTest(serverId, callId);
+    };
+  }, [serverId, callId]);
+
+  useEffect(() => {
+    if (ownerCallTest(serverId, callId)) return;
+    let active = true;
+    actions
+      .loadOwnerCall(callId, serverId)
+      .then((call) => {
+        if (active) setState((current) => ({ ...current, call: call ?? current.call, loaded: true }));
+      })
+      .catch(() => {
+        if (active) setState((current) => ({ ...current, loaded: true }));
+      });
+    const stop = subscribeOwnerCallChanges((changedServer, change) => {
+      if (changedServer !== serverId || change.call.callId !== callId) return;
+      setState((current) => {
+        const wasRinging = current.call?.state === "ringing";
+        const cleared = change.call.state === "ended" && wasRinging && !change.call.claimedHere;
+        return { call: change.call, notice: cleared ? "cleared" : current.notice, loaded: true };
+      });
+    });
+    return () => {
+      active = false;
+      stop();
+    };
+  }, [actions, callId, serverId]);
+
+  const { call } = state;
+  const live = call?.state === "claimed" && call.claimedHere;
+  const notice: OwnerCallNotice | null = !allowed && live ? "access-ended" : state.notice;
+
+  if (!call)
+    return (
+      <>
+        <SheetCloseAction onPress={() => router.back()} />
+        <SettingsContent>
+          <SettingsNote>{state.loaded ? t("mobile.chat.ownerCall.gone") : <Spinner size="sm" />}</SettingsNote>
+        </SettingsContent>
+      </>
+    );
+
+  const phase = ownerCallPhase(call, notice);
+  const target = { serverId, agentId: call.agentId, threadId: call.threadId };
+  const channel = channels.find((candidate) =>
+    candidate.threads?.some((thread) => thread.agentId === call.agentId && thread.threadId === call.threadId),
+  );
+  const approval = approvals.some((request) => request.agentId === call.agentId && request.threadId === call.threadId);
+
+  async function act(action: () => Promise<OwnerCallResult>): Promise<OwnerCallResult | null> {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await action();
+      if (result.ok) {
+        setState((current) => ({ ...current, call: result.call }));
+      } else {
+        const refused = ownerCallRefusalNotice(result.reason);
+        setState((current) => ({ ...current, call: result.call ?? current.call, notice: refused ?? current.notice }));
+        if (result.reason === "delivery-failed") {
+          const latest = await actions.loadOwnerCall(callId, serverId).catch(() => null);
+          if (latest) setState((current) => ({ ...current, call: latest }));
+        }
+      }
+      return result;
+    } catch (cause) {
+      void haptics.notification("error");
+      setError(errorMessage(cause, t("mobile.chat.ownerCall.actionFailed")));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function close() {
+    void haptics.impact("soft");
+    router.back();
+  }
+
+  function openThread() {
+    router.back();
+    openOwnerCallThread(target);
+  }
+
+  function answer() {
+    void haptics.impact("medium");
+    if (call?.test) {
+      setState((current) => ({ ...current, notice: "test-answered" }));
+      return;
+    }
+    void act(() => actions.claimOwnerCall(callId, serverId));
+  }
+
+  function decline() {
+    if (call?.test) {
+      close();
+      return;
+    }
+    void act(() => actions.declineOwnerCall(callId, serverId)).then(() => router.back());
+  }
+
+  function replyInChat() {
+    if (call?.state === "ringing") void actions.declineOwnerCall(callId, serverId).catch(() => undefined);
+    openThread();
+  }
+
+  function confirm() {
+    const decision = draft.trim();
+    if (!decision) return;
+    if (channel && !reviewing) {
+      setReviewing(true);
+      return;
+    }
+    void act(() => actions.confirmOwnerCall({ callId, decision }, serverId)).then((result) => {
+      if (result?.ok) void haptics.notification("success");
+    });
+  }
+
+  const status = statusFor(t, call, phase);
+  const ringingNow = phase === "ringing";
+  const question = (ringingNow || live) && !call.test ? call.question : "";
+
+  return (
+    <>
+      <SheetCloseAction onPress={close} />
+      <SettingsContent>
+        <View className="gap-2 px-4">
+          <Typography.Paragraph type="body-xs" className="text-grouped-secondary">
+            {serverName}
+          </Typography.Paragraph>
+          <Typography.Heading type="h3" accessibilityRole="header">
+            {headingFor(t, call, phase)}
+          </Typography.Heading>
+          {call.taskTitle ? (
+            <Typography.Paragraph className="text-grouped-secondary">{call.taskTitle}</Typography.Paragraph>
+          ) : null}
+          {question ? <Typography.Paragraph>{question}</Typography.Paragraph> : null}
+          {status ? <Typography.Paragraph accessibilityLiveRegion="polite">{status}</Typography.Paragraph> : null}
+          {live && approval ? (
+            <Typography.Paragraph type="body-xs" className="text-grouped-secondary">
+              {t("mobile.chat.ownerCall.approvalNote")}
+            </Typography.Paragraph>
+          ) : null}
+        </View>
+        {live && !reviewing ? (
+          <SheetFormField
+            label={t("mobile.chat.ownerCall.answerLabel")}
+            multiline
+            value={draft}
+            onChangeText={setDraft}
+          />
+        ) : null}
+        {live && reviewing && channel ? (
+          <View className="gap-2 px-4">
+            <Typography.Paragraph>
+              {t("mobile.chat.ownerCall.channelPreview", { channel: channel.name })}
+            </Typography.Paragraph>
+            <Typography.Paragraph className="text-grouped-secondary">{draft.trim()}</Typography.Paragraph>
+          </View>
+        ) : null}
+        {error ? (
+          <Typography.Paragraph accessibilityRole="alert" type="body-xs" className="px-4 text-danger-text">
+            {error}
+          </Typography.Paragraph>
+        ) : null}
+        <View className="gap-3 px-4">
+          {ringingNow ? (
+            <Button className="bg-action" isDisabled={busy} onPress={answer}>
+              <Button.Label className="text-action-foreground">{t("mobile.chat.ownerCall.answer")}</Button.Label>
+            </Button>
+          ) : null}
+          {live ? (
+            <Button className="bg-action" isDisabled={busy || !draft.trim()} onPress={confirm}>
+              <Button.Label className="text-action-foreground">
+                {reviewing && channel
+                  ? t("mobile.chat.ownerCall.channelConfirm", { channel: channel.name })
+                  : t("mobile.chat.ownerCall.confirm")}
+              </Button.Label>
+            </Button>
+          ) : null}
+          {live && reviewing ? (
+            <Button variant="ghost" isDisabled={busy} onPress={() => setReviewing(false)}>
+              <Button.Label>{t("mobile.chat.ownerCall.edit")}</Button.Label>
+            </Button>
+          ) : null}
+          {live && approval ? (
+            <Button variant="ghost" onPress={openThread}>
+              <Button.Label>{t("mobile.chat.ownerCall.openApproval")}</Button.Label>
+            </Button>
+          ) : null}
+          {!call.test && (ringingNow || phase === "missed" || phase === "ended") ? (
+            <Button variant="ghost" isDisabled={busy} onPress={replyInChat}>
+              <Button.Label>{t("mobile.chat.ownerCall.replyInChat")}</Button.Label>
+            </Button>
+          ) : null}
+          {!call.test && (live || phase === "sending" || phase === "delivered" || phase === "unresolved") ? (
+            <Button variant="ghost" onPress={openThread}>
+              <Button.Label>{t("mobile.chat.ownerCall.openTask")}</Button.Label>
+            </Button>
+          ) : null}
+          {ringingNow ? (
+            <Button variant="danger-soft" isDisabled={busy} onPress={decline}>
+              <Button.Label>{t("mobile.chat.ownerCall.decline")}</Button.Label>
+            </Button>
+          ) : null}
+          {live ? (
+            <Button
+              variant="danger"
+              isDisabled={busy}
+              onPress={() => void act(() => actions.endOwnerCall(callId, serverId))}
+            >
+              <Button.Label>{t("mobile.chat.ownerCall.end")}</Button.Label>
+            </Button>
+          ) : null}
+        </View>
+      </SettingsContent>
+    </>
+  );
+}

@@ -108,6 +108,10 @@ import type {
   MessagingOverview,
   MessagingWorkspaceInput,
   OnePasswordConnectorStatus,
+  OwnerCallDecisionInput,
+  OwnerCallResult,
+  OwnerCallSettings,
+  OwnerCallView,
   PasswordManagerConnectInput,
   PasswordManagerId,
   PasswordManagerStatus,
@@ -430,6 +434,16 @@ export interface MobileWorkspaceContextValue {
   canManageServerTimezone: (serverId: string) => boolean;
   loadServerTimezone: (serverId: string) => Promise<HostTimezoneSettings>;
   setServerTimezone: (timezone: string | null, serverId: string) => Promise<HostTimezoneSettings>;
+  canUseOwnerCalls: (serverId: string) => boolean;
+  loadOwnerCalls: (serverId: string) => Promise<OwnerCallView[]>;
+  loadOwnerCall: (callId: string, serverId: string) => Promise<OwnerCallView | null>;
+  claimOwnerCall: (callId: string, serverId: string) => Promise<OwnerCallResult>;
+  declineOwnerCall: (callId: string, serverId: string) => Promise<OwnerCallResult>;
+  endOwnerCall: (callId: string, serverId: string) => Promise<OwnerCallResult>;
+  confirmOwnerCall: (input: OwnerCallDecisionInput, serverId: string) => Promise<OwnerCallResult>;
+  loadOwnerCallSettings: (serverId: string) => Promise<OwnerCallSettings>;
+  saveOwnerCallSettings: (settings: OwnerCallSettings, serverId: string) => Promise<OwnerCallSettings>;
+  testOwnerCallRing: (serverId: string) => Promise<OwnerCallView>;
   canManageServerVoiceModel: (serverId: string) => boolean;
   canManageServerSignalHome: (serverId: string) => boolean;
   servesServerSignalHome: (serverId: string) => boolean;
@@ -873,6 +887,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canSetAgentNotificationLevel";
 
 type ServerCheckKey =
+  | "canUseOwnerCalls"
   | Exclude<MobileWorkspaceCapabilityCheck, "browserViewSupport">
   | "canEditServerIdentity"
   | "canEditServerAppearance"
