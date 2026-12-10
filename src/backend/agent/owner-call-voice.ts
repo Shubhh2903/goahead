@@ -75,6 +75,7 @@ interface CallDecision {
   readonly callId: string;
   readonly device: OwnerCallDevice;
   proposal: string | null;
+  readBack: boolean;
   ownerSpoke: boolean;
   confirming: boolean;
   sent: boolean;
@@ -244,6 +245,7 @@ export class OwnerCallVoice {
       device,
       voiceId: null,
       proposal: null,
+      readBack: false,
       ownerSpoke: false,
       confirming: false,
       sent: false,
@@ -296,6 +298,7 @@ export class OwnerCallVoice {
             callId: call.callId,
             device,
             proposal: null,
+            readBack: false,
             ownerSpoke: false,
             confirming: false,
             sent: false,
@@ -343,6 +346,7 @@ export class OwnerCallVoice {
       if (!decision || decision.length > OWNER_CALL_LIMITS.decision || state.sent)
         return Effect.succeed(plain(state.sent ? null : sourceText("error.voice.ownerCall.noDecision")));
       state.proposal = decision;
+      state.readBack = true;
       state.ownerSpoke = false;
       const readBack = say.includes(decision) ? say : `${say}\n${decision}`.trim();
       return Effect.succeed({
@@ -436,7 +440,10 @@ export class OwnerCallVoice {
       this.#emit(state, { kind: "ended", callId: state.callId, voiceId: event.sessionId, error: event.error });
       return;
     }
-    if (event.role === "user" && event.final && event.text.trim() && state.proposal !== null) state.ownerSpoke = true;
+    if (event.final && event.text.trim() && state.proposal !== null) {
+      if (event.role === "assistant") state.readBack = true;
+      else if (state.readBack) state.ownerSpoke = true;
+    }
     this.#emit(state, {
       kind: "transcript",
       callId: state.callId,
@@ -454,6 +461,7 @@ export class OwnerCallVoice {
         return { success: false, text: "The decision is empty or too long. Ask the owner for a short decision." };
       if (state.sent) return { success: false, text: "The decision is already sent. Do not change it." };
       state.proposal = decision;
+      state.readBack = false;
       state.ownerSpoke = false;
       if (state.voiceId)
         this.#emit(state, { kind: "proposal", callId: state.callId, voiceId: state.voiceId, decision });
@@ -476,6 +484,7 @@ export class OwnerCallVoice {
   }
 
   #heard(state: CallDecision): Effect.Effect<void> {
+    if (!state.readBack) return Effect.void;
     const wait = this.#options.confirmWaitMs ?? CONFIRM_WAIT_MS;
     const poll = (left: number): Effect.Effect<void> =>
       state.ownerSpoke || state.sent || !state.proposal || left <= 0

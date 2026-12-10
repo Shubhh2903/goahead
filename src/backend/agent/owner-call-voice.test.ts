@@ -88,6 +88,9 @@ const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 const ownerSaid = (operation: LiveVoiceCall, text: string, final = true) =>
   operation.emit({ type: "transcript", sessionId: "voice-1", role: "user", text, final });
 
+const agentSaid = (operation: LiveVoiceCall, text: string, final = true) =>
+  operation.emit({ type: "transcript", sessionId: "voice-1", role: "assistant", text, final });
+
 const reply = (say: string, action: "answer" | "propose" | "confirm", decision = "") =>
   JSON.stringify({ say, action, decision });
 
@@ -124,6 +127,7 @@ describe("OwnerCallVoice", () => {
     expect(proposed).toMatchObject({ success: true });
     expect(proposed.text).toContain("Use net sales");
     expect(events).toContainEqual({ kind: "proposal", callId, voiceId: "voice-1", decision: "Use net sales" });
+    agentSaid(operation, "Use net sales. Is that right?");
     ownerSaid(operation, "Yes, that is right.");
     const [first, second] = await Promise.all([
       run(operation.use("confirm_decision", {})),
@@ -135,27 +139,52 @@ describe("OwnerCallVoice", () => {
     expect(calls.call(callId)).toMatchObject({ status: "delivered", decisionReceipt: "Use net sales" });
   });
 
-  it("refuses a confirm with no owner speech after the latest proposal", async () => {
-    const { calls, voice, started, answered, callId } = harness();
-    calls.claim(callId, OWNER);
-    await run(voice.start({ callId, sdp: "offer" }, null, OWNER));
-    const operation = started[0]?.call;
+  async function liveCall() {
+    const context = harness();
+    context.calls.claim(context.callId, OWNER);
+    await run(context.voice.start({ callId: context.callId, sdp: "offer" }, null, OWNER));
+    const operation = context.started[0]?.call;
     if (!operation) throw new Error("Not started.");
+    return { ...context, operation };
+  }
+
+  it("refuses a confirm when the owner's words come with no read-back after the proposal", async () => {
+    const { answered, operation } = await liveCall();
     await run(operation.use("propose_decision", { decision: "Use net sales" }));
     expect(await run(operation.use("confirm_decision", {}))).toMatchObject({ success: false });
-    ownerSaid(operation, "Yes", false);
-    operation.emit({
-      type: "transcript",
-      sessionId: "voice-1",
-      role: "assistant",
-      text: "Use net sales?",
-      final: true,
-    });
-    expect(await run(operation.use("confirm_decision", {}))).toMatchObject({ success: false });
+    const confirming = run(operation.use("confirm_decision", {}));
+    ownerSaid(operation, "Use net sales and send it.");
+    expect(await confirming).toMatchObject({ success: false });
     ownerSaid(operation, "Yes.");
-    await run(operation.use("propose_decision", { decision: "Use gross sales" }));
     expect(await run(operation.use("confirm_decision", {}))).toMatchObject({ success: false });
     expect(answered).toEqual([]);
+  });
+
+  it("confirms after the read-back and then the owner's reply", async () => {
+    const { answered, operation } = await liveCall();
+    await run(operation.use("propose_decision", { decision: "Use net sales" }));
+    ownerSaid(operation, "Yes", false);
+    agentSaid(operation, "Use net sales. Is that right?", false);
+    expect(await run(operation.use("confirm_decision", {}))).toMatchObject({ success: false });
+    agentSaid(operation, "Use net sales. Is that right?");
+    expect(await run(operation.use("confirm_decision", {}))).toMatchObject({ success: false });
+    const confirming = run(operation.use("confirm_decision", {}));
+    ownerSaid(operation, "Yes.");
+    expect(await confirming).toMatchObject({ success: true });
+    expect(answered).toEqual([{ q1: ["Use net sales"] }]);
+  });
+
+  it("refuses a confirm after a new proposal until that proposal is read back and answered", async () => {
+    const { answered, operation } = await liveCall();
+    await run(operation.use("propose_decision", { decision: "Use net sales" }));
+    agentSaid(operation, "Use net sales. Is that right?");
+    ownerSaid(operation, "No, gross.");
+    await run(operation.use("propose_decision", { decision: "Use gross sales" }));
+    expect(await run(operation.use("confirm_decision", {}))).toMatchObject({ success: false });
+    ownerSaid(operation, "Yes.");
+    expect(await run(operation.use("confirm_decision", {}))).toMatchObject({ success: false });
+    expect(answered).toEqual([]);
+    agentSaid(operation, "Use gross sales. Is that right?");
     ownerSaid(operation, "Yes, gross.");
     expect(await run(operation.use("confirm_decision", {}))).toMatchObject({ success: true });
     expect(answered).toEqual([{ q1: ["Use gross sales"] }]);
