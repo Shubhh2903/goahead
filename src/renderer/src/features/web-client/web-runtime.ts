@@ -271,6 +271,12 @@ import {
 } from "@openbot/contracts/team-protocol/provider-model-source-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
 import {
+  decodeServerLowDisk,
+  diskSpaceText,
+  SERVER_LOW_DISK_CAPABILITY,
+  SERVER_LOW_DISK_ROUTES,
+} from "@openbot/contracts/team-protocol/server-low-disk-v1";
+import {
   decodeServerSafeModeReason,
   SERVER_SAFE_MODE_CAPABILITY,
   SERVER_SAFE_MODE_ROUTES,
@@ -645,6 +651,23 @@ function serverSafeModeText({ reason, appVersion }: ServerSafeModeReason): strin
     reason === "newer_database" ? "error.team.serverSafeModeNewerDatabase" : "error.team.serverSafeModeStartFailed",
     { version: appVersion },
   );
+}
+
+async function readServerSafeModeText(
+  capabilities: readonly string[],
+  read: (path: string) => Promise<unknown>,
+): Promise<string> {
+  try {
+    if (!capabilities.includes(SERVER_LOW_DISK_CAPABILITY))
+      return serverSafeModeText(decodeServerSafeModeReason(await read(SERVER_SAFE_MODE_ROUTES.reason)));
+    const { appVersion, bytesToFree } = decodeServerLowDisk(await read(SERVER_LOW_DISK_ROUTES.lowDisk));
+    return currentText().t("error.team.serverSafeModeLowDisk", {
+      version: appVersion,
+      size: diskSpaceText(bytesToFree),
+    });
+  } catch {
+    return currentText().t("error.team.serverSafeMode");
+  }
 }
 
 interface WebConnectionDependencies {
@@ -1410,10 +1433,7 @@ export function createWebWorkspaceRuntime(
         throw new WebHostIncompatibleError(
           support,
           "server_safe_mode",
-          await request("GET", SERVER_SAFE_MODE_ROUTES.reason).then(
-            (value) => serverSafeModeText(decodeServerSafeModeReason(value)),
-            () => currentText().t("error.team.serverSafeMode"),
-          ),
+          await readServerSafeModeText(support.capabilities, (path) => request("GET", path)),
         );
       capabilities = support.capabilities;
       connectedCompatibility = { support, negotiated };

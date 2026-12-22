@@ -11,12 +11,13 @@ import {
   openBotDatabaseHasSchema,
   openBotDatabaseNeedsMigration,
 } from "../openbot-database-schema";
-import { storedIO, storedSync } from "../stored-state-effects";
+import { StoredStateFailure, storedIO, storedSync } from "../stored-state-effects";
 import { databaseRow, databaseRows, errorCode, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { MessageSearchIndexer } from "./message-search-indexer";
 import { observeCommits, withTransaction } from "./sqlite-transaction";
 import { cachedStatement, forgetStatements } from "./statement-cache";
 import { registerTextFunctions } from "./text-functions";
+import { assertUpgradeDiskSpace, diskFullAsLowDiskSpace, type FreeDiskBytes } from "./upgrade-disk-space";
 import { MAIN_THREAD_CHECKPOINT_PAGES, WalCheckpointer } from "./wal-checkpointer";
 
 export interface OrchestrationEventInput {
@@ -38,12 +39,14 @@ interface ReceiptRow {
 export interface DatabaseCoreOptions {
   userDataPath: string;
   checkIntegrity?: ((databasePath: string) => Effect.Effect<readonly unknown[] | null>) | undefined;
+  freeDiskBytes?: FreeDiskBytes | undefined;
 }
 
 export class DatabaseCore {
   readonly path: string;
   readonly #legacyBackupRoot: string;
   readonly #checkIntegrity: DatabaseCoreOptions["checkIntegrity"];
+  readonly #freeDiskBytes: FreeDiskBytes | undefined;
   #db: DatabaseSync | null = null;
   #checkpointer: WalCheckpointer | null = null;
   #searchIndexer: MessageSearchIndexer | null = null;
@@ -54,13 +57,16 @@ export class DatabaseCore {
     this.path = join(options.userDataPath, "openbot.db");
     this.#legacyBackupRoot = join(options.userDataPath, "legacy-backup-v1");
     this.#checkIntegrity = options.checkIntegrity;
+    this.#freeDiskBytes = options.freeDiskBytes;
   }
 
   initialize = Effect.fn("DatabaseCore.initialize")(function* (this: DatabaseCore) {
     if (this.#db) return;
     yield* storedIO(() => mkdir(dirname(this.path), { recursive: true, mode: 0o700 }));
     const closedCleanly = yield* storedSync(() => !existsSync(`${this.path}-wal`));
+    const upgradeBytes = yield* storedSync(() => assertUpgradeDiskSpace(this.path, this.#freeDiskBytes));
     const db = yield* storedSync(() => new DatabaseSync(this.path));
+    let upgrading = false;
     const configured = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
         yield* storedSync(() => {
@@ -74,6 +80,7 @@ export class DatabaseCore {
         });
         const hadSchema = yield* storedSync(() => openBotDatabaseHasSchema(db));
         const needsMigration = yield* storedSync(() => openBotDatabaseNeedsMigration(db));
+        upgrading = hadSchema && needsMigration;
         if (!closedCleanly && !needsMigration) yield* this.#assertIntact(db);
         const checkAfterMigration = yield* storedSync(() => {
           this.#db = db;
@@ -90,7 +97,10 @@ export class DatabaseCore {
         this.#db = null;
       });
       yield* storedSync(() => appendFileSync(`${this.path}-wal`, "", { mode: 0o600 })).pipe(Effect.ignore);
-      return yield* configured.failure;
+      const lowDisk = upgrading
+        ? diskFullAsLowDiskSpace(configured.failure.cause, this.path, upgradeBytes, this.#freeDiskBytes)
+        : null;
+      return yield* lowDisk ? new StoredStateFailure({ cause: lowDisk }) : configured.failure;
     }
   }, Effect.uninterruptible);
 

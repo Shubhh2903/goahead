@@ -56,6 +56,8 @@ export const messages = defineMessages("error.team", {
   "error.team.serverSafeMode": "This server is in safe mode because GoAhead on it does not start.",
   "error.team.serverSafeModeNewerDatabase":
     "GoAhead {version} on this server cannot open its data, because a newer GoAhead version saved it. A newer GoAhead release on the server fixes this.",
+  "error.team.serverSafeModeLowDisk":
+    "GoAhead {version} on this server needs more free disk space to upgrade its data. Free at least {size} on the server, then restart GoAhead there. No data was lost.",
   "error.team.serverSafeModeStartFailed":
     "GoAhead {version} on this server stopped after it failed to start many times. A newer GoAhead release on the server fixes this.",
   "error.team.sidebarLayoutUnavailable": "Sidebar layout is unavailable.",

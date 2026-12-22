@@ -30,6 +30,7 @@ class ServerSafeModeUnavailable extends Schema.TaggedError<ServerSafeModeUnavail
 export interface ServerSafeModeOptions {
   userDataPath: string;
   reason: ServerSafeModeReason;
+  bytesToFree: number | null;
   markerDirectory: string | null;
 }
 
@@ -62,6 +63,7 @@ const open = Effect.fn("ServerSafeMode.open")(function* (options: ServerSafeMode
   const server = createServer((request, response) =>
     handleServerSafeModeRequest(request, response, {
       reason: options.reason,
+      bytesToFree: options.bytesToFree,
       authenticate: (token) => store.authenticate(token),
     }),
   );

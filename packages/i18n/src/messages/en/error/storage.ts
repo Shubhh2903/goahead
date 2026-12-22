@@ -9,5 +9,7 @@ export const messages = defineMessages("error.storage", {
     "This folder cannot be moved to the Trash. A file in it changed in the last 7 days, so another GoAhead or OpenBot install on this Mac can still use it.",
   "error.storage.upstreamDatabase":
     "OpenBot made this database, not GoAhead. GoAhead cannot open it and did not change it.",
+  "error.storage.upgradeDiskSpace":
+    "GoAhead needs more free disk space to upgrade its data. Free at least {size}, then start GoAhead again. No data was lost.",
   "error.storage.unreadableFile": "GoAhead cannot read {path}. The file is damaged.",
 });

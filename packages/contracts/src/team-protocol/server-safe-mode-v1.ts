@@ -15,7 +15,7 @@ export interface ServerSafeModeReason {
   haltedAt: number;
 }
 
-const noBody: AdminDecoder = (value) => {
+export const noBody: AdminDecoder = (value) => {
   if (value === undefined || value === null) return null;
   if (typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0) return null;
   throw new Error("Invalid server safe mode request.");
