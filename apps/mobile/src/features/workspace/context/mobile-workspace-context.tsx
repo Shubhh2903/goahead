@@ -112,6 +112,11 @@ import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/onepassword-connector-v1";
 import { OPENBOT_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
 import { OUTLOOK_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/outlook-mcp-v1";
+import {
+  OWNER_CALL_EVENT,
+  OWNER_CALL_VOICE_EVENT,
+  OWNER_CALLS_CAPABILITY,
+} from "@openbot/contracts/team-protocol/owner-calls-v1";
 import { OWNER_TRANSFER_CAPABILITY } from "@openbot/contracts/team-protocol/owner-transfer-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@openbot/contracts/team-protocol/password-managers-v1";
 import { PENDING_APPROVAL_CAPABILITY } from "@openbot/contracts/team-protocol/pending-approval-v1";
@@ -367,6 +372,8 @@ import {
 } from "@/features/workspace/model/drawer-snapshot";
 import { publishLiveVoiceEvent } from "@/features/workspace/model/live-voice-events";
 import { LiveWorkspaceStore } from "@/features/workspace/model/live-workspace-store";
+import { publishOwnerCallChange } from "@/features/workspace/model/owner-call-events";
+import { publishOwnerCallVoiceEvent } from "@/features/workspace/model/owner-call-voice-events";
 import {
   dropApproval,
   InactiveRequestError,
@@ -2379,6 +2386,14 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         return;
       }
       publishEmailEvent(serverId, event);
+      if (event.type === OWNER_CALL_EVENT) {
+        publishOwnerCallChange(serverId, event.change);
+        return;
+      }
+      if (event.type === OWNER_CALL_VOICE_EVENT) {
+        publishOwnerCallVoiceEvent(serverId, event.voice);
+        return;
+      }
       applyLiveActivityEvent(serverId, event);
       liveState.update("approvalRequests", (current) => {
         const previous = current[serverId] ?? [];
@@ -3639,6 +3654,9 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           hasCapability(capabilities, serverId, WORKFLOWS_CAPABILITY),
         canManageServerTurnLimits: (serverId) => administers(serverId, HOST_TURN_LIMITS_CAPABILITY),
         canManageServerAgentLimit: (serverId) => administers(serverId, HOST_AGENT_LIMIT_CAPABILITY),
+        canUseOwnerCalls: (serverId) =>
+          servers.find((candidate) => candidate.id === serverId)?.role === "owner" &&
+          administers(serverId, OWNER_CALLS_CAPABILITY),
         canManageServerVoiceModel: (serverId) => administers(serverId, HOST_VOICE_MODEL_CAPABILITY),
         canManageServerSignalHome: (serverId) => administers(serverId, HOST_SIGNAL_HOME_CAPABILITY),
         servesServerSignalHome: (serverId) => {

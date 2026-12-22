@@ -17,7 +17,8 @@ export type PushNotificationKind =
   | "browser"
   | "sign-in"
   | "workflow"
-  | "follow-up";
+  | "follow-up"
+  | "call";
 
 const notificationKinds = {
   reply: true,
@@ -28,6 +29,7 @@ const notificationKinds = {
   "sign-in": true,
   workflow: true,
   "follow-up": true,
+  call: true,
 } satisfies Record<PushNotificationKind, boolean>;
 
 function knownKind(kind: unknown): kind is PushNotificationKind {

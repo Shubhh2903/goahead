@@ -33,6 +33,8 @@ import type { WatchRelaySetup } from "@openbot/contracts/team-protocol/watch-rel
 import type { WorkflowSpotEvent } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import type { Logger } from "@openbot/logging";
 import type { Effect } from "effect";
+import type { OwnerCallService } from "../../backend/agent/owner-call-service";
+import type { OwnerCallVoice } from "../../backend/agent/owner-call-voice";
 import type { AgentService } from "../../backend/agent-service";
 import type { BrowserHost } from "../../backend/browser-host";
 import type { ChannelService } from "../../backend/channel-service";
@@ -854,6 +856,8 @@ export interface TeamApiOptions {
   backgroundProcesses?: TeamApiBackgroundProcesses;
   liveVoice?: TeamApiLiveVoice;
   geminiLive?: TeamApiGeminiLiveVoice;
+  ownerCalls?: TeamApiOwnerCalls;
+  ownerCallVoice?: TeamApiOwnerCallVoice;
   voiceTranscription?: TeamApiVoiceTranscription;
   clientBrowser?: TeamApiClientBrowser;
   clientComputer?: TeamApiClientComputer;
@@ -913,3 +917,22 @@ export interface TeamApiOptions {
   now?: (() => number) | undefined;
   logger?: Logger | undefined;
 }
+
+export type TeamApiOwnerCalls = Pick<
+  OwnerCallService,
+  | "call"
+  | "pending"
+  | "claim"
+  | "decline"
+  | "end"
+  | "confirm"
+  | "settings"
+  | "setSettings"
+  | "testRing"
+  | "view"
+  | "subscribe"
+  | "releaseSession"
+  | "enforceOwner"
+>;
+
+export type TeamApiOwnerCallVoice = Pick<OwnerCallVoice, "start" | "stop" | "subscribe" | "turn">;

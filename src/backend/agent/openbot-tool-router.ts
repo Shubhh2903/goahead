@@ -337,6 +337,8 @@ import {
   requireRunnableChange,
   requireRunnableProvider,
 } from "./model-tools";
+import type { OwnerCallSource } from "./owner-call-service";
+import { OWNER_CALL_QUESTION_ID, ownerCallQuestionArguments } from "./owner-call-tool";
 import {
   createAgentToolSchema,
   listModelsToolSchema,
@@ -678,6 +680,10 @@ export interface OpenBotToolRouterHooks {
   mcpSignInRequested(agentId: string, threadId: string, server: string): void;
 }
 
+export interface OwnerCallInvites {
+  invite(source: OwnerCallSource): unknown;
+}
+
 export interface OpenBotToolRouterOptions {
   capturedSteps?: (session: ProviderSession) => Effect.Effect<Map<string, string> | null, ToolOperationFailed>;
   store: AgentStore;
@@ -727,6 +733,7 @@ export interface OpenBotToolRouterOptions {
   feedbackFacts?: FeedbackFacts | null | undefined;
   feedback?: AgentFeedback | null | undefined;
   feedbackWithdrawal?: FeedbackWithdrawal | undefined;
+  ownerCalls?: OwnerCallInvites | null | undefined;
   serverClaims?: AgentServerClaims | null | undefined;
   browserProfiles?: (() => AgentBrowserProfiles | null) | undefined;
   agentFolders?: (() => AgentFolderGrants | null) | undefined;
@@ -855,6 +862,7 @@ export class OpenBotToolRouter {
   readonly #feedbackFacts: FeedbackFacts | null;
   readonly #feedback: AgentFeedback | null;
   readonly #feedbackWithdrawal: FeedbackWithdrawal | null;
+  readonly #ownerCalls: OwnerCallInvites | null;
   readonly #toolFailures = new Map<
     string,
     { at: number; turn: string; tool: string; text: string; count: number; laterSuccess: boolean }[]
@@ -947,6 +955,7 @@ export class OpenBotToolRouter {
     this.#feedbackFacts = options.feedbackFacts ?? null;
     this.#feedback = options.feedback ?? null;
     this.#feedbackWithdrawal = options.feedbackWithdrawal ?? null;
+    this.#ownerCalls = options.ownerCalls ?? null;
     this.#serverClaims = options.serverClaims ?? null;
     this.#browserProfiles = options.browserProfiles ?? (() => null);
     this.#agentFolders = options.agentFolders ?? (() => null);
@@ -1355,6 +1364,8 @@ export class OpenBotToolRouter {
               this.#attention.surfaceDynamicPrompt(client, toolRequest);
               return;
             }
+            if (toolRequest.params.tool === "request_owner_call")
+              return this.#requestOwnerCall(client, toolRequest, toolRequest.params);
             if (toolRequest.params.tool === "ask_ui")
               return this.#askUi(client, toolRequest, toolRequest.params.arguments);
             if (toolRequest.params.tool === "acknowledge_request") {
@@ -1576,6 +1587,28 @@ export class OpenBotToolRouter {
       ? openBotToolFailure(servers.redact(outcome.success.error))
       : mcpToolCallResponse(outcome.success.result);
   });
+
+  #requestOwnerCall(client: AgentClient, request: AppServerRequest, params: DynamicToolCallParams): void {
+    const questionArguments = ownerCallQuestionArguments(params.arguments);
+    if (!questionArguments) {
+      client.respond(request.id, openBotToolFailure("Give one short question in `question` and retry."));
+      return;
+    }
+    this.#attention.surfaceDynamicPrompt(client, {
+      ...request,
+      params: { ...params, arguments: questionArguments },
+    });
+    const agentId = this.#attention.agentIdForRequest(request.id);
+    if (!agentId || !this.#ownerCalls) return;
+    this.#ownerCalls.invite({
+      agentId,
+      threadId: this.#conversation.publicThreadId(agentId, params.threadId),
+      turnId: params.turnId,
+      requestId: request.id,
+      questionId: OWNER_CALL_QUESTION_ID,
+      question: questionArguments.questions[0].question,
+    });
+  }
 
   #describeFailure(tool: string, error: unknown) {
     const explain = CHANNEL_AGENT_TOOL_NAMES.has(tool) ? channelAgentToolErrorMessage : profileAgentToolErrorMessage;

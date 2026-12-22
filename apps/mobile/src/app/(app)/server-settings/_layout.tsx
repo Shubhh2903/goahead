@@ -44,6 +44,7 @@ export default function ServerSettingsLayout() {
       <Stack.Screen name="openbot-mcp-activity" options={{ title: t("mobile.server.incomingMcp.activityTitle") }} />
       <Stack.Screen name="audit" options={{ title: t("mobile.server.route.audit") }} />
       <Stack.Screen name="timezone" options={{ title: t("mobile.server.route.timezone") }} />
+      <Stack.Screen name="calls" options={{ title: t("mobile.server.settings.calls") }} />
       <Stack.Screen name="signal-home" options={{ title: t("mobile.server.route.signalHome") }} />
       <Stack.Screen name="agents" options={{ title: t("mobile.server.route.agents") }} />
       <Stack.Screen name="agent-default" options={{ title: t("mobile.server.route.agents") }} />

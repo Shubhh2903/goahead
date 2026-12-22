@@ -45,6 +45,12 @@ import { type ModelSwitchErrorEvent, modelSwitchErrorEvent } from "./model-switc
 import { type NearWalletEvent, nearWalletEvent } from "./near-wallet-v1";
 import { type NotificationRulesEvent, notificationRulesEvent } from "./notification-rules-v1";
 import { type OpenBotCreditsEvent, openBotCreditsEvent } from "./openbot-credits-events-v1";
+import {
+  type OwnerCallEvent,
+  type OwnerCallVoiceWireEvent,
+  ownerCallEvent,
+  ownerCallVoiceWireEvent,
+} from "./owner-calls-v1";
 import { withAgentTaskEventPromptMultiSelect } from "./prompt-multi-select-v1";
 import { type PromptSuggestionEvent, promptSuggestionEvent } from "./prompt-suggestion-v1";
 import { type ProviderAccountsEvent, providerAccountsEvent } from "./provider-accounts-events-v1";
@@ -107,6 +113,8 @@ export type OptionalTeamEvent =
   | PromptSuggestionEvent
   | OpenBotCreditsEvent
   | ProviderAccountsEvent
+  | OwnerCallEvent
+  | OwnerCallVoiceWireEvent
   | SidebarPinsEvent
   | SidebarFoldersEvent
   | SkillsEvent
@@ -170,6 +178,8 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     promptSuggestionEvent(value) ??
     openBotCreditsEvent(value) ??
     providerAccountsEvent(value) ??
+    ownerCallEvent(value) ??
+    ownerCallVoiceWireEvent(value) ??
     sidebarPinsEvent(value) ??
     sidebarFoldersEvent(value) ??
     skillsEvent(value) ??

@@ -147,6 +147,7 @@ import { NEAR_WALLET_CODECS } from "./near-wallet-v1";
 import { NOTIFICATION_RULES_CODECS } from "./notification-rules-v1";
 import { ONEPASSWORD_CONNECTOR_CODECS } from "./onepassword-connector-v1";
 import { OPENBOT_MCP_CODECS } from "./openbot-mcp-v1";
+import { OWNER_CALLS_CODECS } from "./owner-calls-v1";
 import { PASSWORD_MANAGERS_CODECS } from "./password-managers-v1";
 import { PENDING_APPROVAL_CODECS } from "./pending-approval-v1";
 import { PENDING_PROMPTS_CODECS } from "./pending-prompts-v1";
@@ -520,6 +521,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...ROUTINE_CALENDAR_CODECS,
   ...ROUTINE_CALENDAR_PAGE_CODECS,
   ...ROUTINE_CALENDAR_WORKFLOWS_CODECS,
+  ...OWNER_CALLS_CODECS,
 ]);
 
 export function optionalRouteCodec(path: string): OptionalRouteCodec | undefined {

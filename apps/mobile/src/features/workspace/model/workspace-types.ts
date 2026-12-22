@@ -139,6 +139,14 @@ import type {
   MessagingWorkspaceInput,
   NotificationRules,
   OnePasswordConnectorStatus,
+  OwnerCallDecisionInput,
+  OwnerCallResult,
+  OwnerCallSettings,
+  OwnerCallView,
+  OwnerCallVoiceReply,
+  OwnerCallVoiceSession,
+  OwnerCallVoiceStop,
+  OwnerCallVoiceTurn,
   PasswordManagerConnectInput,
   PasswordManagerId,
   PasswordManagerStatus,
@@ -271,6 +279,7 @@ import type {
 import type { ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import type { LiveVoiceSessionResponse, LiveVoiceStartRequest } from "@openbot/contracts/team-protocol/live-voice-v1";
 import type { MissionSummary, MissionSummaryInput } from "@openbot/contracts/team-protocol/mission-control-v1";
+import type { OwnerCallVoiceStartRequest } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import type { AssistanceChange, AssistanceSnapshot } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import type { QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import type {
@@ -542,6 +551,19 @@ export interface MobileWorkspaceContextValue {
   canManageServerAgentLimit: (serverId: string) => boolean;
   loadServerAgentLimit: (serverId: string) => Promise<HostAgentLimit>;
   setServerAgentLimit: (input: HostAgentLimitInput, serverId: string) => Promise<HostAgentLimit>;
+  canUseOwnerCalls: (serverId: string) => boolean;
+  loadOwnerCalls: (serverId: string) => Promise<OwnerCallView[]>;
+  loadOwnerCall: (callId: string, serverId: string) => Promise<OwnerCallView | null>;
+  claimOwnerCall: (callId: string, serverId: string) => Promise<OwnerCallResult>;
+  declineOwnerCall: (callId: string, serverId: string) => Promise<OwnerCallResult>;
+  endOwnerCall: (callId: string, serverId: string) => Promise<OwnerCallResult>;
+  confirmOwnerCall: (input: OwnerCallDecisionInput, serverId: string) => Promise<OwnerCallResult>;
+  loadOwnerCallSettings: (serverId: string) => Promise<OwnerCallSettings>;
+  saveOwnerCallSettings: (settings: OwnerCallSettings, serverId: string) => Promise<OwnerCallSettings>;
+  testOwnerCallRing: (serverId: string) => Promise<OwnerCallView>;
+  startOwnerCallVoice: (input: OwnerCallVoiceStartRequest, serverId: string) => Promise<OwnerCallVoiceSession>;
+  stopOwnerCallVoice: (input: OwnerCallVoiceStop, serverId: string) => Promise<void>;
+  ownerCallVoiceTurn: (input: OwnerCallVoiceTurn, serverId: string) => Promise<OwnerCallVoiceReply>;
   canManageServerVoiceModel: (serverId: string) => boolean;
   canManageServerSignalHome: (serverId: string) => boolean;
   servesServerSignalHome: (serverId: string) => boolean;
@@ -1183,6 +1205,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canSetOnlyMyAgents";
 
 type ServerCheckKey =
+  | "canUseOwnerCalls"
   | Exclude<MobileWorkspaceCapabilityCheck, "browserViewSupport">
   | "canEditServerIdentity"
   | "canEditServerAppearance"

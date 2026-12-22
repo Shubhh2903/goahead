@@ -22,6 +22,7 @@ import type { HostRestartEvent } from "@openbot/contracts/team-protocol/host-upd
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import type { MachineAlertEvent } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
+import type { OwnerCallEvent, OwnerCallVoiceWireEvent } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import {
   addPromptQuestionDetails,
   TEAM_PROMPT_DETAIL_CAPABILITY,
@@ -124,6 +125,8 @@ export interface RemoteEventStreamOptions {
   onLiveVoice: (serverId: string, event: LiveVoiceEvent) => void;
   onGeminiLive: (serverId: string, event: GeminiLiveVoiceEvent) => void;
   onClientComputerCommand: (serverId: string, event: ClientComputerEvent) => void;
+  onOwnerCall: (serverId: string, event: OwnerCallEvent) => void;
+  onOwnerCallVoice: (serverId: string, event: OwnerCallVoiceWireEvent) => void;
   onOffline: (serverId: string) => void;
   onChanged: () => void;
   onEventsOpen: (serverId: string) => void;
@@ -151,6 +154,8 @@ export class RemoteEventStream {
   readonly #onLiveVoice: RemoteEventStreamOptions["onLiveVoice"];
   readonly #onGeminiLive: RemoteEventStreamOptions["onGeminiLive"];
   readonly #onClientComputerCommand: RemoteEventStreamOptions["onClientComputerCommand"];
+  readonly #onOwnerCall: RemoteEventStreamOptions["onOwnerCall"];
+  readonly #onOwnerCallVoice: RemoteEventStreamOptions["onOwnerCallVoice"];
   readonly #onOffline: RemoteEventStreamOptions["onOffline"];
   readonly #onChanged: RemoteEventStreamOptions["onChanged"];
   readonly #onEventsOpen: RemoteEventStreamOptions["onEventsOpen"];
@@ -192,6 +197,8 @@ export class RemoteEventStream {
     this.#onLiveVoice = options.onLiveVoice;
     this.#onGeminiLive = options.onGeminiLive;
     this.#onClientComputerCommand = options.onClientComputerCommand;
+    this.#onOwnerCall = options.onOwnerCall;
+    this.#onOwnerCallVoice = options.onOwnerCallVoice;
     this.#onOffline = options.onOffline;
     this.#onChanged = options.onChanged;
     this.#onEventsOpen = options.onEventsOpen;
@@ -746,6 +753,10 @@ export class RemoteEventStream {
               this.#onLiveVoice(serverId, event);
             } else if (event.type === "gemini-live-voice") {
               this.#onGeminiLive(serverId, event);
+            } else if (event.type === "owner-call") {
+              this.#onOwnerCall(serverId, event);
+            } else if (event.type === "owner-call-voice") {
+              this.#onOwnerCallVoice(serverId, event);
             } else if (event.type === "client-browser-command") {
             } else if (event.type === "client-computer-command") {
               this.#onClientComputerCommand(serverId, event);

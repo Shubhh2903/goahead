@@ -11,6 +11,8 @@ import {
   NOTIFICATION_TOKEN_PATTERN,
   type NotificationRelayPush,
   type NotificationSound,
+  notificationExpiresAt,
+  notificationExpiryValid,
 } from "@openbot/contracts/notification-relay";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { WATCH_WIDGET_PUSH_TOKEN_PATTERN } from "@openbot/contracts/watch-protocol";
@@ -40,7 +42,6 @@ function watchWidgetPushTopic(appTopic: string): string {
 const ACTIVITY_NAME = "AgentActivity";
 const NOTIFICATION_TITLE = "GoAhead";
 const ACTIVITY_ALERT = { title: NOTIFICATION_TITLE, body: NOTIFICATION_TITLE };
-const NOTIFICATION_LIFETIME_SECONDS = 24 * 60 * 60;
 const LIVE_ACTIVITY_END_LIFETIME_SECONDS = 60 * 60;
 const REQUEST_TIMEOUT_MS = 5_000;
 const APNS_PAYLOAD_BYTE_LIMIT = 4_096;
@@ -118,7 +119,7 @@ export class ApnsRelaySender {
         "apns-push-type": "alert",
         "apns-topic": this.#config.topic,
         "apns-priority": "10",
-        "apns-expiration": String(push.timestamp + NOTIFICATION_LIFETIME_SECONDS),
+        "apns-expiration": String(notificationExpiresAt(push)),
       },
       notificationPayload(push),
     );
@@ -283,7 +284,7 @@ export function readWidgetRelayPush(body: DynamicRecord): WidgetRelayPush | null
 }
 
 export function readNotificationRelayPush(body: DynamicRecord): NotificationRelayPush | null {
-  const { token, environment, sessionId, sealed, sound, timestamp, fallbackBody } = body;
+  const { token, environment, sessionId, sealed, sound, timestamp, fallbackBody, expiresAt } = body;
   if (!isString(token) || !NOTIFICATION_TOKEN_PATTERN.test(token)) return null;
   if (environment !== "production" && environment !== "development") return null;
   if (!isString(sessionId) || !sessionId || sessionId.length > 128) return null;
@@ -292,6 +293,7 @@ export function readNotificationRelayPush(body: DynamicRecord): NotificationRela
   }
   if (!isSound(sound)) return null;
   if (!isSeconds(timestamp)) return null;
+  if (!notificationExpiryValid(expiresAt, timestamp)) return null;
   const fallback = readFallbackBody(fallbackBody);
   return {
     token,
@@ -301,6 +303,7 @@ export function readNotificationRelayPush(body: DynamicRecord): NotificationRela
     sound,
     timestamp,
     ...(fallback === null ? {} : { fallbackBody: fallback }),
+    ...(expiresAt === undefined ? {} : { expiresAt }),
   };
 }
 

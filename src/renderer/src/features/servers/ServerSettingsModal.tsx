@@ -15,6 +15,7 @@ import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { EMAIL_CAPABILITY } from "@openbot/contracts/team-protocol/email-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { OPENBOT_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
+import { OWNER_CALLS_CAPABILITY } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import type { AppTextKey } from "@openbot/i18n";
 import { classifyFailure } from "@openbot/telemetry";
 import {
@@ -39,6 +40,7 @@ import {
   ItemGroup,
   KeyRound,
   Monitor,
+  PhoneCall,
   Plug,
   RefreshCw,
   Settings,
@@ -104,6 +106,7 @@ import {
   ServerBackgroundCompactionSetting,
 } from "./ServerBackgroundCompactionSetting";
 import type { ServerBrowsingMemoryOptions } from "./ServerBrowsingMemorySetting";
+import { type ServerCallsOptions, ServerCallsPanel } from "./ServerCallsPanel";
 import { type CompanySignInCalls, createServerCompanySignInSection } from "./ServerCompanySignInSection";
 import type { ServerComputerAccessOptions } from "./ServerComputerAccessSetting";
 import { ServerCrmSetting } from "./ServerCrmSetting";
@@ -210,6 +213,7 @@ export interface ServerSettingsModalProps {
   serverAudit?: ServerAuditOptions | undefined;
   agentDefaults?: ServerAgentDefaultsOptions | undefined;
   routineFeed?: ServerRoutineFeedOptions | undefined;
+  ownerCalls?: ServerCallsOptions | undefined;
   browserProfiles?: ServerBrowserProfilesOptions | undefined;
   computerAccess?: ServerComputerAccessOptions | undefined;
   vault?: ServerVaultOptions | undefined;
@@ -255,6 +259,7 @@ export type ServerSettingsSection =
   | "import"
   | "transfer"
   | "routines"
+  | "calls"
   | "browser-profiles"
   | "experimental"
   | "connectors";
@@ -279,6 +284,7 @@ const sections = {
   import: { title: "server.settings.importTitle", description: "server.settings.importDescription" },
   transfer: { title: "server.settings.transferTitle", description: "server.settings.transferDescription" },
   routines: { title: "server.settings.routinesTitle", description: "server.settings.routinesDescription" },
+  calls: { title: "server.settings.callsTitle", description: "server.settings.callsDescription" },
   "browser-profiles": { title: "browser.profiles.title", description: "browser.profiles.subtitle" },
   experimental: {
     title: "server.settings.experimentalTitle",
@@ -327,6 +333,7 @@ const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
   storage: ["settings.backgroundProcesses.title"],
   "google-apps": ["settings.googleApps.limit.title", "settings.googleApps.balance.title"],
   experimental: ["server.settings.experimentalCrm", "server.settings.backgroundCompaction"],
+  calls: ["server.settings.calls.allow", "server.settings.calls.quietHours", "server.settings.calls.test"],
 };
 
 const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group?: AppTextKey }> = [
@@ -338,6 +345,7 @@ const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group
   { value: "vault", icon: KeyRound, group: "server.settings.group.agents" },
   { value: "browser-profiles", icon: AppWindow, group: "server.settings.group.agents" },
   { value: "routines", icon: CalendarClock, group: "server.settings.group.agents" },
+  { value: "calls", icon: PhoneCall, group: "server.settings.group.agents" },
   { value: "connectors", icon: Plug, group: "server.settings.group.agents" },
   { value: "sites", icon: Globe2, group: "server.settings.group.agents" },
   { value: "members", icon: UsersRound, group: "server.settings.group.people" },
@@ -468,6 +476,12 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       </SettingsSection>
     );
   }
+  const ownerCallsAvailable = () =>
+    Boolean(props.ownerCalls) &&
+    actionsAvailable() &&
+    (local()
+      ? configured()
+      : props.server.role === "owner" && serverSupportsCapability(props.server, OWNER_CALLS_CAPABILITY));
   function crmHost(): CrmHost | undefined {
     if (!props.crm || !actionsAvailable() || !serverCanAdminister(props.server, CRM_CAPABILITY)) return undefined;
     return props.crm;
@@ -576,6 +590,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         return Boolean(props.instanceTransfer);
       case "routines":
         return Boolean(props.routineFeed);
+      case "calls":
+        return ownerCallsAvailable();
       case "browser-profiles":
         return Boolean(props.browserProfiles);
       case "experimental":
@@ -786,6 +802,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         value === "import" ||
         value === "transfer" ||
         value === "routines" ||
+        value === "calls" ||
         value === "browser-profiles" ||
         value === "experimental" ||
         value === "connectors"
@@ -1151,6 +1168,19 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                 run={run}
                 menuMount={modalElement}
                 showCopyError={host.showCopyError}
+              />
+            </Tabs.Content>
+          )}
+        </Show>
+        <Show when={ownerCallsAvailable() && props.ownerCalls}>
+          {(ownerCalls) => (
+            <Tabs.Content value="calls" class="settings-modal-tab-panel server-settings-panel" data-tab="calls">
+              <ServerCallsPanel
+                {...ownerCalls()}
+                serverId={props.server.id}
+                disabled={busy() !== null}
+                menuMount={modalElement()}
+                run={run}
               />
             </Tabs.Content>
           )}
