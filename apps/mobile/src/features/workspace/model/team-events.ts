@@ -86,6 +86,7 @@ export function syncEventQueries(
   }
   if (event.type === "agent-access-changed") {
     resetRoutineQueries(queryClient, scope, serverId);
+    void queryClient.resetQueries({ queryKey: queryKeys.reportEvidence(scope, serverId) });
     void queryClient.resetQueries({ queryKey: queryKeys.assistance(scope, serverId), exact: true });
     void queryClient.resetQueries({ queryKey: queryKeys.followUps(scope, serverId), exact: true });
     void queryClient.resetQueries({ queryKey: queryKeys.followUpServer(scope, serverId), exact: true });

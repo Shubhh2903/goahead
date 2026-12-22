@@ -256,6 +256,7 @@ import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/p
 import { PROVIDERS_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/providers-v1";
 import { TEAM_QUEUE_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import { REMOTE_CHAT_CONTENT_CAPABILITY } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
+import { REPORT_EVIDENCE_CAPABILITY } from "@openbot/contracts/team-protocol/report-evidence-v1";
 import {
   type CalendarPageKind,
   decodeRoutineCalendarPage,
@@ -543,6 +544,7 @@ import {
   listAttentionQueue,
   listDecisions,
   listMessagePins,
+  listReportEvidence,
   loadInstanceTransferSummary,
   markAgentThreadRead,
   prepareVoiceAgent,
@@ -551,6 +553,7 @@ import {
   readAgentTask,
   readAgentThreadPage,
   readArchivedAgentMemories,
+  readReportPassage,
   renameAgentThread,
   restoreAgentMemory,
   runQueuedMessageAsAgentTask,
@@ -666,6 +669,8 @@ type HostRequestActions = Pick<
   | "loadArchivedRoutineTask"
   | "loadAttentionQueue"
   | "loadDecisions"
+  | "loadReportEvidence"
+  | "loadReportPassage"
   | "loadAgentTaskConversation"
   | "loadOlderAgentTaskMessages"
   | "startAgentTask"
@@ -984,6 +989,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canUseFollowUps: (serverId) => has(serverId, FOLLOW_UPS_CAPABILITY),
     canUseAttentionQueue: (serverId) => has(serverId, ATTENTION_QUEUE_CAPABILITY),
     canListDecisions: (serverId) => has(serverId, DECISION_INBOX_CAPABILITY),
+    canReviewReports: (serverId) => has(serverId, REPORT_EVIDENCE_CAPABILITY),
     canRunQueuedMessageAsTask: (serverId) =>
       has(serverId, AGENT_QUEUE_TASK_CAPABILITY) && has(serverId, AGENT_TASKS_CAPABILITY),
     canEditThreads: (serverId) => has(serverId, AGENT_THREADS_CAPABILITY),
@@ -1199,6 +1205,8 @@ export function createHostRequestActions({
         : tasksApi(serverId);
   const threadReadsApi = (serverId: string) =>
     capabilityApi(serverId, AGENT_THREAD_READS_CAPABILITY, "mobile.chat.threads.unsupported");
+  const reportEvidenceApi = (serverId: string) =>
+    capabilityApi(serverId, REPORT_EVIDENCE_CAPABILITY, "mobile.chat.evidence.unsupported");
   const messagePinsApi = (serverId: string) =>
     capabilityApi(serverId, MESSAGE_PINS_CAPABILITY, "mobile.chat.pins.unsupported");
   const threadBranchesApi = (serverId: string) =>
@@ -2026,6 +2034,9 @@ export function createHostRequestActions({
           ),
         ),
       ),
+    loadReportEvidence: async (input, serverId) =>
+      runTeamRequest(listReportEvidence(reportEvidenceApi(serverId), input)),
+    loadReportPassage: async (input, serverId) => runTeamRequest(readReportPassage(reportEvidenceApi(serverId), input)),
     loadAgentTaskConversation: async (input, serverId, openingChat = false) =>
       runTeamRequest(
         readAgentTask(

@@ -900,6 +900,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           queryKeys.chatQueue(serverId),
           queryKeys.agentUsageLimits(queryScope, serverId),
           queryKeys.decisions(queryScope, serverId),
+          queryKeys.reportEvidence(queryScope, serverId),
           queryKeys.serverMembers(queryScope, serverId),
           queryKeys.agentVoices(queryScope, serverId),
           queryKeys.serverInvites(queryScope, serverId),

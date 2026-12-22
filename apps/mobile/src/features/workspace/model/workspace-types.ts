@@ -265,6 +265,12 @@ import type { ServerAppearance } from "@openbot/contracts/team-protocol/host-app
 import type { LiveVoiceSessionResponse, LiveVoiceStartRequest } from "@openbot/contracts/team-protocol/live-voice-v1";
 import type { AssistanceChange, AssistanceSnapshot } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import type { QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
+import type {
+  ListReportEvidenceInput,
+  ReadReportPassageInput,
+  ReportEvidenceList,
+  ReportEvidencePassage,
+} from "@openbot/contracts/team-protocol/report-evidence-v1";
 import type { RoutineCalendarPage } from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
 import type { CompactRoutineCalendar } from "@openbot/contracts/team-protocol/routine-calendar-v1";
 import type { RoutineCheckScriptEntry } from "@openbot/contracts/team-protocol/routine-check-scripts-v1";
@@ -937,6 +943,7 @@ export interface MobileWorkspaceContextValue {
   canUseFollowUps: (serverId: string) => boolean;
   canUseAttentionQueue: (serverId: string) => boolean;
   canListDecisions: (serverId: string) => boolean;
+  canReviewReports: (serverId: string) => boolean;
   canRunQueuedMessageAsTask: (serverId: string) => boolean;
   canEditThreads: (serverId: string) => boolean;
   canReadThreads: (serverId: string) => boolean;
@@ -994,6 +1001,8 @@ export interface MobileWorkspaceContextValue {
   ) => Promise<AgentTask | null>;
   loadAttentionQueue: (serverId: string) => Promise<AttentionQueueSnapshot>;
   loadDecisions: (serverId: string) => Promise<DecisionList>;
+  loadReportEvidence: (input: ListReportEvidenceInput, serverId: string) => Promise<ReportEvidenceList>;
+  loadReportPassage: (input: ReadReportPassageInput, serverId: string) => Promise<ReportEvidencePassage>;
   loadAgentTaskConversation: (
     input: AgentTaskInput,
     serverId: string,
@@ -1117,6 +1126,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUseFollowUps"
   | "canUseAttentionQueue"
   | "canListDecisions"
+  | "canReviewReports"
   | "canRunQueuedMessageAsTask"
   | "canEditThreads"
   | "canReadThreads"
