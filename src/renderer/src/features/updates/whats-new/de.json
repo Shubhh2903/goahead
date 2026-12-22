@@ -1,5 +1,42 @@
 [
   {
+    "version": "0.43.0",
+    "date": "2026-12-22",
+    "notices": [
+      "This update changes your database to a new format. You cannot undo it: GoAhead v0.42 and earlier cannot open your data after the update. GoAhead does not make a backup. To keep a way back, copy your GoAhead data folder before you update.",
+      "Update each joined server to this version too. Most of the new features on a joined server need it.",
+      "Join and sign in to a server with your GoAhead account only. A server now refuses a password from a person.",
+      "If you added a file to a message before the update and did not send the message, add the file again."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Needs you lists the questions and approvals that wait for your answer. Open it from the page rail.",
+          "Mission Control shows what needs you, the active work, the problems and the recent results on one page. Open it from More in the page rail.",
+          "Test cases in the workflow editor check a workflow with sample data. A check runs no step and sends nothing.",
+          "Review evidence compares the claims of an agent report with the text of its source files.",
+          "An agent can call the server owner when one decision blocks its task. Turn it on in the Calls settings of the server.",
+          "Read and write mail from your mailboxes in the app. A person must always press Send.",
+          "Agents can keep charts, numbers and report pages on a Dashboard."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Routines that report to the main chat now run in a background thread. The report still comes to the main chat."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "GoAhead checks the free disk space before it upgrades your data. If there is too little, it tells you how much space to free.",
+          "A server member can open a file only when they can see a chat, a channel or a workflow that shows it."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.42.0",
     "date": "2026-11-26",
     "notices": [

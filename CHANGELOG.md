@@ -6,6 +6,74 @@ All notable changes to OpenBot will be documented here. The project follows
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-22
+
+### Added
+
+- Let an agent call the server owner when one decision blocks its task. Turn on calls in the
+  server's Calls settings and choose the agents that can call and your quiet hours. A ring card shows
+  the question, and you can answer, decline or reply in chat.
+- When you answer a call, the agent speaks its question first. The call uses live voice when it is
+  on, or speech-to-text and text-to-speech when it is off. You can ask
+  about the task, hear the decision read back, and confirm it by voice. The call shows captions, a
+  mute control and the speaking state. GoAhead does not save call audio.
+- Calls need a server that has this version. On a joined server, the host must also upgrade, and the
+  Calls settings show only when it can place calls. An older app or server keeps the agent's question
+  as an ordinary chat question.
+- A call notification on a phone stops after the ring time only once the account service of this
+  version is deployed. Before, it can arrive up to a day later and then shows the call as ended.
+- **Copy your GoAhead data folder and check your free disk space before you upgrade.** The database changes from version 74 to version 94. You cannot undo this change, and an older GoAhead cannot open the data after it.
+- **Update each joined server to this version too.** Most of the new features on a joined server need it.
+- Dashboard: agents can keep charts, numbers and report pages on one page. A card can refresh with a command, without a model.
+- Agents can show charts in their replies, such as line, bar, pie and Gantt charts.
+- Email: read and write mail from your mailboxes in the app. Agents can sort mail and prepare replies. A person must always press Send.
+- Ask about the screen on a Mac: select an area of the screen, mark it and ask an agent.
+- Open a terminal in the folder of an agent, and split the side panel into groups.
+- Workflows have starter templates, a builder chat, email steps, a queue and a list of runs.
+- A routine can have an end time and a check script that decides if the model must run.
+- Channels can retry an agent that does not answer, and you can set how many agents work at the same time.
+- When Claude is busy, you can retry the same message, or retry it on another model.
+- Add more than one API key for a provider, and let agents use the account with the most room.
+- Connect more than one GitHub account.
+- Write rules that apply to every agent on a server.
+- New notification settings: choose the kinds of alerts, make exceptions for a server, agent or channel, and mute for a time.
+- Other apps, such as Claude and Cursor, can control the agents that you choose, with a key.
+- An agent on a server can use your own computer after you approve it.
+- Change cell values and formulas in the preview of an Excel file.
+- Proactivity: an agent can check in before a deadline or find a schedule conflict. It is off until you turn it on in Settings > Proactivity.
+- Agents can use the Chrome profiles where you are signed in. This is off until you turn it on in Settings > Computer Use.
+- Let an agent attach the source passages of a Markdown report. The host checks each passage again when a person asks for it. A server must also be on the new version.
+- "Needs you" lists the questions, approvals, browser requests and workflow approvals that wait for your answer, oldest first. Open it from the page rail, in the app and in the web client. **Review** opens the chat, thread, channel or workflow step where the request waits. A server must also be on this version.
+- Review the evidence of an agent report in the desktop app and the web client. Open the Markdown report, select **Review evidence**, and compare each registered claim with the passage in the source file. The check shows when the source changed. It does not decide if a claim is true. **Request correction** opens a draft that you can edit, and sends it to the original chat or thread. A server must also be on the new version.
+- Mission Control shows, on one page, what needs you, the active work, the problems, the recent results and the next routine runs of a server. Open it from **More** in the page rail, in the app and in the web client, and pin it there. A row opens the exact chat, task, workflow run or routine. **Open Mission Control at start** in Settings is off by default. A server must also be on this version.
+- "Test cases" in the workflow editor saves sample data and the result that you expect, then checks them against the saved workflow. A check runs no step and sends nothing. It covers the path and the notification text, not the quality of an AI answer. The owner and admins can use it in the app and in the web client. A server must also be on this version.
+
+### Changed
+
+- Try the interactive agent machine on the GoAhead home page. Switch providers, drag a cable to another socket, turn the voice dial, check off tasks and set the time for a routine.
+- **Routines that report to the main chat now run in a background thread.** The report still comes to the main chat, and you can continue the chat while a run works. This also applies to your existing routines.
+- A chat opens at the place where you stopped reading.
+- Joined servers send only what changed, so they open and reconnect faster.
+- A full agent memory moves the entries that it uses least to an archive. Before, they could be lost.
+- Storage sizes now show the space that files use on the disk.
+
+### Fixed
+
+- Many fixes for Claude, Codex, Gemini and the other providers. For example, a reply no longer shows two times, and Stop ends a turn that does not respond.
+- Long chats, search and startup are faster.
+- An answer that you gave before GoAhead restarted can no longer go to a new question or approval of a custom agent.
+- GoAhead checks the free disk space before it upgrades your data. If there is too little, it changes nothing and tells you how much space to free. Before, the upgrade failed without a clear reason.
+- A server that has too little disk space for the upgrade tells each member how much space to free. The server must also be on the new version.
+- The run history of a workflow opens again when it has a run that a newer GoAhead version saved. Before, one such run stopped the full list.
+
+### Security
+
+- Agents that a role hides from a member stay hidden in channels too.
+- Members can no longer read the keys of MCP servers that other people added.
+- Join and sign in to a server with your GoAhead account only. A server now refuses a password from a person. Additional servers on the same computer still connect automatically.
+- A server member can open a file only when they can see a chat, a channel or a workflow that shows it. Before, a member who knew the ID of a file could open it without access to the agent. The same rule applies when a member opens the file by its path in the shared folder. A server must also be on the new version.
+- A server member can send or discard only the files that they uploaded, and can add a picture to a workflow only when they can open that picture. After the update, attach a file again if you added it to a message before the update and did not send the message.
+
 ## [0.42.1] - 2026-11-27
 
 ### Fixed
