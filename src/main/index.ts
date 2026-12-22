@@ -130,6 +130,7 @@ import { marketplaceLinkIpcHandlers } from "./ipc/marketplace-link-handlers";
 import { mcpServerIpcHandlers } from "./ipc/mcp-server-handlers";
 import { memoryIpcHandlers } from "./ipc/memory-handlers";
 import { messagingIpcHandlers } from "./ipc/messaging-handlers";
+import { missionControlIpcHandlers } from "./ipc/mission-control-handlers";
 import { nearWalletIpcHandlers } from "./ipc/near-wallet-handlers";
 import { notificationIpcHandlers } from "./ipc/notification-handlers";
 import { onePasswordConnectorIpcHandlers } from "./ipc/onepassword-connector-handlers";
@@ -1230,6 +1231,7 @@ function registerIpcHandlers({
     ...routineIpcHandlers({ service, remoteServers, workflows }),
     ...routineFlowIpcHandlers({ routineFlows: routineFlows.runtime }),
     ...decisionIpcHandlers({ service, workflows, remoteServers }),
+    ...missionControlIpcHandlers({ service, workflows, remoteServers }),
     ...workflowIpcHandlers({
       workflows,
       builder: service,

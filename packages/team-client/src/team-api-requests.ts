@@ -162,6 +162,12 @@ import {
 } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { decodeMessagePinsResponse, MESSAGE_PINS_ROUTES } from "@openbot/contracts/team-protocol/message-pins-v1";
 import {
+  decodeMissionSummary,
+  MISSION_CONTROL_ROUTES,
+  type MissionSummary,
+  type MissionSummaryInput,
+} from "@openbot/contracts/team-protocol/mission-control-v1";
+import {
   decodePendingApprovalResponse,
   PENDING_APPROVAL_ROUTES,
 } from "@openbot/contracts/team-protocol/pending-approval-v1";
@@ -410,6 +416,13 @@ export const listDecisions = Effect.fn("TeamClient.listDecisions")(function* (
   input: DecisionListInput,
 ): Effect.fn.Return<DecisionPage, TeamRequestError> {
   return yield* teamCall(() => request("POST", DECISION_INBOX_ROUTES.list, decodeDecisionPage, { ...input }));
+});
+
+export const readMissionSummary = Effect.fn("TeamClient.readMissionSummary")(function* (
+  request: TeamApiRequest,
+  input: MissionSummaryInput,
+): Effect.fn.Return<MissionSummary, TeamRequestError> {
+  return yield* teamCall(() => request("POST", MISSION_CONTROL_ROUTES.summary, decodeMissionSummary, { ...input }));
 });
 
 export const listArchivedAgentTasks = Effect.fn("TeamClient.listArchivedAgentTasks")(function* (

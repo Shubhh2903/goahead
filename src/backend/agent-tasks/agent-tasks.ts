@@ -12,6 +12,7 @@ import {
   type AgentTaskBranch,
   type AgentTaskHold,
   type AgentTaskOutcome,
+  type AgentTaskState,
   type AgentTasksSnapshot,
   type AgentTurnCompletedEvent,
   type ArchivedAgentTasksCursor,
@@ -45,7 +46,8 @@ import {
   copyBranchMessages,
   type ThreadListPosition,
 } from "../agent-threads/agent-thread-store";
-import type { MailboxStore, TaskWork } from "../mailbox-store";
+import type { MailboxStore, TaskActivity, TaskWork } from "../mailbox-store";
+import type { MissionTask } from "../mission-control";
 import type { DynamicToolCallParams } from "../protocol";
 import { storedSync } from "../stored-state-effects";
 
@@ -1438,19 +1440,16 @@ export class AgentTasks implements TaskLanes {
     work: ReadonlyMap<string, TaskWork>,
     awaited = this.#mailbox.awaitedThreadRequests(),
   ): AgentTask {
-    const snapshot = this.#conversation.loadedExecutionSnapshot(task.threadId);
     const taskWork = task.closedAt === null ? work.get(task.taskId) : undefined;
-    const activeTurnId = task.closedAt === null ? (snapshot?.activeTurnId ?? null) : null;
     const queuedMessages = (taskWork?.queuedMessages ?? []).map((message) => ({
       deliveryId: message.deliveryId,
       text: expandAttachmentReferences(message.text).slice(0, AGENT_TASK_QUEUED_PREVIEW),
       createdAt: message.createdAt,
     }));
-    const sideProgress = task.closedAt === null ? this.#hooks.sideProgress?.(task.taskId) : undefined;
-    const running = activeTurnId !== null || taskWork?.active === true || !!sideProgress;
-    const state =
-      task.closedAt !== null ? "closed" : running ? "running" : queuedMessages.length > 0 ? "queued" : "idle";
-    const hold = state === "queued" ? publicHold(this.#hooks.hold(task.agentId, task.taskId)) : null;
+    const { state, hold, activeTurnId, sideProgress } = this.#taskState(task, {
+      active: taskWork?.active === true,
+      queued: queuedMessages.length > 0,
+    });
     return {
       id: task.taskId,
       agentId: task.agentId,
@@ -1476,6 +1475,44 @@ export class AgentTasks implements TaskLanes {
       ...(this.#naming.has(task.taskId) && task.closedAt === null ? { naming: true } : {}),
       ...(task.closedAt === null && this.#hooks.sideSessionActive?.(task.taskId) ? { liveMeeting: true } : {}),
     };
+  }
+
+  #taskState(task: AgentThreadRecord, work: TaskActivity | undefined) {
+    const open = task.closedAt === null;
+    const activeTurnId = open
+      ? (this.#conversation.loadedExecutionSnapshot(task.threadId)?.activeTurnId ?? null)
+      : null;
+    const sideProgress = open ? this.#hooks.sideProgress?.(task.taskId) : undefined;
+    const running = activeTurnId !== null || work?.active === true || !!sideProgress;
+    const state: AgentTaskState = !open ? "closed" : running ? "running" : work?.queued ? "queued" : "idle";
+    const hold = state === "queued" ? publicHold(this.#hooks.hold(task.agentId, task.taskId)) : null;
+    return { state, hold, activeTurnId, sideProgress };
+  }
+
+  missionTasks(agentIds: readonly string[]): MissionTask[] {
+    const work = new Map(agentIds.map((agentId) => [agentId, this.#mailbox.taskActivity(agentId)]));
+    return this.#store.openThreads(agentIds).flatMap((task): MissionTask[] => {
+      const { state, hold, activeTurnId } = this.#taskState(task, work.get(task.agentId)?.get(task.taskId));
+      const shown = state === "idle" ? task.outcome : state;
+      if (shown === null || shown === "closed") return [];
+      return [
+        {
+          routineId: task.routineId,
+          workflowId: task.workflowId,
+          row: {
+            kind: "task",
+            id: task.taskId,
+            agentId: task.agentId,
+            threadId: task.threadId,
+            title: fitAgentTaskTitle(task.title),
+            state: shown,
+            hold,
+            turnId: activeTurnId,
+            updatedAt: task.updatedAt,
+          },
+        },
+      ];
+    });
   }
 
   #publicBranch(task: AgentThreadRecord): AgentTaskBranch | null {

@@ -2573,6 +2573,11 @@ const fakeAgents: TeamApiAgents = {
   },
   agentIdForRequest: (requestId) => (requestId === 7 ? "agent-ada" : undefined),
   pendingDecisions: () => [],
+  missionReads: () => ({
+    turns: Effect.succeed([]),
+    tasks: Effect.succeed([]),
+    routines: () => Effect.succeed({ rows: [], recentOnly: false }),
+  }),
   attentionQueue: (agentIds) => {
     const shown = [...agentIds].sort();
     record("attentionQueue", shown);

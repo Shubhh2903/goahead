@@ -30,6 +30,11 @@ import {
 } from "@openbot/contracts/ipc";
 import type { EventFilter, EventJsonValue, EventRoutineOwner } from "@openbot/contracts/ipc-events";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import {
+  MISSION_ROUTINE_STATES,
+  MISSION_TITLE_LIMIT,
+  type MissionRoutineRow,
+} from "@openbot/contracts/team-protocol/mission-control-v1";
 import { sourceText } from "@openbot/i18n/source";
 import type { CalendarRange, CalendarRow } from "@openbot/team-client/routine-calendar";
 import {
@@ -54,6 +59,7 @@ import {
 } from "./database/database-rows";
 import { withTransaction } from "./database/sqlite-transaction";
 import { cachedStatement } from "./database/statement-cache";
+import type { MissionDay, MissionRuns } from "./mission-control";
 import type { OpenBotDatabase } from "./openbot-database";
 import { ROUTINE_TABLES } from "./routine-tables";
 import { hasWebhookReceipt, insertWebhookReceipt, revokeRoutineWebhooks } from "./webhook-route-store";
@@ -1833,6 +1839,72 @@ export function readRoutineCalendarRows(
     }
   }
   return result;
+}
+
+export const ROUTINE_RUNS_READ_PER_ROUTINE = 200;
+
+export function routineActivitySql({ routineTable, runTable, ownerColumn }: RoutineTables) {
+  const columns = `run.run_id, run.routine_id, run.${ownerColumn} AS owner_id, run.routine_name, run.status,
+    run.scheduled_for, run.updated_at`;
+  return {
+    attention: `SELECT ${columns} FROM ${runTable} AS run
+      WHERE run.status = 'needs-attention' AND run.status IN ('queued', 'running', 'needs-attention')
+        AND run.${ownerColumn} IN (SELECT value FROM json_each(?))`,
+    day: `SELECT ${columns} FROM json_each(?) AS owner
+      CROSS JOIN ${routineTable} AS routine ON routine.${ownerColumn} = owner.value
+      CROSS JOIN ${runTable} AS run ON run.rowid IN (
+        SELECT recent.rowid FROM ${runTable} AS recent
+        WHERE recent.routine_id = routine.routine_id AND recent.created_at >= ?
+        ORDER BY recent.created_at DESC, recent.run_id LIMIT ?)
+      WHERE run.${ownerColumn} = owner.value`,
+  };
+}
+
+export function readRoutineActivity(
+  database: OpenBotDatabase,
+  owners: { agentIds: readonly string[]; channelIds: readonly string[] },
+  day: MissionDay,
+): MissionRuns<MissionRoutineRow> {
+  const from = day.start.toISOString();
+  const before = day.end.toISOString();
+  const rows: MissionRoutineRow[] = [];
+  let recentOnly = false;
+  for (const tables of [ROUTINE_TABLES.agent, ROUTINE_TABLES.channel]) {
+    const ids = JSON.stringify(tables.ownerKind === "agent" ? owners.agentIds : owners.channelIds);
+    const sql = routineActivitySql(tables);
+    const attention = databaseRows(cachedStatement(database.connection, sql.attention).all(ids));
+    const today = databaseRows(
+      cachedStatement(database.connection, sql.day).all(ids, from, ROUTINE_RUNS_READ_PER_ROUTINE),
+    );
+    const read = new Map<string, number>();
+    for (const row of today) {
+      const routineId = requiredStringColumn(row, "routine_id");
+      const count = (read.get(routineId) ?? 0) + 1;
+      read.set(routineId, count);
+      if (count >= ROUTINE_RUNS_READ_PER_ROUTINE) recentOnly = true;
+    }
+    const ended = today.filter((row) => {
+      const scheduledFor = requiredStringColumn(row, "scheduled_for");
+      return row.status !== "needs-attention" && scheduledFor >= from && scheduledFor < before;
+    });
+    for (const row of [...attention, ...ended]) {
+      const state = row.status;
+      if (!isOneOf(MISSION_ROUTINE_STATES, state)) continue;
+      const ownerId = requiredStringColumn(row, "owner_id");
+      rows.push({
+        kind: "routine",
+        id: requiredStringColumn(row, "run_id"),
+        routineId: requiredStringColumn(row, "routine_id"),
+        owner:
+          tables.ownerKind === "agent" ? { kind: "agent", agentId: ownerId } : { kind: "channel", channelId: ownerId },
+        title: requiredStringColumn(row, "routine_name").slice(0, MISSION_TITLE_LIMIT),
+        state,
+        scheduledFor: requiredStringColumn(row, "scheduled_for"),
+        updatedAt: requiredStringColumn(row, "updated_at"),
+      });
+    }
+  }
+  return { rows, recentOnly };
 }
 
 /**

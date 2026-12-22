@@ -10,8 +10,9 @@ import {
 import { WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import { DecisionCursorInvalid, readDecisionPage } from "../../backend/decision-inbox";
+import { readDecisionPage } from "../../backend/decision-inbox";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import { ListCursorInvalid } from "../../backend/list-page";
 import type { TeamApiAgents, TeamApiWorkflows } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
@@ -67,8 +68,7 @@ export async function routeDecisionInbox(
       input,
     ).pipe(Effect.mapError((cause) => ({ cause }))),
   ).catch((error: unknown) => {
-    if (error instanceof DecisionCursorInvalid)
-      throw new HttpError(400, sourceText("error.team.decisionCursorInvalid"));
+    if (error instanceof ListCursorInvalid) throw new HttpError(400, sourceText("error.team.decisionCursorInvalid"));
     throw error;
   });
   return json(200, page);

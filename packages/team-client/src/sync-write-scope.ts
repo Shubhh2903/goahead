@@ -102,6 +102,7 @@ import { MEDIA_APPROVAL_CHOICE_ROUTES } from "@openbot/contracts/team-protocol/m
 import { MEDIA_APPROVAL_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
 import { MEMORY_REVIEW_ROUTES } from "@openbot/contracts/team-protocol/memory-review-v1";
 import { MESSAGE_PINS_ROUTES } from "@openbot/contracts/team-protocol/message-pins-v1";
+import { MISSION_CONTROL_ROUTES } from "@openbot/contracts/team-protocol/mission-control-v1";
 import { MODEL_STEERING_ROUTES } from "@openbot/contracts/team-protocol/model-steering-v1";
 import { MODEL_VISIBILITY_KEPT_ROUTES } from "@openbot/contracts/team-protocol/model-visibility-kept-v1";
 import { MODEL_VISIBILITY_ROUTES } from "@openbot/contracts/team-protocol/model-visibility-v1";
@@ -363,6 +364,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   PENDING_PROMPTS_ROUTES.list,
   ATTENTION_QUEUE_ROUTES.list,
   DECISION_INBOX_ROUTES.list,
+  MISSION_CONTROL_ROUTES.summary,
   WORKFLOWS_ROUTES.list,
   WORKFLOWS_ROUTES.get,
   WORKFLOWS_ROUTES.runs,

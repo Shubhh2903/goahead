@@ -961,6 +961,7 @@ import type {
   FollowUpSnapshot,
   FollowUpStatus,
 } from "./team-protocol/follow-ups-v1";
+import type { MissionSummary, MissionSummaryInput } from "./team-protocol/mission-control-v1";
 import type { AssistanceChange, AssistanceSnapshot } from "./team-protocol/proactive-assistance-v1";
 import type { ProviderAccountsReload } from "./team-protocol/provider-accounts-events-v1";
 import type { T3CodeRuntime } from "./team-protocol/t3-code-v1";
@@ -1288,6 +1289,9 @@ export const IPC_ENDPOINTS = {
   },
   decisions: {
     list: scopedRequest<DecisionListInput, DecisionPage | null, "required">()("decisions:list"),
+  },
+  missionControl: {
+    summary: scopedRequest<MissionSummaryInput, MissionSummary | null, "required">()("mission-control:summary"),
   },
   backgroundProcesses: {
     list: scopedQuery<BackgroundProcess[] | null, "required">()("background-processes:list"),
@@ -2753,6 +2757,7 @@ export const IPC_GROUP_PATHS = {
   computerUse: "computerUse",
   macAutomation: "macAutomation",
   decisions: "decisions",
+  missionControl: "missionControl",
   backgroundProcesses: "backgroundProcesses",
   terminal: "terminal",
   skills: "skills",
