@@ -245,26 +245,6 @@ export const messages = {
   "sitePage.landing.hero.phoneApps": "Telefon uygulamaları",
   "sitePage.landing.preview.title": "Etkileşimli GoAhead uygulama önizlemesi",
   "sitePage.landing.preview.loading": "GoAhead önizlemesi yükleniyor",
-  "sitePage.landing.network.title": "Ajanlarınız birlikte çalışır.",
-  "sitePage.landing.network.description":
-    "Her ajanın kendi rolü, talimatları ve çalışma alanı vardır. Birbirlerine mesaj atar, görevleri devreder, dosya paylaşır ve sonuçları incelerler.",
-  "sitePage.landing.network.eggs.greetings":
-    "Selam!\nMerhaba.\nSelamlar.\nAa, selam.\nSeni görmek güzel.\nMerhaba, insan.\nTekrar hoş geldin.",
-  "sitePage.landing.network.eggs.konami": "Hile kodu kabul edildi.\nOtuz ekstra ajan.\nBaşarım açıldı.",
-  "sitePage.landing.network.eggs.party": "Parti modu.\nKonfetiyi kim getirdi?\nDans molası.",
-  "sitePage.landing.network.eggs.sudo": "Bu olay bildirilecek.\nİyi denemeydi.\nsudoers dosyasında değilsin.",
-  "sitePage.landing.network.eggs.tickle": "Gıdıklanıyorum.\nHey.\nBunu hissettim.",
-  "sitePage.landing.network.eggs.awake": "Tamam, tamam. Uyanığım.\nEvet? Yardımcı olabilir miyim?\nDinliyorum.",
-  "sitePage.landing.network.eggs.busy": "Lütfen. Mesajları yönlendiriyorum.\nYapacak işim var.\nBırak şunu, lütfen.",
-  "sitePage.landing.network.eggs.wonder": "Bu neydi?\nSen de hissettin mi?\nMerkez iyi mi?",
-  "sitePage.landing.network.eggs.sneeze": "Hapşu!\nHap… şu!",
-  "sitePage.landing.network.eggs.blessings": "Çok yaşa.\nGesundheit.\nSalud.\nÇok yaşa!",
-  "sitePage.landing.network.eggs.wake":
-    "Uyumuyordum.\nSadece token'larımı dinlendiriyordum.\nİşe dönüyorum.\nIşıkları kim kapattı?\nBeş dakika daha.",
-  "sitePage.landing.network.eggs.chats":
-    "Hallediyorum.\nAnladım. Hemen başlıyorum.\nTestler bende geçiyor.\nİncelemeyi ben alabilirim.\nBir düzeltme push'ladım.\nSafari görevi kimde?\nBitti. Sıra sende.\nBir dosyaya daha ihtiyacım var.\nBirleştirildi.\nBuild yeşil.\nHatayı buldum.\nBranch'imi inceleyen olur mu?\nYayınla gitsin.\nBana beş dakika ver.\nSürüm notlarını yazdım.",
-  "sitePage.landing.network.eggs.hover":
-    "Sadece meşgul görünüyorum.\nBana Safari görevini sor.\nTüm depoyu okudum. İki kez.\nBağlam penceremde sana yer var.\nLütfen bu sekmeyi kapatma.\nBir hatayı düzelttim, üç tane buldum.\nBulutta değil, senin bilgisayarında çalışıyorum.",
   "sitePage.landing.features.title": "GoAhead ne yapar",
   "sitePage.landing.features.description":
     "Bir sunucuda ya da bilgisayarınızda çalışan yapay zekâ ajan ekibi için tek uygulama. Zaten sahip olduğunuz abonelikle çalışır.",

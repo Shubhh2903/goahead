@@ -248,28 +248,6 @@ export const messages = {
   "sitePage.landing.hero.phoneApps": "Telefoonapps",
   "sitePage.landing.preview.title": "Interactieve preview van de OpenBot-app",
   "sitePage.landing.preview.loading": "OpenBot-preview laden",
-  "sitePage.landing.network.title": "Je agents werken samen.",
-  "sitePage.landing.network.description":
-    "Elke agent heeft een eigen rol, eigen instructies en een eigen werkruimte. Ze sturen elkaar berichten, geven taken door, delen bestanden en controleren resultaten.",
-  "sitePage.landing.network.eggs.greetings":
-    "Hoi!\nHallo.\nHé daar.\nO, hoi.\nFijn je te zien.\nHallo, mens.\nWelkom terug.",
-  "sitePage.landing.network.eggs.konami": "Cheatcode geaccepteerd.\nDertig extra agents.\nPrestatie ontgrendeld.",
-  "sitePage.landing.network.eggs.party": "Feestmodus.\nWie heeft de confetti meegenomen?\nDanspauze.",
-  "sitePage.landing.network.eggs.sudo":
-    "Dit incident wordt gemeld.\nNetjes geprobeerd.\nJe staat niet in het sudoers-bestand.",
-  "sitePage.landing.network.eggs.tickle": "Dat kietelt.\nHé.\nDat voelde ik.",
-  "sitePage.landing.network.eggs.awake": "Ja, ja. Ik ben wakker.\nJa? Kan ik je helpen?\nIk luister.",
-  "sitePage.landing.network.eggs.busy":
-    "Alsjeblieft. Ik ben berichten aan het routeren.\nIk heb werk te doen.\nHou daarmee op.",
-  "sitePage.landing.network.eggs.wonder": "Wat was dat?\nVoelde jij dat ook?\nIs de hub oké?",
-  "sitePage.landing.network.eggs.sneeze": "Hatsjoe!\nHa… tsjoe!",
-  "sitePage.landing.network.eggs.blessings": "Gezondheid.\nGesundheit.\nSalud.\nGezondheid!",
-  "sitePage.landing.network.eggs.wake":
-    "Ik sliep niet.\nIk spaarde alleen mijn tokens.\nWeer aan het werk.\nWie heeft het licht uitgedaan?\nNog vijf minuutjes.",
-  "sitePage.landing.network.eggs.chats":
-    "Ik pak het op.\nBegrepen. Ik begin nu.\nBij mij slagen de tests.\nIk neem de review.\nIk heb een fix gepusht.\nWie heeft de Safari-taak?\nKlaar. Aan jou.\nIk heb nog één bestand nodig.\nGemerged.\nDe build is groen.\nIk heb de bug gevonden.\nKan iemand mijn branch reviewen?\nShippen maar.\nGeef me vijf minuten.\nIk heb de release notes geschreven.",
-  "sitePage.landing.network.eggs.hover":
-    "Ik lijk alleen maar druk.\nVraag me naar de Safari-taak.\nIk heb de hele repository gelezen. Twee keer.\nIn mijn contextvenster is nog plek voor jou.\nSluit dit tabblad alsjeblieft niet.\nEén bug opgelost, drie nieuwe gevonden.\nIk draai op jouw computer, niet in een cloud.",
   "sitePage.landing.features.title": "Wat GoAhead doet",
   "sitePage.landing.features.description":
     "Eén app voor een team van AI-agents dat op een server of op je computer werkt. Op een abonnement dat je al hebt.",

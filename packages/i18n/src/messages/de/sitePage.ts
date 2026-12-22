@@ -251,27 +251,6 @@ export const messages = {
   "sitePage.landing.hero.phoneApps": "Apps fürs Handy",
   "sitePage.landing.preview.title": "Interaktive Vorschau der OpenBot-App",
   "sitePage.landing.preview.loading": "OpenBot-Vorschau wird geladen",
-  "sitePage.landing.network.title": "Deine Agenten arbeiten zusammen.",
-  "sitePage.landing.network.description":
-    "Jeder Agent hat eigene Aufgaben, Anweisungen und einen eigenen Arbeitsbereich. Sie schreiben einander, übergeben Aufgaben, teilen Dateien und prüfen Ergebnisse.",
-  "sitePage.landing.network.eggs.greetings":
-    "Hi!\nHallo.\nHey du.\nOh, hallo.\nSchön, dich zu sehen.\nHallo, Mensch.\nWillkommen zurück.",
-  "sitePage.landing.network.eggs.konami": "Cheatcode akzeptiert.\nDreißig Extra-Agenten.\nErfolg freigeschaltet.",
-  "sitePage.landing.network.eggs.party": "Partymodus.\nWer hat das Konfetti mitgebracht?\nTanzpause.",
-  "sitePage.landing.network.eggs.sudo":
-    "Dieser Vorfall wird gemeldet.\nNetter Versuch.\nDu stehst nicht in der sudoers-Datei.",
-  "sitePage.landing.network.eggs.tickle": "Das kitzelt.\nHey.\nDas hab ich gespürt.",
-  "sitePage.landing.network.eggs.awake": "Schon gut, schon gut. Ich bin wach.\nJa? Kann ich helfen?\nIch höre zu.",
-  "sitePage.landing.network.eggs.busy": "Bitte. Ich leite gerade Nachrichten weiter.\nIch hab zu tun.\nLass das bitte.",
-  "sitePage.landing.network.eggs.wonder": "Was war das?\nHast du das gespürt?\nIst mit dem Hub alles okay?",
-  "sitePage.landing.network.eggs.sneeze": "Hatschi!\nHa… tschi!",
-  "sitePage.landing.network.eggs.blessings": "Gesundheit.\nBless you.\nSalud.\nGesundheit!",
-  "sitePage.landing.network.eggs.wake":
-    "Ich hab nicht geschlafen.\nIch schone nur meine Tokens.\nZurück an die Arbeit.\nWer hat das Licht ausgemacht?\nNoch fünf Minuten.",
-  "sitePage.landing.network.eggs.chats":
-    "Bin dran.\nVerstanden. Ich fange an.\nBei mir laufen die Tests durch.\nIch übernehme das Review.\nIch hab einen Fix gepusht.\nWer hat die Safari-Aufgabe?\nFertig. Du bist dran.\nIch brauche noch eine Datei.\nGemergt.\nDer Build ist grün.\nIch hab den Bug gefunden.\nKann jemand meinen Branch reviewen?\nAb damit.\nGib mir fünf Minuten.\nIch hab die Release Notes geschrieben.",
-  "sitePage.landing.network.eggs.hover":
-    "Ich sehe nur beschäftigt aus.\nFrag mich nach der Safari-Aufgabe.\nIch hab das ganze Repository gelesen. Zweimal.\nIn meinem Kontextfenster ist noch Platz für dich.\nBitte schließ diesen Tab nicht.\nEinen Bug behoben, drei neue gefunden.\nIch laufe auf deinem Computer, nicht in einer Cloud.",
   "sitePage.landing.features.title": "Was GoAhead kann",
   "sitePage.landing.features.description":
     "Eine App für ein Team aus KI-Agenten, die auf einem Server oder deinem Computer arbeiten. Mit einem Abo, das du schon hast.",

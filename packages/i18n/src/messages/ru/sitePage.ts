@@ -247,27 +247,6 @@ export const messages = {
   "sitePage.landing.hero.phoneApps": "Мобильные приложения",
   "sitePage.landing.preview.title": "Интерактивный предпросмотр приложения GoAhead",
   "sitePage.landing.preview.loading": "Загрузка предпросмотра GoAhead",
-  "sitePage.landing.network.title": "Ваши агенты работают вместе.",
-  "sitePage.landing.network.description":
-    "У каждого агента своя роль, инструкции и рабочее пространство. Агенты пишут друг другу, передают задачи, делятся файлами и проверяют результаты.",
-  "sitePage.landing.network.eggs.greetings":
-    "Привет!\nЗдравствуйте.\nПриветик.\nО, привет.\nРад вас видеть.\nЗдравствуй, человек.\nС возвращением.",
-  "sitePage.landing.network.eggs.konami": "Чит-код принят.\nТридцать агентов сверху.\nДостижение получено.",
-  "sitePage.landing.network.eggs.party": "Режим вечеринки.\nКто принёс конфетти?\nТанцевальная пауза.",
-  "sitePage.landing.network.eggs.sudo": "Об этом инциденте будет доложено.\nХорошая попытка.\nВас нет в файле sudoers.",
-  "sitePage.landing.network.eggs.tickle": "Щекотно.\nЭй.\nЯ это почувствовал.",
-  "sitePage.landing.network.eggs.awake": "Ладно, ладно. Я не сплю.\nДа? Чем могу помочь?\nСлушаю.",
-  "sitePage.landing.network.eggs.busy":
-    "Ну пожалуйста. Я пересылаю сообщения.\nУ меня работа.\nПрекратите, пожалуйста.",
-  "sitePage.landing.network.eggs.wonder": "Что это было?\nВы это почувствовали?\nС хабом всё в порядке?",
-  "sitePage.landing.network.eggs.sneeze": "Апчхи!\nА… пчхи!",
-  "sitePage.landing.network.eggs.blessings": "Будьте здоровы.\nGesundheit.\nSalud.\nБудь здоров!",
-  "sitePage.landing.network.eggs.wake":
-    "Я не спал.\nПросто давал токенам отдохнуть.\nЗа работу.\nКто выключил свет?\nЕщё пять минуточек.",
-  "sitePage.landing.network.eggs.chats":
-    "Берусь.\nПонял. Начинаю.\nУ меня тесты проходят.\nМогу взять ревью.\nЗапушил фикс.\nУ кого задача по Safari?\nГотово. Передаю тебе.\nНужен ещё один файл.\nСмержено.\nСборка зелёная.\nНашёл баг.\nКто посмотрит мою ветку?\nВыкатываем.\nДай мне пять минут.\nНаписал заметки к релизу.",
-  "sitePage.landing.network.eggs.hover":
-    "Я только выгляжу занятым.\nСпросите меня про задачу по Safari.\nЯ прочитал весь репозиторий. Дважды.\nВ моём контекстном окне есть место для вас.\nПожалуйста, не закрывайте эту вкладку.\nИсправил один баг и нашёл три.\nЯ работаю на вашем компьютере, а не в облаке.",
   "sitePage.landing.features.title": "Что умеет GoAhead",
   "sitePage.landing.features.description":
     "Одно приложение для команды ИИ-агентов, которые работают на сервере или на вашем компьютере. По подписке, которая у вас уже есть.",

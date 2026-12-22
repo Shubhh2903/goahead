@@ -245,26 +245,6 @@ export const messages = {
   "sitePage.landing.hero.phoneApps": "Aplikacje na telefon",
   "sitePage.landing.preview.title": "Interaktywny podgląd aplikacji GoAhead",
   "sitePage.landing.preview.loading": "Ładowanie podglądu GoAhead",
-  "sitePage.landing.network.title": "Twoi agenci pracują razem.",
-  "sitePage.landing.network.description":
-    "Każdy agent ma własną rolę, instrukcje i obszar roboczy. Agenci piszą do siebie, przekazują zadania, udostępniają pliki i sprawdzają wyniki.",
-  "sitePage.landing.network.eggs.greetings":
-    "Cześć!\nDzień dobry.\nHej.\nO, cześć.\nMiło cię widzieć.\nWitaj, człowieku.\nWitaj z powrotem.",
-  "sitePage.landing.network.eggs.konami": "Kod przyjęty.\nTrzydziestu dodatkowych agentów.\nOsiągnięcie odblokowane.",
-  "sitePage.landing.network.eggs.party": "Tryb imprezy.\nKto przyniósł konfetti?\nPrzerwa na taniec.",
-  "sitePage.landing.network.eggs.sudo": "To zdarzenie zostanie zgłoszone.\nDobra próba.\nNie ma cię w pliku sudoers.",
-  "sitePage.landing.network.eggs.tickle": "To łaskocze.\nHej.\nPoczułem to.",
-  "sitePage.landing.network.eggs.awake": "Dobra, dobra. Nie śpię.\nTak? W czym pomóc?\nSłucham.",
-  "sitePage.landing.network.eggs.busy": "Proszę cię. Przekazuję wiadomości.\nMam pracę.\nPrzestań, proszę.",
-  "sitePage.landing.network.eggs.wonder": "Co to było?\nCzuliście to?\nCzy z hubem wszystko dobrze?",
-  "sitePage.landing.network.eggs.sneeze": "Apsik!\nA… psik!",
-  "sitePage.landing.network.eggs.blessings": "Na zdrowie.\nGesundheit.\nSalud.\nNa zdrowie!",
-  "sitePage.landing.network.eggs.wake":
-    "Wcale nie spałem.\nDaję tylko odpocząć tokenom.\nWracam do pracy.\nKto zgasił światło?\nJeszcze pięć minut.",
-  "sitePage.landing.network.eggs.chats":
-    "Już się robi.\nJasne. Zaczynam.\nU mnie testy przechodzą.\nMogę zrobić review.\nWypchnąłem poprawkę.\nKto ma zadanie z Safari?\nGotowe. Twoja kolej.\nPotrzebuję jeszcze jednego pliku.\nScalone.\nBuild jest zielony.\nZnalazłem błąd.\nKtoś sprawdzi mój branch?\nWypuszczamy.\nDaj mi pięć minut.\nNapisałem informacje o wydaniu.",
-  "sitePage.landing.network.eggs.hover":
-    "Tylko wyglądam na zajętego.\nZapytaj mnie o zadanie z Safari.\nPrzeczytałem całe repozytorium. Dwa razy.\nW moim oknie kontekstu jest miejsce dla ciebie.\nNie zamykaj tej karty, proszę.\nNaprawiłem jeden błąd i znalazłem trzy.\nDziałam na twoim komputerze, nie w chmurze.",
   "sitePage.landing.features.title": "Co robi GoAhead",
   "sitePage.landing.features.description":
     "Jedna aplikacja dla zespołu agentów AI, którzy pracują na serwerze lub na twoim komputerze. W ramach subskrypcji, którą już masz.",

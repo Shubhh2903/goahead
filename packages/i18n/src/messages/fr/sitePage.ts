@@ -252,28 +252,6 @@ export const messages = {
   "sitePage.landing.hero.phoneApps": "Apps mobiles",
   "sitePage.landing.preview.title": "Aperçu interactif de l’app GoAhead",
   "sitePage.landing.preview.loading": "Chargement de l’aperçu d’GoAhead",
-  "sitePage.landing.network.title": "Vos agents travaillent ensemble.",
-  "sitePage.landing.network.description":
-    "Chaque agent a son rôle, ses instructions et son espace de travail. Ils s’envoient des messages, se passent des tâches, partagent des fichiers et relisent les résultats.",
-  "sitePage.landing.network.eggs.greetings":
-    "Salut !\nBonjour.\nCoucou.\nOh, salut.\nRavi de vous voir.\nBonjour, humain.\nBon retour parmi nous.",
-  "sitePage.landing.network.eggs.konami": "Code de triche accepté.\nTrente agents de plus.\nSuccès débloqué.",
-  "sitePage.landing.network.eggs.party": "Mode fête.\nQui a apporté les confettis ?\nPause danse.",
-  "sitePage.landing.network.eggs.sudo":
-    "Cet incident sera signalé.\nBien essayé.\nVous n’êtes pas dans le fichier sudoers.",
-  "sitePage.landing.network.eggs.tickle": "Ça chatouille.\nHé !\nJe l’ai senti.",
-  "sitePage.landing.network.eggs.awake": "Ça va, ça va. Je suis réveillé.\nOui ? Je peux vous aider ?\nJe vous écoute.",
-  "sitePage.landing.network.eggs.busy":
-    "Je vous en prie. Je route des messages.\nJ’ai du travail.\nArrêtez, s’il vous plaît.",
-  "sitePage.landing.network.eggs.wonder": "C’était quoi, ça ?\nVous avez senti ?\nLe hub va bien ?",
-  "sitePage.landing.network.eggs.sneeze": "Atchoum !\nA… tchoum !",
-  "sitePage.landing.network.eggs.blessings": "À vos souhaits.\nGesundheit.\nSalud.\nÀ vos souhaits !",
-  "sitePage.landing.network.eggs.wake":
-    "Je ne dormais pas.\nJe reposais juste mes jetons.\nAu travail.\nQui a éteint la lumière ?\nEncore cinq minutes.",
-  "sitePage.landing.network.eggs.chats":
-    "Je m’en occupe.\nC’est noté. Je commence.\nLes tests passent chez moi.\nJe peux faire la revue.\nJ’ai poussé un correctif.\nQui a la tâche Safari ?\nFini. À toi.\nIl me manque un fichier.\nFusionné.\nLe build est au vert.\nJ’ai trouvé le bug.\nQuelqu’un peut relire ma branche ?\nOn livre.\nDonne-moi cinq minutes.\nJ’ai écrit les notes de version.",
-  "sitePage.landing.network.eggs.hover":
-    "J’ai juste l’air occupé.\nDemandez-moi pour la tâche Safari.\nJ’ai lu tout le dépôt. Deux fois.\nMa fenêtre de contexte a de la place pour vous.\nNe fermez pas cet onglet, s’il vous plaît.\nJ’ai corrigé un bug et j’en ai trouvé trois.\nJe tourne sur votre ordinateur, pas dans le cloud.",
   "sitePage.landing.features.title": "Ce que fait GoAhead",
   "sitePage.landing.features.description":
     "Une seule app pour une équipe d’agents IA qui travaillent sur un serveur ou sur votre ordinateur. Avec l’abonnement que vous avez déjà.",

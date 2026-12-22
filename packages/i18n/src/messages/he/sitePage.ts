@@ -239,25 +239,6 @@ export const messages = {
   "sitePage.landing.hero.phoneApps": "אפליקציות לטלפון",
   "sitePage.landing.preview.title": "תצוגה מקדימה אינטראקטיבית של אפליקציית GoAhead",
   "sitePage.landing.preview.loading": "טוען תצוגה מקדימה של GoAhead",
-  "sitePage.landing.network.title": "הסוכנים שלכם עובדים יחד.",
-  "sitePage.landing.network.description":
-    "לכל סוכן יש תפקיד, הנחיות וסביבת עבודה משלו. הם שולחים הודעות זה לזה, מעבירים משימות, משתפים קבצים וסוקרים תוצאות.",
-  "sitePage.landing.network.eggs.greetings":
-    "היי!\nשלום.\nהיי שם.\nאה, היי.\nטוב לראות אותך.\nשלום, בן אנוש.\nברוך שובך.",
-  "sitePage.landing.network.eggs.konami": "קוד הרמאות התקבל.\nשלושים סוכנים נוספים.\nהישג נפתח.",
-  "sitePage.landing.network.eggs.party": "מצב מסיבה.\nמי הביא את הקונפטי?\nהפסקת ריקודים.",
-  "sitePage.landing.network.eggs.sudo": "אירוע זה ידווח.\nניסיון יפה.\nאינך בקובץ sudoers.",
-  "sitePage.landing.network.eggs.tickle": "זה מדגדג.\nהיי.\nהרגשתי את זה.",
-  "sitePage.landing.network.eggs.awake": "בסדר, בסדר. אני ער.\nכן? אפשר לעזור?\nאני מקשיב.",
-  "sitePage.landing.network.eggs.busy": "בבקשה. אני מנתב הודעות.\nיש לי עבודה.\nתפסיק עם זה, בבקשה.",
-  "sitePage.landing.network.eggs.wonder": "מה זה היה?\nהרגשת את זה?\nהמרכז בסדר?",
-  "sitePage.landing.network.eggs.sneeze": "אפצ'י!\nאה… אפצ'י!",
-  "sitePage.landing.network.eggs.blessings": "לבריאות.\nGesundheit.\nSalud.\nלבריאות!",
-  "sitePage.landing.network.eggs.wake": "לא ישנתי.\nסתם נחתי מהטוקנים.\nחוזר לעבודה.\nמי כיבה את האור?\nעוד חמש דקות.",
-  "sitePage.landing.network.eggs.chats":
-    "אני על זה.\nהבנתי. מתחיל עכשיו.\nהבדיקות עוברות אצלי.\nאני יכול לקחת את הסקירה.\nדחפתי תיקון.\nלמי יש את המשימה של Safari?\nסיימתי. עובר אליך.\nאני צריך עוד קובץ אחד.\nמוזג.\nהבנייה ירוקה.\nמצאתי את הבאג.\nמישהו יכול לסקור את הענף שלי?\nלשחרר.\nתן לי חמש דקות.\nכתבתי את הערות השחרור.",
-  "sitePage.landing.network.eggs.hover":
-    "אני רק נראה עסוק.\nשאלו אותי על המשימה של Safari.\nקראתי את כל המאגר. פעמיים.\nבחלון ההקשר שלי יש מקום בשבילך.\nבבקשה אל תסגור את הלשונית הזו.\nתיקנתי באג אחד ומצאתי שלושה.\nאני רץ על המחשב שלך, לא בענן.",
   "sitePage.landing.features.title": "מה GoAhead עושה",
   "sitePage.landing.features.description":
     "אפליקציה אחת לצוות סוכני AI שעובדים בשרת או במחשב שלכם. פועלת עם מנוי שכבר יש לכם.",

@@ -247,27 +247,6 @@ export const messages = {
   "sitePage.landing.hero.phoneApps": "Apps móviles",
   "sitePage.landing.preview.title": "Vista previa interactiva de la app GoAhead",
   "sitePage.landing.preview.loading": "Cargando la vista previa de GoAhead",
-  "sitePage.landing.network.title": "Tus agentes trabajan juntos.",
-  "sitePage.landing.network.description":
-    "Cada agente tiene su propio rol, sus instrucciones y su espacio de trabajo. Se escriben entre ellos, se pasan tareas, comparten archivos y revisan resultados.",
-  "sitePage.landing.network.eggs.greetings":
-    "¡Hola!\nBuenas.\n¿Qué tal?\nAh, hola.\n¡Qué gusto verte!\nHola, humano.\n¡Has vuelto!",
-  "sitePage.landing.network.eggs.konami": "Truco aceptado.\nTreinta agentes extra.\nLogro desbloqueado.",
-  "sitePage.landing.network.eggs.party": "Modo fiesta.\n¿Quién trajo el confeti?\nPausa para bailar.",
-  "sitePage.landing.network.eggs.sudo":
-    "Se informará de este incidente.\nBuen intento.\nNo estás en el archivo sudoers.",
-  "sitePage.landing.network.eggs.tickle": "¡Cosquillas!\nOye.\nLo sentí.",
-  "sitePage.landing.network.eggs.awake": "Ya, ya. Estoy despierto.\n¿Sí? ¿En qué te ayudo?\nTe escucho.",
-  "sitePage.landing.network.eggs.busy": "Por favor. Estoy enrutando mensajes.\nTengo trabajo.\nBasta, por favor.",
-  "sitePage.landing.network.eggs.wonder": "¿Qué fue eso?\n¿Lo sentiste?\n¿El hub está bien?",
-  "sitePage.landing.network.eggs.sneeze": "¡Achís!\n¡Ah… chís!",
-  "sitePage.landing.network.eggs.blessings": "¡Salud!\nGesundheit.\nBless you.\n¡Jesús!",
-  "sitePage.landing.network.eggs.wake":
-    "No estaba dormido.\nSolo descansaba mis tokens.\nDe vuelta al trabajo.\n¿Quién apagó la luz?\nCinco minutitos más.",
-  "sitePage.landing.network.eggs.chats":
-    "Voy con ello.\nRecibido. Empiezo ya.\nEn mi máquina los tests pasan.\nYo me encargo de la revisión.\nSubí un arreglo.\n¿Quién tiene la tarea de Safari?\nHecho. Te toca.\nNecesito un archivo más.\nFusionado.\nLa build está en verde.\nEncontré el bug.\n¿Alguien puede revisar mi rama?\nA producción.\nDame cinco minutos.\nEscribí las notas de la versión.",
-  "sitePage.landing.network.eggs.hover":
-    "Solo parezco ocupado.\nPregúntame por la tarea de Safari.\nLeí todo el repositorio. Dos veces.\nEn mi ventana de contexto hay sitio para ti.\nPor favor, no cierres esta pestaña.\nArreglé un bug y encontré tres.\nFunciono en tu ordenador, no en una nube.",
   "sitePage.landing.features.title": "Qué hace GoAhead",
   "sitePage.landing.features.description":
     "Una sola app para un equipo de agentes de IA que trabajan en un servidor o en tu ordenador. Con una suscripción que ya tienes.",
