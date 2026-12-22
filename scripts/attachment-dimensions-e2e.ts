@@ -37,6 +37,7 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { writeFakeCodex } from "./dev-automation/bench-fake-codex";
+import { passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/attachment-dimensions-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -219,6 +220,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 
 interface Host {
+  team: InstanceType<typeof TeamStore>;
   database: OpenBotDatabase;
   agents: AgentService;
   mailbox: MailboxStore;
@@ -261,7 +263,7 @@ async function startHost(): Promise<Host> {
     appVersion: HOST_VERSION,
   });
   const port = await Effect.runPromise(server.start());
-  return { database, agents, mailbox, server, port };
+  return { team, database, agents, mailbox, server, port };
 }
 
 async function stopHost(): Promise<void> {
@@ -308,7 +310,7 @@ async function call(
 }
 
 async function login(): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: OWNER });
+  const response = await passwordSignIn(current().team, OWNER);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   const body = response.body;
   assert.ok(typeof body === "object" && body !== null && "sessionToken" in body);

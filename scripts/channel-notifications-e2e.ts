@@ -57,6 +57,7 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../src/backend/storage-usage";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-notifications-e2e");
 const APP_VERSION = "0.0.0-e2e";
@@ -662,12 +663,7 @@ try {
     });
     return Effect.runPromise(server.start());
   });
-  const login = await wire(port, {
-    method: "POST",
-    path: "/v1/auth/login",
-    capabilities: V8_PEER_CAPABILITIES,
-    body: OWNER,
-  });
+  const login = await passwordSignIn(team, OWNER);
   assert.equal(login.status, 200, `Login failed: ${JSON.stringify(login.body)}`);
   assert.ok(isDynamicRecord(login.body) && typeof login.body.sessionToken === "string");
   const token = login.body.sessionToken;
@@ -1441,12 +1437,7 @@ try {
     const invite = await runCauseEffect(team.createInvite("member"));
     const memberCredentials = { username: "member-user", password: "member-password-123" };
     await runCauseEffect(team.acceptInvite(invite.token, memberCredentials.username, memberCredentials.password));
-    const memberLogin = await wire(port, {
-      method: "POST",
-      path: "/v1/auth/login",
-      capabilities: V8_PEER_CAPABILITIES,
-      body: memberCredentials,
-    });
+    const memberLogin = await passwordSignIn(team, memberCredentials);
     assert.ok(isDynamicRecord(memberLogin.body) && typeof memberLogin.body.sessionToken === "string");
     const before = (await readPage()).messages.length;
     const response = await wire(port, {

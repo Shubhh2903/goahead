@@ -39,6 +39,7 @@ import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentService as AgentServiceType } from "../src/backend/agent-service";
 import type { OpenBotDatabase as OpenBotDatabaseType } from "../src/backend/openbot-database";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { passwordJoin, passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/conditional-read-bwr-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -321,7 +322,7 @@ async function rawRead(
 }
 
 async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
+  const response = await passwordSignIn(current().team, credentials);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   assert.ok(isRecord(response.body));
   return text(response.body.sessionToken, "session token");
@@ -514,7 +515,7 @@ try {
       }),
     );
     const invite = await runCauseEffect(current().team.createInvite("member"));
-    const joined = await call("POST", TEAM_API_ROUTES.join.server, { body: { inviteToken: invite.token, ...MEMBER } });
+    const joined = await passwordJoin(current().team, { inviteToken: invite.token, ...MEMBER });
     assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
     return { agentId: agent.id, memberToken: await login(MEMBER) };
   });

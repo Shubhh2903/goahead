@@ -22,7 +22,6 @@ import {
   TEAM_APP_VERSION_HEADER,
   TEAM_CAPABILITIES_HEADER,
   TEAM_PROTOCOL_V1,
-  TEAM_PROTOCOL_V1_CAPABILITIES,
   TEAM_PROTOCOL_V1_WEBSOCKET,
   TEAM_PROTOCOL_VERSION_HEADER,
   teamProtocolV2AuthenticationTranscript,
@@ -67,6 +66,7 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { TeamWebRtcChannel } from "../src/main/team-webrtc-bridge";
 import { readWebHostCompatibility } from "../src/renderer/src/features/web-client/web-host-compatibility";
+import { passwordJoin, passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/team-protocol-v10-e2e");
 const FIXTURES = resolve(import.meta.dirname, "../packages/contracts/src/team-protocol/fixtures");
@@ -489,19 +489,10 @@ try {
   });
 
   const invite = await runCauseEffect(team.createInvite("member"));
-  const v1Headers = { [TEAM_CAPABILITIES_HEADER]: TEAM_PROTOCOL_V1_CAPABILITIES.join(",") };
-  const joined = await http(
-    port,
-    { protocol: TEAM_PROTOCOL_V1, method: "POST", path: "/v1/join", body: { inviteToken: invite.token, ...MEMBER } },
-    v1Headers,
-  );
+  const joined = await passwordJoin(team, { inviteToken: invite.token, ...MEMBER });
   assert.equal(joined.status, 201, JSON.stringify(joined.body));
   const memberId = text(record(record(joined.body, "join").member, "member").id, "member id");
-  const login = await http(
-    port,
-    { protocol: TEAM_PROTOCOL_V1, method: "POST", path: "/v1/auth/login", body: MEMBER },
-    v1Headers,
-  );
+  const login = await passwordSignIn(team, MEMBER);
   assert.equal(login.status, 200);
   const token = text(record(login.body, "login").sessionToken, "session token");
 
@@ -797,11 +788,7 @@ try {
   });
 
   await step("Stop notice turn: only a client with the capability gets the turn of the notice", async () => {
-    const owner = await http(
-      port,
-      { protocol: TEAM_PROTOCOL_V1, method: "POST", path: "/v1/auth/login", body: OWNER },
-      v1Headers,
-    );
+    const owner = await passwordSignIn(team, OWNER);
     assert.equal(owner.status, 200, JSON.stringify(owner.body));
     const ownerToken = text(record(owner.body, "owner login").sessionToken, "owner session token");
     const stoppedTurn = "turn-stopped";

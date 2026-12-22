@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DEFAULT_PROVIDER_ACCOUNT_ID, MAX_PROVIDER_ACCOUNTS } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
@@ -45,6 +44,7 @@ import type {
   TeamApiProviderAccounts,
   TeamApiProviderUsageResets,
 } from "../src/main/team-api/dependencies";
+import { passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-many-accounts-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -181,6 +181,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 
 interface Host {
+  team: InstanceType<typeof TeamStore>;
   database: OpenBotDatabase;
   agents: AgentService;
   accountStore: ProviderAccountStore;
@@ -351,7 +352,7 @@ async function startHost(): Promise<Host> {
     admin: providersAdmin(accountStore, agents),
   });
   const port = await Effect.runPromise(server.start());
-  return { database, agents, accountStore, server, port };
+  return { team, database, agents, accountStore, server, port };
 }
 
 async function stopHost(): Promise<void> {
@@ -407,7 +408,7 @@ async function call(path: string, input: { token?: string; body?: unknown; peer?
 }
 
 async function login(): Promise<string> {
-  const response = await call(TEAM_API_ROUTES.auth.login, { body: OWNER });
+  const response = await passwordSignIn(current().team, OWNER);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   const body = response.body;
   assert.ok(typeof body === "object" && body !== null && "sessionToken" in body);

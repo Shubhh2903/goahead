@@ -2622,6 +2622,21 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   child's `OPENBOT_LOCAL_SERVER_WORKING` line, reason `agent-turn`). After an unexpected exit, the desktop starts the child again
   after 5 seconds, at most 3 times in 10 minutes. The owner password is registered for redaction
   and is never logged.
+- **Password sign-in.** `POST /v1/auth/login` accepts only this owner password, and only in a child
+  process (`passwordOwner`) from a direct loopback connection. `isDirectLoopbackRequest`
+  (`src/main/team-api/password-access.ts`) refuses a request that the WebRTC host peer forwards
+  (the peer sets `X-OpenBot-WebRTC-Session` on each request), a web page (`Origin`), a proxy
+  (`X-Forwarded-For`, `Forwarded`) and another `Host` name. Another process of the same computer that
+  has the password can still sign in. The development client does not use the route: `HostService.createDevelopmentConnection`
+  makes its session in the host process. People join and sign in with an account ticket
+  (`/v1/join/account`, `/v1/auth/account`, or the account service over WebRTC). Every other call to
+  `/v1/auth/login`, and each `/v1/join` and `/v1/auth/password`, gets the same 403 with the text
+  "GoAhead sign-in is required." and no `code`, because the released error decoders accept only
+  known codes. Refused joins and logins count for the rate limit. The routes and their frozen request
+  shapes stay. The host keeps stored members, hashes and sessions. A member who has only a password
+  has no email, so an account invitation makes a new member and does not connect it to the old one.
+  An old owner with no account gets the first account that signs in on the host
+  (`TeamStore.activateAccount`). `bun run test:password-sign-in` checks this.
 - **Provider sign-ins.** A server made since #15846 has the folder `provider-homes` in its user
   data. At each start, `LocalServers` gives the child its own `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and
   `GROK_HOME` there, so its default provider account is its own: a sign-in or a sign-out on one

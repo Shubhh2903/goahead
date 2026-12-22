@@ -26,6 +26,7 @@ import type { ReportEvidenceArgument } from "../src/backend/agent/report-evidenc
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { completeLines } from "./complete-lines";
+import { passwordJoin, passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/report-evidence");
 const HOST_VERSION = "0.0.0-e2e";
@@ -396,14 +397,14 @@ async function call(
 }
 
 async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call(TEAM_API_ROUTES.auth.login, { body: credentials });
+  const response = await passwordSignIn(current().team, credentials);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  return z.object({ sessionToken: z.string() }).parse(JSON.parse(response.body)).sessionToken;
+  return z.object({ sessionToken: z.string() }).parse(response.body).sessionToken;
 }
 
 async function joinTeam(credentials: { username: string; password: string }) {
   const invite = await runCauseEffect(current().team.createInvite("member"));
-  const joined = await call(TEAM_API_ROUTES.join.server, { body: { inviteToken: invite.token, ...credentials } });
+  const joined = await passwordJoin(current().team, { inviteToken: invite.token, ...credentials });
   assert.equal(joined.status, 201);
   const token = await login(credentials);
   const member = current()

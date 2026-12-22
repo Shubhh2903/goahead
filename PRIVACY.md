@@ -1528,8 +1528,11 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   indexes, team configuration, local team members and sessions, the browser profiles and their
   cookies, application preferences, and the provider CLIs GoAhead downloads. The downloaded CLIs are kept in
   one store for the whole computer, which no other profile data shares.
-- The local team configuration contains team member profiles, password hashes and salts when local
-  password sign-in is used, invite and session token hashes, and the team identity key pair.
+- The local team configuration contains team member profiles, invite and session token hashes, and
+  the team identity key pair. For an additional server on this computer, it also contains the hash and
+  salt of the random secret that the desktop app uses to connect to that server. People cannot use a
+  password to join or sign in. A password hash and salt that an earlier version saved for a member
+  stay in the file until the member is removed. In development builds, the test client also has one.
 - `~/.codex` is owned by Codex CLI and contains its login and thread data. GoAhead does not copy or
   manage Codex credentials. GoAhead can read the last 512 KiB of the current Codex session file to
   identify the terminals that Codex is waiting on. This can occur when a message stays unread

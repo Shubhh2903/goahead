@@ -30,6 +30,7 @@ import type { MailboxStore as MailboxStoreType } from "../src/backend/mailbox-st
 import type { OpenBotDatabase as OpenBotDatabaseType } from "../src/backend/openbot-database";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { completeLines } from "./complete-lines";
+import { passwordJoin, passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-create-retry-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -352,7 +353,7 @@ async function call(
 }
 
 async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
+  const response = await passwordSignIn(current().team, credentials);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   assert.ok(isRecord(response.body) && typeof response.body.sessionToken === "string", "Sign-in gave no token.");
   return response.body.sessionToken;
@@ -411,9 +412,7 @@ try {
     "setup: an owner and a member",
     async () => {
       const invite = await runCauseEffect(current().team.createInvite("member"));
-      const joined = await call("POST", TEAM_API_ROUTES.join.server, {
-        body: { inviteToken: invite.token, ...MEMBER },
-      });
+      const joined = await passwordJoin(current().team, { inviteToken: invite.token, ...MEMBER });
       assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
       return login(MEMBER);
     },
