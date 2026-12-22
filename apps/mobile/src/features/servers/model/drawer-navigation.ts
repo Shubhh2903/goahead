@@ -5,6 +5,7 @@ import { isIOS } from "@/shared/lib/platform";
 
 export const DRAWER_PAGES = {
   decisions: "/server-decisions",
+  missionControl: "/server-mission-control",
   tasks: "/server-tasks",
   email: "/server-email",
   routines: "/server-routines",

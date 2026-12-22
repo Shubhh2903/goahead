@@ -93,6 +93,8 @@ const WORKSPACE_PAGES = new Set([
   "server-routines/channel-routine",
   "server-tasks",
   "server-decisions",
+  "server-mission-control/index",
+  "server-mission-control/section",
   "server-email/index",
   "server-email/thread",
   "server-workflows/index",
@@ -598,6 +600,8 @@ function AuthenticatedStack() {
         <Stack.Screen name="server-routines/channel-routine" options={routinePage} />
         <Stack.Screen name="server-tasks" options={largeTitlePage} />
         <Stack.Screen name="server-decisions" options={largeTitlePage} />
+        <Stack.Screen name="server-mission-control/index" options={largeTitlePage} />
+        <Stack.Screen name="server-mission-control/section" options={largeTitlePage} />
         <Stack.Screen name="server-email/index" options={largeTitlePage} />
         <Stack.Screen name="server-email/thread" options={largeTitlePage} />
         <Stack.Screen name="email-mailboxes" options={formSheet([0.85])} />
