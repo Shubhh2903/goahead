@@ -525,6 +525,7 @@ export type TeamApiWorkflows = Pick<
   | "removeCase"
   | "evaluateCases"
   | "workflowOf"
+  | "filePlaces"
   | "approvalWaits"
   | "runActivity"
   | "githubHistory"
@@ -687,7 +688,10 @@ interface TeamApiProviders {
   pasteSignIn: boolean;
 }
 
-export type TeamApiMailbox = Pick<MailboxStore, "resolveAttachment"> &
+export type TeamApiMailbox = Pick<
+  MailboxStore,
+  "resolveAttachment" | "attachmentPlaces" | "attachmentThreadAgentIds" | "transferAttachmentIds"
+> &
   Partial<Pick<MailboxStore, "attachmentPaths" | "knownAttachmentSizes">>;
 export interface TeamApiAttachmentPreviews {
   file(attachmentId: string, source: PreviewFile): Effect.Effect<PreviewFile | null>;

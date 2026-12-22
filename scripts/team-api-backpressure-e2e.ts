@@ -374,7 +374,12 @@ const browser: TeamApiBrowser = {
   takeElementNotes: unused("takeElementNotes"),
 };
 
-const mailbox: TeamApiMailbox = { resolveAttachment: () => Effect.succeed(null) };
+const mailbox: TeamApiMailbox = {
+  resolveAttachment: () => Effect.succeed(null),
+  transferAttachmentIds: () => Effect.succeed(null),
+  attachmentPlaces: () => ({ draft: null, messages: [], generated: [] }),
+  attachmentThreadAgentIds: () => [],
+};
 
 const probes = new Map<string, number>();
 setPerfProbeSink({

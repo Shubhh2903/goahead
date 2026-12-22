@@ -47,9 +47,11 @@ export interface StoredAttachment extends AttachmentSummary {
 export interface StoredGeneratedAttachment extends StoredAttachment {
   ownerAgentId?: string;
   ownerThreadId?: string | null;
+  uploadedByMemberId?: string;
 }
 
 export interface StoredDraft extends StoredAttachment {
+  uploadedByMemberId?: string;
   ownerEditId?: string | undefined;
   preserveOnRestart?: boolean | undefined;
   createdAt: string;
@@ -141,6 +143,30 @@ export class AttachmentFiles {
   generatedRootForPath(path: string): string | null {
     return generatedRootForPath(this.#transfersRoot, path);
   }
+
+  readonly insideTransfers = Effect.fn("AttachmentFiles.insideTransfers")(function* (
+    this: AttachmentFiles,
+    resolvedPath: string,
+  ): Effect.fn.Return<boolean, AttachmentOperationError> {
+    return yield* attachmentCall(() => realpath(this.#transfersRoot)).pipe(
+      Effect.map((root) => isWithin(root, resolvedPath)),
+      Effect.catchIf(
+        ({ cause }) => cause instanceof Error && "code" in cause && cause.code === "ENOENT",
+        () => Effect.succeed(false),
+      ),
+    );
+  }).bind(this);
+
+  readonly storedAt = Effect.fn("AttachmentFiles.storedAt")(function* (
+    this: AttachmentFiles,
+    attachment: StoredAttachment,
+    resolvedPath: string,
+  ): Effect.fn.Return<boolean> {
+    return yield* attachmentCall(() => realpath(attachment.path)).pipe(
+      Effect.map((path) => path === resolvedPath),
+      Effect.orElseSucceed(() => false),
+    );
+  }).bind(this);
 
   managedTransferFile(path: string): Effect.Effect<string | null, AttachmentOperationError> {
     return Effect.gen({ self: this }, function* () {
@@ -476,6 +502,7 @@ export class AttachmentFiles {
       mimeType?: string;
       ownerAgentId?: string;
       ownerThreadId?: string | null;
+      uploadedByMemberId?: string;
     },
   ): Effect.fn.Return<StoredGeneratedAttachment, AttachmentOperationError> {
     if ((input.sourcePath === undefined) === (input.bytes === undefined)) {
@@ -519,6 +546,7 @@ export class AttachmentFiles {
           ),
           ...(input.ownerAgentId ? { ownerAgentId: input.ownerAgentId } : {}),
           ...(input.ownerThreadId !== undefined ? { ownerThreadId: input.ownerThreadId } : {}),
+          ...(input.uploadedByMemberId === undefined ? {} : { uploadedByMemberId: input.uploadedByMemberId }),
         };
         yield* writeGeneratedManifestEffect(generatedAttachment);
         yield* this.imageSizes.measure([generatedAttachment]);

@@ -8388,7 +8388,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   prepareImportedAttachments(
     paths: string[],
     data: AttachmentDataInput[],
-    options: { preserveOnRestart?: boolean } = {},
+    options: { preserveOnRestart?: boolean; uploadedByMemberId?: string } = {},
   ): Effect.Effect<DraftAttachment[], AgentLifecycleFailed> {
     return this.#mailbox
       .prepareImportedAttachments(paths, data, options)

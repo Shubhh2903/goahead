@@ -2114,14 +2114,14 @@ const fakeAgents: TeamApiAgents = {
       }));
     }),
   discardDraftAttachment: (id) => Effect.sync(() => record("discardDraftAttachment", id)),
-  resolveSharedFile: (path) =>
+  resolveSharedFile: (path, options) =>
     Effect.sync(() => {
       record("resolveSharedFile", path);
     }).pipe(
       Effect.flatMap(() =>
         path === "big.bin"
           ? Effect.succeed({ path: sharedPath, name: "big.bin", size: ATTACHMENT_LIMITS.fileBytes + 1 })
-          : resolveSharedFileOnDisk(files, path).pipe(
+          : resolveSharedFileOnDisk(files, path, options).pipe(
               Effect.mapError(
                 (failure) => new AgentLifecycleFailed({ operation: "resolveSharedFile", cause: failure.cause }),
               ),
@@ -3016,6 +3016,15 @@ const fakeAgentTasks: TeamApiAgentTasks = {
 };
 
 const mailbox: TeamApiMailbox = {
+  transferAttachmentIds: () => Effect.succeed(null),
+  attachmentPlaces: (id) => ({
+    draft: null,
+    messages: ["att-1", "att-picture", "att-large-webp"].includes(id)
+      ? [{ channelId: null, messageId: "message-1", agentIds: ["agent-ada"] }]
+      : [],
+    generated: [],
+  }),
+  attachmentThreadAgentIds: () => [],
   resolveAttachment: (id) =>
     Effect.succeed(
       id === "att-1"

@@ -10,6 +10,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect, Semaphore } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { remoteCall } from "../remote-service-effects";
+import { type AttachmentAccessSources, mayReadAttachment, readableSharedFile } from "./attachment-access";
 import type { TeamApiAgents, TeamApiAttachmentPreviews, TeamApiMailbox } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
@@ -28,16 +29,28 @@ export interface FileRouteDependencies {
     | "resolveSharedFile"
     | "resolveWorkspaceFile"
     | "resolveLocalWorkspaceFile"
+    | "listAgents"
   >;
   mailbox: TeamApiMailbox;
   attachmentPreviews?: TeamApiAttachmentPreviews | undefined;
+  channels: AttachmentAccessSources["channels"];
+  workflows: AttachmentAccessSources["workflows"];
+  hiddenAgentIds: ReadonlySet<string>;
 }
 
 export async function routeFiles(
   context: TeamApiRequestContext,
-  { agents, mailbox, attachmentPreviews }: FileRouteDependencies,
+  dependencies: FileRouteDependencies,
 ): Promise<RouteOutcome> {
+  const { agents, mailbox, attachmentPreviews } = dependencies;
   const { method, url, request, response, member, json, empty } = context;
+  const readableAttachment = async (attachmentId: string) => {
+    const attachment = (await mayReadAttachment(context, dependencies, attachmentId))
+      ? await runCauseEffect(mailbox.resolveAttachment(attachmentId))
+      : null;
+    if (!attachment) throw new HttpError(404, sourceText("error.team.attachmentNotFound"));
+    return attachment;
+  };
 
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.attachments) {
     const name = url.searchParams.get("name")?.trim();
@@ -52,7 +65,10 @@ export async function routeFiles(
       attachmentUploads.withPermits(1)(
         Effect.gen(function* () {
           const bytes = yield* remoteCall(() => readBinary(request, ATTACHMENT_LIMITS.fileBytes));
-          return yield* agents.prepareImportedAttachments([], [{ name, mimeType, bytes }], { preserveOnRestart: true });
+          return yield* agents.prepareImportedAttachments([], [{ name, mimeType, bytes }], {
+            preserveOnRestart: true,
+            uploadedByMemberId: member.id,
+          });
         }),
       ),
     );
@@ -69,8 +85,7 @@ export async function routeFiles(
     if (method === "GET") {
       const range = readAttachmentRange(url.searchParams);
       if (range === "invalid") throw new HttpError(400, "The attachment range is invalid.");
-      const attachment = await runCauseEffect(mailbox.resolveAttachment(attachmentId));
-      if (!attachment) throw new HttpError(404, sourceText("error.team.attachmentNotFound"));
+      const attachment = await readableAttachment(attachmentId);
       return sendFile(
         response,
         attachment.path,
@@ -87,8 +102,7 @@ export async function routeFiles(
   const previewMatch = url.pathname.match(/^\/v1\/attachments\/([^/]+)\/preview$/);
   if (previewMatch && method === "GET" && attachmentPreviews) {
     const attachmentId = pathIdentifier(previewMatch[1], "attachmentId");
-    const attachment = await runCauseEffect(mailbox.resolveAttachment(attachmentId));
-    if (!attachment) throw new HttpError(404, sourceText("error.team.attachmentNotFound"));
+    const attachment = await readableAttachment(attachmentId);
     if (!attachment.mimeType.startsWith("image/")) throw new HttpError(415, "The attachment is not an image.");
     const preview = await runCauseEffect(
       attachmentPreviews.file(attachmentId, { path: attachment.path, mimeType: attachment.mimeType }),
@@ -106,7 +120,7 @@ export async function routeFiles(
     if (!sharedPath || sharedPath.length > INPUT_LIMITS.path) {
       throw new HttpError(400, "A valid shared file path is required.");
     }
-    const sharedFile = await runCauseEffect(agents.resolveSharedFile(sharedPath)).catch(rethrowWorkspacePathError);
+    const sharedFile = await readableSharedFile(context, dependencies, sharedPath);
     if (sharedFile.size > ATTACHMENT_LIMITS.fileBytes) {
       throw new HttpError(413, sourceText("error.team.sharedFileTooLarge"));
     }
