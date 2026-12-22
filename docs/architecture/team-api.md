@@ -777,6 +777,23 @@ with a port for each (`decisions-port.ts` and `web-client/web-decisions.ts`). It
 server and one account, and clears it on disconnect, access loss and sign-out. `decision-review.ts` opens the source of
 a request. If the source is gone, it goes back to the list; it never opens a different chat or run.
 
+`GET /v1/attachments/<id>` and its `/preview` give a member a file only if the member may see at least one place that
+shows it. All other requests get the same 404 as an unknown ID, before the host opens the file or a preview. Owners and
+admins can read each file. `src/main/team-api/attachment-access.ts` has the rule and uses the same tests as the lists:
+
+- A draft is for the member who uploaded it. The host records that member in the optional `uploadedByMemberId`. A draft
+  with no uploader is for owners and admins only.
+- A message file needs access to the sender agent or to one recipient agent. "view" is sufficient.
+- A generated file needs access to its owner agent.
+- A channel file is also readable when the member sees the channel and a message in it that shows the file. This includes
+  the files of a deleted agent.
+- A generated file with no owner agent follows each workflow that has it as an output, as a picture in its graph or in a
+  saved version. Before a workflow has it, only the member who uploaded the picture can read it. An old file with no
+  owner follows the agent chat that shows it. If no place is known, only owners and admins can read it.
+
+`MailboxStore.attachmentPlaces` returns all places of an ID. A new place that shows files must be added there or in the
+access rule; otherwise members get a 404.
+
 The optional `report-evidence-v1` capability (protocol 10 only) adds `POST /v1/report-evidence/list` and
 `POST /v1/report-evidence/passage`. A client sends a report attachment ID and an opaque claim ID, never a path. The
 host checks the access to the agent that made the report first. The list returns the claims that the agent registered

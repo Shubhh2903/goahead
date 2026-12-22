@@ -127,6 +127,13 @@ export interface WorkflowMediaOutput {
   endedAt: string | null;
 }
 
+export interface WorkflowFilePlace {
+  workflowId: string;
+  versionId: string | null;
+}
+
+export type WorkflowFileSearch = "known" | "all";
+
 export interface WorkflowWebhookReceipt {
   workflowId: string;
   nodeId: string;
@@ -187,6 +194,7 @@ export interface WorkflowStepEnd {
 export class WorkflowRunStore {
   readonly #database: OpenBotDatabase;
   readonly #createId: () => string;
+  readonly #workflowsOfFile = new Map<string, string[]>();
   readonly queue: WorkflowQueueStore;
 
   constructor(options: { database: OpenBotDatabase; createId?: () => string }) {
@@ -500,6 +508,41 @@ export class WorkflowRunStore {
         .all(workflowId),
     ).map(toStep);
     return new Map(rows.map((step) => [step.nodeId, step]));
+  }
+
+  filePlaces(fileId: string, search: WorkflowFileSearch): WorkflowFilePlace[] {
+    if (search === "known")
+      return (this.#workflowsOfFile.get(fileId) ?? []).flatMap((workflowId) => this.#filePlaces(fileId, workflowId));
+    const places = this.#filePlaces(fileId);
+    if (places.length > 0) this.#workflowsOfFile.set(fileId, [...new Set(places.map((place) => place.workflowId))]);
+    else this.#workflowsOfFile.delete(fileId);
+    return places;
+  }
+
+  #filePlaces(fileId: string, workflowId?: string): WorkflowFilePlace[] {
+    const scope = workflowId === undefined ? "" : "AND place.workflow_id = ?";
+    const values = workflowId === undefined ? [fileId] : [fileId, workflowId];
+    return databaseRows(
+      this.#database.connection
+        .prepare(
+          `SELECT place.workflow_id, NULL AS version_id FROM workflow_steps AS place
+             WHERE place.kind IN ('image', 'asset') AND place.output = ? ${scope}
+           UNION
+           SELECT place.workflow_id, NULL FROM workflow_nodes AS place
+             WHERE place.kind = 'asset' AND json_extract(place.fields_json, '$.fileId') = ? ${scope}
+           UNION
+           SELECT place.workflow_id, place.version_id FROM workflow_versions AS place
+             WHERE instr(place.graph_json, ?) > 0 ${scope} AND EXISTS (
+               SELECT 1 FROM json_each(place.graph_json, '$.nodes') AS node
+               WHERE json_extract(node.value, '$.kind') = 'asset'
+                 AND json_extract(node.value, '$.fields.fileId') = ?)
+           ORDER BY version_id, workflow_id`,
+        )
+        .all(...values, ...values, ...values, fileId),
+    ).map((row) => ({
+      workflowId: requiredStringColumn(row, "workflow_id"),
+      versionId: optionalStringColumn(row, "version_id"),
+    }));
   }
 
   mediaOutputs(): WorkflowMediaOutput[] {

@@ -186,6 +186,8 @@ import {
   type StoredWorkflowRun,
   type StoredWorkflowStep,
   type WorkflowApprovalWait,
+  type WorkflowFilePlace,
+  type WorkflowFileSearch,
   type WorkflowOutputDelivery,
   type WorkflowRunActivity,
   type WorkflowRunActivityInput,
@@ -495,6 +497,7 @@ interface WorkflowsShape {
   removeCase(input: RemoveWorkflowCaseInput): Effect.Effect<WorkflowCaseRemoveResult, WorkflowFailed>;
   evaluateCases(input: EvaluateWorkflowCasesInput): Effect.Effect<WorkflowCaseEvaluation, WorkflowFailed>;
   workflowOf(ref: { runId: string } | { stepId: string }): Effect.Effect<WorkflowRunScope | null, WorkflowFailed>;
+  filePlaces(fileId: string, search: WorkflowFileSearch): Effect.Effect<WorkflowFilePlace[], WorkflowFailed>;
   giveAnswer(deliveryIds: readonly string[], value: unknown): Effect.Effect<WorkflowToolAnswer, WorkflowFailed>;
   sweep(): Effect.Effect<void>;
   notice(event: AgentEvent): Effect.Effect<void>;
@@ -2915,6 +2918,10 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           });
         });
 
+        const filePlaces = Effect.fn("Workflows.filePlaces")(function* (fileId: string, search: WorkflowFileSearch) {
+          return yield* attempt(() => runs.filePlaces(fileId, search));
+        });
+
         const giveAnswer = Effect.fn("Workflows.giveAnswer")(function* (
           deliveryIds: readonly string[],
           value: unknown,
@@ -2989,6 +2996,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           run,
           stepSettings,
           workflowOf,
+          filePlaces,
           approvalWaits,
           runActivity,
           giveAnswer,

@@ -47,9 +47,11 @@ export interface StoredAttachment extends AttachmentSummary {
 export interface StoredGeneratedAttachment extends StoredAttachment {
   ownerAgentId?: string;
   ownerThreadId?: string | null;
+  uploadedByMemberId?: string;
 }
 
 export interface StoredDraft extends StoredAttachment {
+  uploadedByMemberId?: string;
   ownerEditId?: string | undefined;
   preserveOnRestart?: boolean | undefined;
   createdAt: string;
@@ -476,6 +478,7 @@ export class AttachmentFiles {
       mimeType?: string;
       ownerAgentId?: string;
       ownerThreadId?: string | null;
+      uploadedByMemberId?: string;
     },
   ): Effect.fn.Return<StoredGeneratedAttachment, AttachmentOperationError> {
     if ((input.sourcePath === undefined) === (input.bytes === undefined)) {
@@ -519,6 +522,7 @@ export class AttachmentFiles {
           ),
           ...(input.ownerAgentId ? { ownerAgentId: input.ownerAgentId } : {}),
           ...(input.ownerThreadId !== undefined ? { ownerThreadId: input.ownerThreadId } : {}),
+          ...(input.uploadedByMemberId === undefined ? {} : { uploadedByMemberId: input.uploadedByMemberId }),
         };
         yield* writeGeneratedManifestEffect(generatedAttachment);
         yield* this.imageSizes.measure([generatedAttachment]);

@@ -97,3 +97,20 @@ export function storagePlacementPage(
   const last = rows.at(-1);
   return { placements, nextId: rows.length < limit || !last ? null : requiredStringColumn(last, "attachment_id") };
 }
+
+export function attachmentThreadAgentIds(db: DatabaseSync, attachmentId: string): string[] {
+  const suffix = `:${attachmentId}`;
+  return databaseRows(
+    db
+      .prepare(
+        `SELECT DISTINCT thread.agent_id FROM projection_attachments AS placed
+         JOIN projection_threads AS thread
+           ON thread.thread_id = substr(placed.owner_id, 1, instr(placed.owner_id, ':') - 1)
+         WHERE placed.owner_kind = 'thread-message' AND substr(placed.attachment_id, ?) = ?
+           AND placed.attachment_id = placed.owner_id || ?
+           AND thread.thread_id NOT IN (SELECT thread_id FROM projection_channel_contexts)
+           AND thread.thread_id NOT IN (SELECT thread_id FROM projection_messaging_threads WHERE thread_key = ?)`,
+      )
+      .all(-suffix.length, suffix, suffix, REPLY_CONTEXT_THREAD_KEY),
+  ).map((row) => requiredStringColumn(row, "agent_id"));
+}

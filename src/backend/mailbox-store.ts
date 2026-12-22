@@ -59,6 +59,7 @@ import { isEmptyStoredFile, parseStoredJson } from "./atomic-json-file";
 import { routineNameInLimit } from "./database/legacy-conversation-message";
 import { type MailboxRowLookup, mailboxReactionRowKey } from "./database/mailbox-projection";
 import { withTransaction } from "./database/sqlite-transaction";
+import { attachmentThreadAgentIds } from "./database/storage-usage-queries";
 import { type DeliveryTurnStarts, turnStartedAt } from "./delivery-turn-start";
 import { MailboxDeliveryGate } from "./mailbox-delivery-gate";
 import { runIdOrigins } from "./message-run-ids";
@@ -367,6 +368,12 @@ interface IndexedFile {
   order: number;
 }
 
+export interface AttachmentPlaces {
+  draft: { uploadedByMemberId: string | null } | null;
+  messages: { channelId: string | null; messageId: string; agentIds: string[] }[];
+  generated: { agentId: string | null; threadId: string | null; uploadedByMemberId: string | null }[];
+}
+
 export interface MailboxStoredFile {
   attachment: AttachmentSummary;
   path: string;
@@ -579,7 +586,7 @@ export class MailboxStore {
     this: MailboxStore,
     paths: string[],
     data: AttachmentDataInput[],
-    options: { voiceRecording?: boolean; preserveOnRestart?: boolean } = {},
+    options: { voiceRecording?: boolean; preserveOnRestart?: boolean; uploadedByMemberId?: string } = {},
   ): Effect.fn.Return<DraftAttachment[], StoredStateFailure> {
     try {
       if (paths.length + data.length === 0) return [];
@@ -593,6 +600,8 @@ export class MailboxStore {
         .prepareDrafts(paths, data, options)
         .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
       if (options.preserveOnRestart) for (const draft of prepared) draft.preserveOnRestart = true;
+      if (options.uploadedByMemberId !== undefined)
+        for (const draft of prepared) draft.uploadedByMemberId = options.uploadedByMemberId;
       this.#state.drafts.push(...prepared);
       for (const draft of prepared) this.#changes.draftIds.add(draft.id);
       try {
@@ -627,6 +636,7 @@ export class MailboxStore {
       sourcePath: source.path,
       name: source.name,
       mimeType: source.mimeType,
+      ...(draft.uploadedByMemberId === undefined ? {} : { uploadedByMemberId: draft.uploadedByMemberId }),
     });
     yield* this.discardDraft(id);
     return kept;
@@ -4484,8 +4494,40 @@ export class MailboxStore {
     return resolved ? { path: resolved.path, sha256, agentId, threadId } : null;
   }).bind(this);
 
+  attachmentPlaces(id: string): AttachmentPlaces {
+    const draft = this.#state.drafts.find((candidate) => candidate.id === id);
+    const messages = (this.#messageFileIndex().byId.get(id) ?? []).flatMap(({ message }) => {
+      if (!message || !messageFiles(message).some((file) => file.id === id && !file.deletedAt)) return [];
+      const agentIds = new Set(this.#deliveriesOfMessage(message.id).map((delivery) => delivery.recipientAgentId));
+      if (message.sender.kind === "agent") agentIds.add(message.sender.agentId);
+      return [{ channelId: message.channelId ?? null, messageId: message.id, agentIds: [...agentIds] }];
+    });
+    const generated = (this.#generatedFileIndex().byId.get(id) ?? []).flatMap(({ attachment }) =>
+      attachment.deletedAt
+        ? []
+        : [
+            {
+              agentId: attachment.ownerAgentId ?? null,
+              threadId: attachment.ownerThreadId ?? null,
+              uploadedByMemberId: attachment.uploadedByMemberId ?? null,
+            },
+          ],
+    );
+    return { draft: draft ? { uploadedByMemberId: draft.uploadedByMemberId ?? null } : null, messages, generated };
+  }
+
+  attachmentThreadAgentIds(id: string): string[] {
+    return attachmentThreadAgentIds(this.#database.connection, id);
+  }
+
   #storedFile(id: string, includeDeleted = false): IndexedFile | undefined {
     const matches = (file: IndexedFile) => includeDeleted || !file.attachment.deletedAt;
+    return (
+      this.#messageFileIndex().byId.get(id)?.find(matches) ?? this.#generatedFileIndex().byId.get(id)?.find(matches)
+    );
+  }
+
+  #messageFileIndex(): FileIndex {
     this.#keptMessageFiles = extendKeptIndex(
       this.#keptMessageFiles,
       this.#state.messages,
@@ -4494,15 +4536,17 @@ export class MailboxStore {
         for (const attachment of messageFiles(message)) indexFile(index, attachment, message);
       },
     );
-    const sent = this.#keptMessageFiles.index.byId.get(id)?.find(matches);
-    if (sent) return sent;
+    return this.#keptMessageFiles.index;
+  }
+
+  #generatedFileIndex(): FileIndex {
     this.#keptGeneratedFiles = extendKeptIndex(
       this.#keptGeneratedFiles,
       this.#state.generatedAttachments,
       createFileIndex,
       (index, attachment) => indexFile(index, attachment, null),
     );
-    return this.#keptGeneratedFiles.index.byId.get(id)?.find(matches);
+    return this.#keptGeneratedFiles.index;
   }
 
   listStoredFiles(ids?: Iterable<string>): MailboxStoredFile[] {
@@ -4758,6 +4802,7 @@ export class MailboxStore {
       mimeType?: string;
       ownerAgentId?: string;
       ownerThreadId?: string | null;
+      uploadedByMemberId?: string;
     },
   ): Effect.fn.Return<AttachmentSummary, StoredStateFailure> {
     try {
@@ -5487,7 +5532,8 @@ function isStoredGeneratedAttachment(value: unknown): value is StoredGeneratedAt
   if (!isStoredAttachment(value)) return false;
   return (
     (value.ownerAgentId === undefined || isString(value.ownerAgentId)) &&
-    (value.ownerThreadId === undefined || value.ownerThreadId === null || isString(value.ownerThreadId))
+    (value.ownerThreadId === undefined || value.ownerThreadId === null || isString(value.ownerThreadId)) &&
+    (value.uploadedByMemberId === undefined || isString(value.uploadedByMemberId))
   );
 }
 
@@ -5496,6 +5542,7 @@ function isStoredDraft(value: unknown): value is StoredDraft {
     isRecord(value) &&
     isString(value.createdAt) &&
     (value.ownerEditId === undefined || isString(value.ownerEditId)) &&
+    (value.uploadedByMemberId === undefined || isString(value.uploadedByMemberId)) &&
     (value.preserveOnRestart === undefined || typeof value.preserveOnRestart === "boolean") &&
     isStoredAttachment(value)
   );

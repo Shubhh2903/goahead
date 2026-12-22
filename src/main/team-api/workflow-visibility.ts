@@ -9,6 +9,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import type { Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import type { WorkflowFilePlace } from "../../backend/workflows/workflow-run-store";
 import { WorkflowStoreError } from "../../backend/workflows/workflow-store";
 import type { TeamApiAgents, TeamApiWorkflows } from "./dependencies";
 import { HttpError } from "./http-error";
@@ -138,6 +139,19 @@ export async function visibleWorkflowSummariesByIds(
       summaries.push(detail.summary);
   }
   return summaries;
+}
+
+export async function workflowPlaceVisible(
+  viewer: WorkflowViewer,
+  workflows: Pick<TeamApiWorkflows, "get" | "versionGraph">,
+  agents: Pick<TeamApiAgents, "listAgents">,
+  { workflowId, versionId }: WorkflowFilePlace,
+): Promise<boolean> {
+  const [summary] = await visibleWorkflowSummariesByIds(viewer, workflows, agents, [workflowId]);
+  if (!summary) return false;
+  if (versionId === null) return true;
+  const known = new Set(agents.listAgents().map((agent) => agent.id));
+  return workflowGraphVisible(viewer, await runCauseEffect(workflows.versionGraph({ workflowId, versionId })), known);
 }
 
 async function storedWorkflow(workflows: Pick<TeamApiWorkflows, "get">, workflowId: string) {
