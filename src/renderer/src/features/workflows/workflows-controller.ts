@@ -62,6 +62,7 @@ import { webhookFailureCode } from "../../webhook-failure-code";
 import { createGitHubConnector } from "../connectors/github-connector";
 import { unavailableGitHubConnectorPort } from "../connectors/github-connector-port";
 import { workflowCache as cache, type StoredWorkflow } from "./workflow-cache";
+import { createWorkflowCases } from "./workflow-cases-controller";
 import type { WorkflowHost } from "./workflows-port";
 
 const CACHED_WORKFLOWS = 20;
@@ -690,6 +691,15 @@ export function createWorkflowsController(
     write(() => save(edit, queuedOn));
   };
 
+  const savedBase = async (workflowId: string): Promise<WorkflowBase | undefined> => {
+    do {
+      flush();
+      await writes;
+      if (disposed || current !== workflowId || (pending !== undefined && failedSaves > 0)) return undefined;
+    } while (pending !== undefined);
+    return bases.get(workflowId);
+  };
+
   const open = (workflowId: string) => {
     flush();
     closePreview();
@@ -885,6 +895,15 @@ export function createWorkflowsController(
     refreshTimer ??= setTimeout(flushRefresh, REFRESH_DELAY_MS);
   };
 
+  const cases = createWorkflowCases({
+    host,
+    workflow: () => stored()?.detail,
+    savedBase,
+    reload: (workflowId) => {
+      if (workflowId === current) read(workflowId).catch(report);
+    },
+  });
+
   const [spots, setSpots] = createSignal<Readonly<Record<string, WorkflowSpot>>>({});
   const openWorkflowId = createMemo(() => stored()?.detail.summary.id);
   const spotSeenAt = new Map<string, number>();
@@ -980,6 +999,7 @@ export function createWorkflowsController(
   onSettled(() => {
     const stop = host.onChanged((workflowId, agentId) => {
       refresh(workflowId, agentId);
+      cases.changed(workflowId);
       if (workflowId === null) resendSpot();
     });
     const stopFolders = host.onFoldersChanged(readFolders);
@@ -1001,6 +1021,7 @@ export function createWorkflowsController(
       if (refreshTimer !== undefined) clearTimeout(refreshTimer);
       flush();
       keepPendingDeletes();
+      cases.dispose();
       disposed = true;
     };
   });
@@ -1414,6 +1435,9 @@ export function createWorkflowsController(
       if (!host.concurrencySupported()) return undefined;
       return (input: { workflowId: string; limit: number; offset?: number; query?: string }) =>
         host.workflows.queue(input);
+    },
+    get cases() {
+      return cases.view();
     },
     get onExport() {
       if (!host.portableSupported()) return undefined;

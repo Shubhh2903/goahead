@@ -1,6 +1,16 @@
 import type { WorkflowRunStatus } from "@openbot/contracts/ipc";
 import type { AppFormat, AppTranslate } from "@openbot/i18n";
-import { Button, CirclePause, History, Hourglass, LabelTooltipTrigger, LoaderCircle, Play, X } from "@openbot/ui";
+import {
+  Button,
+  CirclePause,
+  History,
+  Hourglass,
+  LabelTooltipTrigger,
+  ListChecks,
+  LoaderCircle,
+  Play,
+  X,
+} from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
@@ -100,6 +110,8 @@ export function WorkflowCanvasHeader(props: {
   runsOpen: boolean;
   onToggleRuns: () => void;
   showRunsButton: boolean;
+  casesOpen: boolean;
+  onToggleCases?: (() => void) | undefined;
   step: HudStep | undefined;
   paused: boolean;
   onResume?: (() => void) | undefined;
@@ -194,6 +206,23 @@ export function WorkflowCanvasHeader(props: {
           </Show>
         </div>
         {props.people}
+        <Show when={props.previewing ? undefined : props.onToggleCases}>
+          {(toggle) => (
+            <div class="wfn-hud">
+              <Button
+                variant="ghost"
+                size="sm"
+                class="wfn-hud-button wfn-runs-hud-button wfn-cases-hud-button"
+                aria-label={t("workflow.cases.title")}
+                aria-expanded={props.casesOpen ? "true" : "false"}
+                onClick={() => toggle()()}
+              >
+                <ListChecks aria-hidden="true" />
+                <span class="wfn-cases-hud-label">{t("workflow.cases.title")}</span>
+              </Button>
+            </div>
+          )}
+        </Show>
         <Show when={!props.previewing && props.showRunsButton}>
           <div class="wfn-hud">
             <Button
