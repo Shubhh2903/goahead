@@ -30,6 +30,7 @@ import { type MarkdownPreviewPart, markdownPreviewSeries } from "@/features/chat
 import { loadMermaidDiagram, useMermaidDiagram } from "@/features/chat/model/mermaid-diagrams";
 import { webLink } from "@/features/chat/model/message-file-target";
 import { textPreviewParts } from "@/features/chat/model/text-preview-parts";
+import { ReportEvidenceEntry } from "@/features/evidence/components/report-evidence-entry";
 import { ChartView, chartScrolls, clearChartTooltips } from "@/shared/components/chart-view";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
@@ -139,6 +140,7 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
   };
   const codeText = shownPart ? entry.source.slice(shownPart.start, shownPart.end) : "";
   const file = entry.file;
+  const [evidenceHeight, setEvidenceHeight] = useState(0);
 
   const select = (next: PreviewView) => {
     if (next === view) return;
@@ -221,7 +223,7 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
             source={entry.source}
             remoteContent={remoteContent}
             looseTables={entry.looseTables === true}
-            insets={{ top: headerBottom, bottom: insets.bottom }}
+            insets={{ top: headerBottom, bottom: insets.bottom + evidenceHeight }}
           />
         ) : entry.kind === "chart" ? (
           <ChartPreview
@@ -276,6 +278,15 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
             </Typography.Paragraph>
           </ChatGlassButton>
         </View>
+      ) : null}
+      {view === "preview" && entry.kind === "markdown" && entry.report ? (
+        <ReportEvidenceEntry
+          {...entry.report}
+          name={title}
+          bottom={insets.bottom + PART_BAR_OFFSET}
+          fallbackBackground={fieldBackground}
+          onHeight={setEvidenceHeight}
+        />
       ) : null}
       {view === "code" && partCount > 1 ? (
         <View

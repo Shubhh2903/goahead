@@ -307,6 +307,22 @@ export const queryKeys = {
     ...(scope[0] ?? []),
     ...(scope[1] === undefined ? [] : [scope[1]]),
   ],
+  reportEvidence: (...scope: [QueryScope, string] | []) => [
+    "report-evidence",
+    ...(scope[0] ?? []),
+    ...(scope[1] === undefined ? [] : [scope[1]]),
+  ],
+  reportClaims: (scope: QueryScope, serverId: string, attachmentId: string) => [
+    ...queryKeys.reportEvidence(scope, serverId),
+    attachmentId,
+    "claims",
+  ],
+  reportPassage: (scope: QueryScope, serverId: string, attachmentId: string, claimId: string) => [
+    ...queryKeys.reportEvidence(scope, serverId),
+    attachmentId,
+    "passage",
+    claimId,
+  ],
   attentionQueue: (scope: QueryScope, serverId: string) => ["attention-queue", ...scope, serverId],
   agentTasks: (scope: QueryScope, serverId: string, agentId: string) => [
     ...queryKeys.serverTasks(scope, serverId),
