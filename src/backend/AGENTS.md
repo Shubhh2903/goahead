@@ -27,7 +27,7 @@ of something remote — which is what makes the first section below non-negotiab
 
 Each migration is one file in `migrations/`: `<4-digit version>-<name>.ts`, which exports
 `migration` with the same `version` and `name`. `migrations/registry.ts` lists them in order.
-`bun run check:migrations` (CI job Check) compares the folder with the newest `v*` release tag:
+`bun run check:migrations` (`release:preflight` runs it) compares the folder with the newest `v*` release tag:
 
 - A file that the tag has must not change, move or go away. `registry.ts` and the `migration.ts`
   type are the only exceptions. This includes helpers in a migration file and `runtime-values.ts`.
