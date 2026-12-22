@@ -65,6 +65,7 @@ export interface AppPort {
     OpenBotDesktopApi["marketplace"],
     "onOpenListing" | "takePendingListing" | "onOpenMcpInstall" | "takePendingMcpInstall"
   >;
+  decisions: Pick<OpenBotDesktopApi["decisions"], "onOpen" | "takePending" | "openInMainWindow">;
   emailLinks: Pick<OpenBotDesktopApi["emailLinks"], "onOpen" | "takePending" | "openInMainWindow">;
   servers: Pick<
     OpenBotDesktopApi["servers"],

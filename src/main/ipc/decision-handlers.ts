@@ -1,3 +1,4 @@
+import { type DecisionInboxTarget, decisionInboxTarget } from "@openbot/contracts/decision-inbox";
 import { isWorkflowBuilderAgentId } from "@openbot/contracts/ipc";
 import {
   DECISION_INBOX_CAPABILITY,
@@ -14,7 +15,7 @@ import { readDecisionPage } from "../../backend/decision-inbox";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { WorkflowsHandle } from "../../backend/workflows/workflows";
 import type { RemoteServerManager } from "../remote-server-manager";
-import type { IpcGroupHandlers } from "./define-ipc-group";
+import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { scopedHandler } from "./scoped-handler";
 
 const LOCAL_PERSON = { serverId: "local", personId: "local" };
@@ -24,12 +25,22 @@ export interface DecisionIpcDependencies {
   service: Pick<AgentService, "listAgents" | "pendingDecisions">;
   workflows: Pick<WorkflowsHandle, "approvalWaits" | "listWithGraphs">;
   remoteServers: Pick<RemoteServerManager, "request" | "supportsCapability">;
+  takePending: () => DecisionInboxTarget | null;
+  openInMainWindow: (target: DecisionInboxTarget) => void;
+}
+
+function parseDecisionInboxTarget(value: unknown): DecisionInboxTarget {
+  const target = decisionInboxTarget(value);
+  if (!target) throw new Error("Invalid decision inbox target.");
+  return target;
 }
 
 export function decisionIpcHandlers({
   service,
   workflows,
   remoteServers,
+  takePending,
+  openInMainWindow,
 }: DecisionIpcDependencies): Pick<IpcGroupHandlers, "decisions"> {
   const localAgentIds = () =>
     new Set(
@@ -89,6 +100,8 @@ export function decisionIpcHandlers({
           );
         },
       }),
+      takePending: handler(takePending),
+      openInMainWindow: payloadHandler(parseDecisionInboxTarget, openInMainWindow),
     },
   };
 }

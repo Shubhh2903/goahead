@@ -1797,6 +1797,12 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         complete: true,
         observedAt: new Date().toISOString(),
       }),
+      takePending: async () => null,
+      openInMainWindow: async () => undefined,
+      onOpen: (listener) => {
+        void listener;
+        return () => undefined;
+      },
     },
     backgroundProcesses: {
       list: async () => clone(backgroundProcesses),

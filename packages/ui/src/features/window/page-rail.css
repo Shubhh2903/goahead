@@ -144,6 +144,24 @@
   box-shadow: 0 0 0 2px var(--openbot-bg-frame);
 }
 
+.window-rail-count {
+  position: absolute;
+  top: var(--openbot-space-0-5);
+  inset-inline-end: var(--openbot-space-0-5);
+  display: grid;
+  min-width: var(--openbot-space-4);
+  height: var(--openbot-space-4);
+  box-sizing: border-box;
+  place-items: center;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-badge-new);
+  padding: 0 var(--openbot-space-1);
+  color: var(--openbot-text-on-accent);
+  font-size: var(--openbot-glyph-sm);
+  font-weight: var(--openbot-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
 .account-usage-popover.window-rail-usage-card {
   display: flex;
   overflow: hidden;

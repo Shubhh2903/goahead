@@ -1,3 +1,4 @@
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentAccessLevels,
   applyWorkflowFolderAction,
@@ -28,7 +29,7 @@ import {
 } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import type { AppTextKey } from "@openbot/i18n";
 import { toast } from "@openbot/ui";
-import type { WorkflowCanvasProps } from "@openbot/ui/features/workflows/WorkflowCanvas";
+import type { WorkflowCanvasProps, WorkflowStepFocus } from "@openbot/ui/features/workflows/WorkflowCanvas";
 import { showWorkflowDeleteToast } from "@openbot/ui/features/workflows/WorkflowDeleteUndoToast";
 import type { WorkflowCanvasTabs } from "@openbot/ui/features/workflows/WorkflowTabs";
 import type { WorkflowBuild } from "@openbot/ui/features/workflows/workflow-build";
@@ -102,8 +103,15 @@ const FAILURE_CODES = {
   rotate_webhook_secret: "update_failed",
 } as const satisfies Record<WorkflowAnalyticsAction, string>;
 
+export interface WorkflowStepRequest {
+  stepId: string;
+  runId: string | null;
+  missing: () => void;
+}
+
 export interface WorkflowRequest {
   workflowId: () => string | undefined;
+  step?: (() => WorkflowStepRequest | undefined) | undefined;
   taken: () => void;
 }
 
@@ -279,6 +287,9 @@ export function createWorkflowsController(
     });
   if (visited) setBase(visited.detail);
   let limit = RUN_PAGE;
+  let heldRun: { workflowId: string; runId: string } | undefined;
+  let stepRequests = 0;
+  const [stepFocus, setStepFocus] = createSignal<WorkflowStepFocus>();
   let disposed = false;
   let pending: { workflowId: string; graph: WorkflowGraph } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -483,10 +494,18 @@ export function createWorkflowsController(
     return next;
   };
 
+  const readRuns = async (workflowId: string): Promise<WorkflowRunPage> => {
+    const page = await host.workflows.runs({ workflowId, limit });
+    const held = heldRun;
+    if (held?.workflowId !== workflowId || page.runs.some((entry) => entry.run.id === held.runId)) return page;
+    const run = await host.workflows.run(held.runId).catch(() => undefined);
+    return run ? { ...page, runs: [...page.runs, run] } : page;
+  };
+
   const readDetail = (workflowId: string) =>
     Promise.all([
       host.workflows.get(workflowId),
-      host.workflows.runs({ workflowId, limit }),
+      readRuns(workflowId),
       host.workflows.versions(workflowId),
       readGitHubHistory(workflowId),
     ]);
@@ -521,6 +540,34 @@ export function createWorkflowsController(
     const known = cached(workflowId);
     if (known) show(known);
     await readOpening(workflowId, ticket, listed);
+  };
+
+  const waitingStep = async (workflowId: string, step: WorkflowStepRequest) => {
+    const waits = (entry: WorkflowStep) => entry.id === step.stepId && entry.status === "approval";
+    if (step.runId === null) {
+      const page = await host.workflows.runs({ workflowId, limit: INPUT_LIMITS.workflowRunsPage });
+      const found = page.soloSteps.find(waits);
+      return found && { nodeId: found.nodeId, run: null };
+    }
+    const detail = await host.workflows.run(step.runId);
+    const found = detail.run.workflowId === workflowId ? detail.steps.find(waits) : undefined;
+    return found && { nodeId: found.nodeId, run: detail.run.number };
+  };
+
+  const openStep = async (workflowId: string, step: WorkflowStepRequest) => {
+    const request = ++stepRequests;
+    const superseded = () => disposed || request !== stepRequests || current !== workflowId;
+    const found = await waitingStep(workflowId, step).catch(() => undefined);
+    if (superseded()) return;
+    if (found && step.runId === null) limit = INPUT_LIMITS.workflowRunsPage;
+    if (found && step.runId !== null) heldRun = { workflowId, runId: step.runId };
+    const detail = found && (await read(workflowId));
+    if (superseded()) return;
+    if (!found || !detail?.graph.nodes.some((node) => node.id === found.nodeId)) {
+      step.missing();
+      return;
+    }
+    setStepFocus({ key: request, workflowId, stepId: step.stepId, nodeId: found.nodeId, run: found.run });
   };
 
   const loadAfterWrites = (task: () => Promise<unknown>) => {
@@ -967,6 +1014,7 @@ export function createWorkflowsController(
   const openFirst = async () => {
     const ticket = ++opens;
     const asked = untrack(() => requested?.workflowId());
+    const step = untrack(() => requested?.step?.());
     const remembered = hostKey === undefined ? undefined : readLastWorkflow(hostKey);
     const known = asked ?? (current === "" ? remembered : current);
     if (known !== undefined) {
@@ -975,7 +1023,11 @@ export function createWorkflowsController(
       limit = RUN_PAGE;
       const shown = cached(known);
       if (shown && stored()?.detail.summary.id !== known) show(shown);
-      if (await readOpening(known, ticket)) return;
+      const opened = await readOpening(known, ticket);
+      if (disposed || ticket !== opens) return;
+      if (step && opened) await openStep(known, step);
+      else step?.missing();
+      if (step || opened) return;
     }
     if (disposed || ticket !== opens) return;
     const list = library ?? (await host.workflows.list());
@@ -999,14 +1051,24 @@ export function createWorkflowsController(
     () => requested?.workflowId(),
     (workflowId) => {
       if (workflowId === undefined || (current === "" && !untrack(none))) return;
+      const step = untrack(() => requested?.step?.());
       requested?.taken();
-      if (workflowId === current) return;
+      if (workflowId === current) {
+        if (step) loadAfterWrites(() => openStep(workflowId, step));
+        return;
+      }
       flush();
       closePreview();
       loadAfterWrites(async () => {
         const before = opens;
         const list = await host.workflows.list();
-        if (opens === before && list.some((summary) => summary.id === workflowId)) await load(workflowId, list);
+        if (opens !== before) return;
+        if (!list.some((summary) => summary.id === workflowId)) {
+          step?.missing();
+          return;
+        }
+        await load(workflowId, list);
+        if (step && current === workflowId) await openStep(workflowId, step);
       });
     },
   );
@@ -1178,6 +1240,9 @@ export function createWorkflowsController(
     },
     get runs() {
       return stored()?.runs ?? EMPTY_WORKFLOW_RUN_VIEW;
+    },
+    get stepFocus() {
+      return stepFocus();
     },
     get versions() {
       return stored()?.versions ?? [];

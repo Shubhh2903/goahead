@@ -251,10 +251,19 @@ import {
 import { type TidyUnit, tidyLayout } from "./workflow-tidy";
 import { DrawArt, ShapesArt, StickyArt } from "./workflow-tool-art";
 
+export interface WorkflowStepFocus {
+  key: number;
+  workflowId: string;
+  stepId: string;
+  nodeId: string;
+  run: number | null;
+}
+
 export interface WorkflowCanvasProps {
   workflow: WorkflowDetail;
   resetKey?: number | undefined;
   runs: WorkflowRunView;
+  stepFocus?: WorkflowStepFocus | undefined;
   features: WorkflowFeatures;
   catalogs: WorkflowCatalogs;
   github?: WorkflowGitHubCanvas | undefined;
@@ -795,7 +804,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     const viewed = props.runs.runs.find((entry) => entry.run.number === number);
     return viewed && isOpenRun(viewed) ? viewed : activeRun(props.runs);
   });
-  const runIndex = createMemo(() => indexRunView(props.runs, openRun()?.run.id));
+  const runIndex = createMemo(() => indexRunView(props.runs, openRun()?.run.id, props.stepFocus?.stepId));
 
   const [strokes, setStrokes] = createSignal<readonly Stroke[]>(initial.strokes);
   const [ink, setInk] = createStore<{ sketch: Stroke | null; erasing: readonly string[]; eraser: WfnPoint | null }>({
@@ -2816,6 +2825,24 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     reveal(id);
     slot(id)?.querySelector<HTMLElement>("[data-node-id]")?.focus({ preventScroll: true });
   };
+
+  const stepFocus = createMemo(() =>
+    props.stepFocus?.workflowId === props.workflow.summary.id ? props.stepFocus : undefined,
+  );
+  let focusedStep: number | undefined;
+  createEffect(stepFocus, (focus) => {
+    if (!focus || focus.key === focusedStep) return;
+    focusedStep = focus.key;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        board.view(focus.run);
+        cameraMoved = true;
+        showNode(focus.nodeId);
+        slot(focus.nodeId)?.querySelector<HTMLElement>("[data-node-id]")?.focus({ preventScroll: true });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  });
 
   const nextNode = (id: string, step: 1 | -1) => {
     const order = live()

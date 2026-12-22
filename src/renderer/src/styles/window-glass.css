@@ -280,7 +280,14 @@
 
 :root[data-openbot-window-glass]
   .app-window
-  :is(.schedule-pane, .agent-usage, .tasks-page, .workflows-notice, .settings-page-content .agent-files-view) {
+  :is(
+    .decisions-page,
+    .schedule-pane,
+    .agent-usage,
+    .tasks-page,
+    .workflows-notice,
+    .settings-page-content .agent-files-view
+  ) {
   background: transparent;
 }
 

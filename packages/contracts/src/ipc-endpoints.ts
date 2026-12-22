@@ -24,6 +24,7 @@ import type {
   CreditTransferRequest,
 } from "./credits";
 import type { CustomServerCheckoutRequest, CustomServerCheckoutResult } from "./custom-server-plans";
+import type { DecisionInboxTarget } from "./decision-inbox";
 import type { EmailLink } from "./email-links";
 import type {
   ExtensionSignInAnswer,
@@ -1288,6 +1289,9 @@ export const IPC_ENDPOINTS = {
   },
   decisions: {
     list: scopedRequest<DecisionListInput, DecisionPage | null, "required">()("decisions:list"),
+    takePending: request<undefined, DecisionInboxTarget | null>()("decisions:take-pending"),
+    openInMainWindow: request<DecisionInboxTarget, void>()("decisions:open-in-main-window"),
+    open: event<DecisionInboxTarget>()("decisions:open"),
   },
   backgroundProcesses: {
     list: scopedQuery<BackgroundProcess[] | null, "required">()("background-processes:list"),

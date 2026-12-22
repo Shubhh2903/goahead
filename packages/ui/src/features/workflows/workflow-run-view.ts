@@ -64,7 +64,11 @@ export function isOpenRun(entry: WorkflowRunDetail): boolean {
   return OPEN_RUN_STATUSES.includes(entry.run.status);
 }
 
-export function indexRunView(view: WorkflowRunView, focusRunId?: string): ReadonlyMap<string, WorkflowNodeRunState> {
+export function indexRunView(
+  view: WorkflowRunView,
+  focusRunId?: string,
+  focusStepId?: string,
+): ReadonlyMap<string, WorkflowNodeRunState> {
   const numbers = new Map(view.runs.map((entry) => [entry.run.id, entry.run.number]));
   const all = [...view.runs.flatMap((entry) => entry.steps), ...view.soloSteps];
   all.sort((left, right) => -byStartNewestFirst(left, right) || left.attempt - right.attempt);
@@ -80,6 +84,9 @@ export function indexRunView(view: WorkflowRunView, focusRunId?: string): Readon
     if (step.status === "running" && step.startedAt)
       pending.set(step.nodeId, [...(pending.get(step.nodeId) ?? []), { id: step.id, at: step.startedAt }]);
   }
+  const focusStep = all.find((step) => step.id === focusStepId && step.status === "approval");
+  if (focusStep && (focusStep.runId === null || focusStep.runId === focused?.run.id))
+    shown.set(focusStep.nodeId, focusStep);
   const index = new Map<string, WorkflowNodeRunState>();
   for (const [nodeId, step] of shown) {
     index.set(nodeId, {

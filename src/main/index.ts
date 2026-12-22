@@ -1229,7 +1229,13 @@ function registerIpcHandlers({
     ...sharedTableIpcHandlers({ service, remoteServers }),
     ...routineIpcHandlers({ service, remoteServers, workflows }),
     ...routineFlowIpcHandlers({ routineFlows: routineFlows.runtime }),
-    ...decisionIpcHandlers({ service, workflows, remoteServers }),
+    ...decisionIpcHandlers({
+      service,
+      workflows,
+      remoteServers,
+      takePending: () => takePendingDeepLink("decisions")?.target ?? null,
+      openInMainWindow: (target) => acceptDeepLink({ kind: "decisions", target }),
+    }),
     ...workflowIpcHandlers({
       workflows,
       builder: service,
@@ -1608,6 +1614,8 @@ function sendDeepLink(window: BrowserWindow, link: RendererDeepLink): boolean {
       return sendToRenderer(window, IPC_ENDPOINTS.marketplace.openListing, link.link);
     case "email":
       return sendToRenderer(window, IPC_ENDPOINTS.emailLinks.open, link.link);
+    case "decisions":
+      return sendToRenderer(window, IPC_ENDPOINTS.decisions.open, link.target);
     case "mcp-install":
       return sendToRenderer(window, IPC_ENDPOINTS.marketplace.openMcpInstall, link.request);
   }

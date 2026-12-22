@@ -34,6 +34,8 @@ import { CreditModelsProvider, createCreditModels } from "./features/credits/cre
 import { CustomAgentsProvider } from "./features/custom-agents/custom-agents-context";
 import { CustomProvidersProvider } from "./features/custom-providers/custom-providers-context";
 import { ProviderDetectionProvider } from "./features/custom-providers/provider-detection-context";
+import { DecisionReviewProvider } from "./features/decisions/decision-review-context";
+import { DecisionsProvider } from "./features/decisions/decisions-context";
 import { DynamicIslandBridge } from "./features/dynamic-island/dynamic-island-bridge";
 import { DynamicIslandProvider } from "./features/dynamic-island/dynamic-island-context";
 import { MessagingThreadsProvider } from "./features/messaging-threads/messaging-threads-context";
@@ -177,22 +179,26 @@ function ScopedProviders(props: ParentProps<ScopedConversationProps>): JSX.Eleme
                         <ConversationProvider>
                           <BrowserTabsProvider>
                             <SidebarProvider>
-                              <NavigationProvider>
-                                <ServerSelectionProvider>
-                                  <AgentActionsProvider>
-                                    <ServerScopeProvider>
-                                      <Show when={activeServer()}>
-                                        <AgentEventBridge />
-                                      </Show>
-                                      <Show when={!platform.secondaryWindow}>
-                                        <DynamicIslandBridge />
-                                        <ServerBrowserWindowBridge />
-                                      </Show>
-                                      <WrappedProvider>{props.children}</WrappedProvider>
-                                    </ServerScopeProvider>
-                                  </AgentActionsProvider>
-                                </ServerSelectionProvider>
-                              </NavigationProvider>
+                              <DecisionsProvider>
+                                <NavigationProvider>
+                                  <DecisionReviewProvider>
+                                    <ServerSelectionProvider>
+                                      <AgentActionsProvider>
+                                        <ServerScopeProvider>
+                                          <Show when={activeServer()}>
+                                            <AgentEventBridge />
+                                          </Show>
+                                          <Show when={!platform.secondaryWindow}>
+                                            <DynamicIslandBridge />
+                                            <ServerBrowserWindowBridge />
+                                          </Show>
+                                          <WrappedProvider>{props.children}</WrappedProvider>
+                                        </ServerScopeProvider>
+                                      </AgentActionsProvider>
+                                    </ServerSelectionProvider>
+                                  </DecisionReviewProvider>
+                                </NavigationProvider>
+                              </DecisionsProvider>
                             </SidebarProvider>
                           </BrowserTabsProvider>
                         </ConversationProvider>
