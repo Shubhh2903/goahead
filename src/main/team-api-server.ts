@@ -747,6 +747,7 @@ import { routeProviders } from "./team-api/route-providers";
 import { routePushNotifications } from "./team-api/route-push-notifications";
 import { routeRemoteChatContent } from "./team-api/route-remote-chat-content";
 import { routeRemoteScreen } from "./team-api/route-remote-screen";
+import { routeReportEvidence } from "./team-api/route-report-evidence";
 import { routeRoutineCalendar, routeRoutineCalendarWorkflows } from "./team-api/route-routine-calendar";
 import { routeRoutineCheckScripts } from "./team-api/route-routine-check-scripts";
 import { routeRoutineEndTimes } from "./team-api/route-routine-end-times";
@@ -2102,6 +2103,7 @@ export class TeamApiServer {
         )) === "handled"
       )
         return;
+      if ((await routeReportEvidence(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routePhoneFeedback(context, this.#options.agents)) === "handled") return;
       if ((await routeMessagePins(context, this.#options.agents, this.#options.agentTasks, hidden)) === "handled")
         return;

@@ -25,6 +25,12 @@ export interface ResolvedWorkspaceFile extends ResolvedSharedFile {
   insideWorkspace: boolean;
 }
 
+export const REPORT_EVIDENCE_FILE = ".openbot-report-evidence.json";
+
+function isReportEvidenceFile(path: string): boolean {
+  return basename(path).toLowerCase() === REPORT_EVIDENCE_FILE;
+}
+
 const LOCATION_SUFFIX = /(?::\d+(?::\d+)?|#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?)$/u;
 
 function withoutSlashBeforeDrive(path: string): string {
@@ -107,6 +113,7 @@ export const resolveSharedFile = Effect.fn("Workspace.resolveSharedFile")(functi
   if (!writtenInside && !isWithin(sharedRoot, resolvedPath)) {
     return yield* attachmentFailure(new Error(sourceText("error.backend.sharedFileOutside")));
   }
+  if (isReportEvidenceFile(resolvedPath)) return yield* refuse("missing", sourceText("error.backend.fileGone"));
   const metadata = yield* attachmentCall(() => stat(resolvedPath));
   if (metadata.isDirectory() && !options.allowDirectory) {
     return yield* refuse("not-file", sourceText("error.backend.pathIsFolder"));
@@ -182,7 +189,7 @@ const resolveWorkspacePath = Effect.fn("Workspace.resolveWorkspacePath")(functio
     isWithin(workspaceRoot, resolvedPath) || (options.allowRoot === true && resolvedPath === workspaceRoot);
   const allowedRoots = insideWorkspace || options.allowOutside ? [] : yield* readAllowedRoots;
   const mayAccess = accessCheck(workspaceRoot, allowedRoots, options);
-  if (!insideWorkspace && !mayAccess(resolvedPath)) {
+  if ((!insideWorkspace && !mayAccess(resolvedPath)) || isReportEvidenceFile(resolvedPath)) {
     return yield* refuse("outside", sourceText("error.backend.workspaceFileOutside"), memberMessage);
   }
   const metadata = yield* attachmentCall(() => stat(resolvedPath));
@@ -322,7 +329,7 @@ export const listWorkspaceDirectory = Effect.fn("Workspace.listWorkspaceDirector
   );
   const candidates: { name: string; kind: WorkspaceDirectoryEntry["kind"] }[] = [];
   for (const dirent of dirents) {
-    if (dirent.name.includes("\\")) continue;
+    if (dirent.name.includes("\\") || isReportEvidenceFile(dirent.name)) continue;
     const entry = links.get(dirent.name) ?? dirent;
     if (entry.isDirectory() || entry.isFile())
       candidates.push({ name: dirent.name, kind: entry.isDirectory() ? "directory" : "file" });

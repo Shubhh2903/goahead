@@ -235,6 +235,8 @@ type TeamApiAgentMethods = Pick<
   | "pendingPrompts"
   | "attentionQueue"
   | "pendingDecisions"
+  | "listReportEvidence"
+  | "readReportPassage"
   | "respondToPrompt"
   | "respondToApproval"
   | "respondToMediaApproval"

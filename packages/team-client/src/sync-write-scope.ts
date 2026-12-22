@@ -127,6 +127,7 @@ import { PUSH_NOTIFICATION_THREADS_ROUTES } from "@openbot/contracts/team-protoc
 import { PUSH_NOTIFICATION_VOICE_CALL_ROUTES } from "@openbot/contracts/team-protocol/push-notification-voice-call-v1";
 import { ANDROID_PUSH_NOTIFICATIONS_ROUTES } from "@openbot/contracts/team-protocol/push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_ROUTES } from "@openbot/contracts/team-protocol/push-notifications-v1";
+import { REPORT_EVIDENCE_ROUTES } from "@openbot/contracts/team-protocol/report-evidence-v1";
 import { ROUTINE_CALENDAR_PAGE_ROUTE } from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
 import { ROUTINE_CALENDAR_ROUTES } from "@openbot/contracts/team-protocol/routine-calendar-v1";
 import { ROUTINE_CALENDAR_WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/routine-calendar-workflows-v1";
@@ -363,6 +364,8 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   PENDING_PROMPTS_ROUTES.list,
   ATTENTION_QUEUE_ROUTES.list,
   DECISION_INBOX_ROUTES.list,
+  REPORT_EVIDENCE_ROUTES.list,
+  REPORT_EVIDENCE_ROUTES.passage,
   WORKFLOWS_ROUTES.list,
   WORKFLOWS_ROUTES.get,
   WORKFLOWS_ROUTES.runs,

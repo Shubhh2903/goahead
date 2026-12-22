@@ -768,6 +768,16 @@ already obey agent access. `workflows-changed` goes to each member with `workflo
 ID and, for a member who can see the agent that made the change, the agent ID. It does not say that a
 decision exists. A client joins a burst of events into one read.
 
+The optional `report-evidence-v1` capability (protocol 10 only) adds `POST /v1/report-evidence/list` and
+`POST /v1/report-evidence/passage`. A client sends a report attachment ID and an opaque claim ID, never a path. The
+host checks the access to the agent that made the report first. The list returns the claims that the agent registered
+and the origin chat or thread. It is empty for a report with no evidence and for a report that the member may not
+read. The passage read opens the current source file and returns `passage-found`, `source-changed`, `unverified` or
+`unavailable`. `passage-found` says that the file bytes are the same and the passage is on its lines; it does not say
+that the claim is true. A deleted, missing or restricted source always gives `unavailable`, with no file name.
+`src/backend/report-evidence.ts` makes and reads the anchors. They are in `.openbot-report-evidence.json` beside the
+stored report copy, with positions and digests and no source text. File reads and folder lists refuse that file.
+
 The optional `routine-calendar-pages-v1` capability (protocol 10 only) adds
 `POST /v1/routine-calendar/page`. The client sends `from`, `to`, `kind`, an optional IANA `timeZone`
 (UTC by default) and, for the next page, the opaque `cursor` from `next`. The start is inclusive.

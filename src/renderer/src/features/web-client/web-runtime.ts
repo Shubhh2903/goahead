@@ -269,6 +269,11 @@ import {
   PROVIDER_MODEL_SOURCE_CAPABILITY,
   PROVIDER_MODEL_SOURCE_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-model-source-v1";
+import {
+  REPORT_EVIDENCE_CAPABILITY,
+  type ReportEvidenceList,
+  type ReportEvidencePassage,
+} from "@openbot/contracts/team-protocol/report-evidence-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
 import {
   decodeServerSafeModeReason,
@@ -361,6 +366,8 @@ import {
   deleteAgent,
   discardAttachmentDraft,
   interruptAgentTurn,
+  listReportEvidence,
+  readReportPassage,
   reorderQueue,
   respondToBrowserSecret,
   respondToBrowserTakeover,
@@ -587,6 +594,8 @@ export interface WebWorkspaceRuntime {
     cursor?: string,
     includeSideThreads?: boolean,
   ): Promise<ConversationSearchPage>;
+  listReportEvidence?: (attachmentId: string) => Promise<ReportEvidenceList | null>;
+  readReportPassage?: (attachmentId: string, claimId: string) => Promise<ReportEvidencePassage | null>;
   searchFiles?: (query: string, cursor?: string) => Promise<ConversationFileSearchPage>;
   dispose(options?: { sessionsEnded?: boolean }): Promise<void>;
 }
@@ -2417,6 +2426,16 @@ export function createWebWorkspaceRuntime(
         return { agentId: item.agentId, message: item.message };
       });
       return { results, total: value.total, nextCursor: value.nextCursor };
+    },
+    async listReportEvidence(attachmentId) {
+      if (!capabilities.includes(REPORT_EVIDENCE_CAPABILITY)) return null;
+      return runTeamEffect(listReportEvidence(teamApi, { attachmentId }).pipe(Effect.mapError((error) => error.cause)));
+    },
+    async readReportPassage(attachmentId, claimId) {
+      if (!capabilities.includes(REPORT_EVIDENCE_CAPABILITY)) return null;
+      return runTeamEffect(
+        readReportPassage(teamApi, { attachmentId, claimId }).pipe(Effect.mapError((error) => error.cause)),
+      );
     },
     async searchFiles(query, cursor) {
       if (!capabilities.includes(CONVERSATION_FILE_SEARCH_CAPABILITY))

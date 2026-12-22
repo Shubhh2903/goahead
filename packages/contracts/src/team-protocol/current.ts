@@ -286,6 +286,7 @@ import { QUIET_TURN_CAPABILITY } from "./quiet-turn-v1";
 import { TEAM_REASONING_EFFORTS_CAPABILITY } from "./reasoning-efforts-v1";
 import { TEAM_PERSISTENT_REASONING_CAPABILITY } from "./reasoning-efforts-v2";
 import { REMOTE_CHAT_CONTENT_CAPABILITY } from "./remote-chat-content-v1";
+import { REPORT_EVIDENCE_CAPABILITY } from "./report-evidence-v1";
 import { teamRoutePathname } from "./route-pathname";
 import { ROUTINE_CALENDAR_PAGES_CAPABILITY } from "./routine-calendar-pages-v1";
 import { ROUTINE_CALENDAR_CAPABILITY } from "./routine-calendar-v1";
@@ -1194,6 +1195,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [EMAIL_SENT_RECIPIENT_CAPABILITY, V10],
   [ROUTINE_CALENDAR_PAGES_CAPABILITY, V10],
   [DECISION_INBOX_CAPABILITY, V10],
+  [REPORT_EVIDENCE_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 /**

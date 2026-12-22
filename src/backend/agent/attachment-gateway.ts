@@ -20,9 +20,11 @@ import {
 } from "../attachment-effects";
 import { fsPromisesWithoutAsarArchives } from "../fs-without-asar-archives";
 import type { GeneratedAttachmentSource, MailboxStore } from "../mailbox-store";
+import { acceptsReportEvidence, writeReportEvidence } from "../report-evidence";
 import { isWithin, rebaseLegacyWorkspacePath, sharedPathFromInput, workspacePathFromInput } from "../workspace-paths";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { type AgentLibraryFolders, placeInLibraryFolder } from "./library-folder-tools";
+import type { ReportEvidenceArgument } from "./report-evidence-tool";
 import { type OpenBotToolResponse, openBotToolResult } from "./routine-tools";
 import { ToolOperationFailed, toToolOperationFailed } from "./tool-operation";
 import { effectiveAgentFolders } from "./workspace-sandbox";
@@ -51,6 +53,7 @@ export interface AttachmentGatewayOptions {
   conversation: ConversationRuntime;
   mailbox: MailboxStore;
   sharedRoot: string;
+  privateDataPath: string;
   libraryFolders?: AgentLibraryFolders | null;
   hooks: AttachmentGatewayHooks;
 }
@@ -59,6 +62,7 @@ export class AttachmentGateway {
   readonly #conversation: ConversationRuntime;
   readonly #mailbox: MailboxStore;
   readonly #sharedRoot: string;
+  readonly #privateDataPath: string;
   readonly #libraryFolders: AgentLibraryFolders | null;
   readonly #hooks: AttachmentGatewayHooks;
   readonly #inFlight = new Map<string, Deferred.Deferred<OpenBotToolResponse, AttachmentOperationError>>();
@@ -67,6 +71,7 @@ export class AttachmentGateway {
     this.#conversation = options.conversation;
     this.#mailbox = options.mailbox;
     this.#sharedRoot = options.sharedRoot;
+    this.#privateDataPath = options.privateDataPath;
     this.#libraryFolders = options.libraryFolders ?? null;
     this.#hooks = options.hooks;
   }
@@ -136,12 +141,15 @@ export class AttachmentGateway {
     paths: string[],
     messageId: string,
     folder?: string,
+    evidence?: ReportEvidenceArgument,
   ) {
     const inFlight = this.#inFlight.get(messageId);
     if (inFlight) return yield* Deferred.await(inFlight);
     const completion = Deferred.makeUnsafe<OpenBotToolResponse, AttachmentOperationError>();
     this.#inFlight.set(messageId, completion);
-    const exit = yield* Effect.exit(this.#attachFilesToResponse(senderAgentId, params, paths, messageId, folder));
+    const exit = yield* Effect.exit(
+      this.#attachFilesToResponse(senderAgentId, params, paths, messageId, folder, evidence),
+    );
     yield* Deferred.done(completion, exit);
     if (this.#inFlight.get(messageId) === completion) this.#inFlight.delete(messageId);
     return yield* exit;
@@ -261,11 +269,16 @@ export class AttachmentGateway {
     paths: string[],
     messageId: string,
     folder: string | undefined,
+    evidence: ReportEvidenceArgument | undefined,
   ): Effect.fn.Return<OpenBotToolResponse, AttachmentOperationError> {
     const publicThreadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
     const snapshot = this.#conversation.ensureSnapshot(senderAgentId, publicThreadId);
     const existing = snapshot.messages.find((message) => message.id === messageId);
     if (existing) return yield* this.#attachedResult(senderAgentId, messageId, existing.attachments ?? [], [], folder);
+    if (evidence && !acceptsReportEvidence(paths))
+      return yield* attachmentFailure(new Error("evidence needs exactly one Markdown report in paths."));
+    if (evidence && this.#conversation.channelForThread(publicThreadId) !== null)
+      return yield* attachmentFailure(new Error("evidence works in your own chat and its threads, not in a channel."));
 
     return yield* Effect.acquireUseRelease(
       this.#openSources(senderAgentId, paths, WORKSPACE_OR_SHARED),
@@ -278,12 +291,16 @@ export class AttachmentGateway {
               ownerThreadId: publicThreadId,
             })
             .pipe(Effect.mapError((failure) => attachmentFailure(failure.cause)));
-          const { attachments, shown } = yield* this.#withoutTurnCopies(
-            snapshot,
-            params.turnId,
-            staged,
-            shownAndNotSentByPerson,
-          );
+          const registered = evidence
+            ? yield* this.#registerEvidence(
+                staged,
+                { agentId: senderAgentId, threadId: publicThreadId, messageId },
+                evidence,
+              )
+            : undefined;
+          const { attachments, shown } = registered
+            ? { attachments: staged, shown: [] }
+            : yield* this.#withoutTurnCopies(snapshot, params.turnId, staged, shownAndNotSentByPerson);
           const alreadyShown = shown.map((attachment) => ({ id: attachment.id, name: attachment.name }));
           if (attachments.length === 0) {
             return yield* this.#attachedResult(senderAgentId, null, [], alreadyShown, folder);
@@ -332,10 +349,36 @@ export class AttachmentGateway {
               this.#hooks.emitError("conversation_publication_failed", error, senderAgentId);
             } catch {}
           }
-          return yield* this.#attachedResult(senderAgentId, messageId, attachments, alreadyShown, folder);
+          return yield* this.#attachedResult(senderAgentId, messageId, attachments, alreadyShown, folder, registered);
         }),
       (sources) =>
         attachmentCall(() => Promise.allSettled(sources.map((source) => source.handle.close()))).pipe(Effect.orDie),
+    );
+  });
+
+  readonly #registerEvidence = Effect.fn("AttachmentGateway.registerEvidence")(function* (
+    this: AttachmentGateway,
+    staged: readonly AttachmentSummary[],
+    origin: { agentId: string; threadId: string; messageId: string },
+    evidence: ReportEvidenceArgument,
+  ) {
+    const written = Effect.gen({ self: this }, function* () {
+      const [report] = staged;
+      const path = report ? this.#mailbox.attachmentPath(report.id) : null;
+      const sha256 = report ? this.#mailbox.attachmentSha256(report.id) : null;
+      if (!report || !path || !sha256) return yield* attachmentFailure(new Error("The report was not stored."));
+      const { workspacePath } = yield* attachmentSync(() => this.#conversation.requireKnownAgent(origin.agentId));
+      return yield* writeReportEvidence({
+        workspace: { workspacePath, privateDataPath: this.#privateDataPath },
+        report: { attachmentId: report.id, path, sha256 },
+        origin,
+        evidence,
+      });
+    });
+    return yield* written.pipe(
+      Effect.onError(() =>
+        this.#mailbox.discardStagedGeneratedAttachments(staged.map((attachment) => attachment.id)).pipe(Effect.ignore),
+      ),
     );
   });
 
@@ -346,6 +389,7 @@ export class AttachmentGateway {
     attachments: readonly { id: string; name: string }[],
     alreadyShown: readonly { id: string; name: string }[],
     folder: string | undefined,
+    evidence?: { claims: number; unverified: number[] },
   ): Effect.fn.Return<OpenBotToolResponse, AttachmentOperationError> {
     const placed =
       folder === undefined
@@ -363,6 +407,7 @@ export class AttachmentGateway {
         attachments: attachments.map((attachment) => ({ id: attachment.id, name: attachment.name })),
         ...(alreadyShown.length > 0 ? { alreadyShown } : {}),
         ...(placed === null ? {} : { folder: placed }),
+        ...(evidence ? { evidence } : {}),
       }),
     );
   });

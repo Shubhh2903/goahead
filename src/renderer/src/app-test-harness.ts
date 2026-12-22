@@ -1316,6 +1316,7 @@ export function installOpenbotStub(): void {
     handoffs: stubGroup(IPC_ENDPOINTS.handoffs, "handoffs", { list: vi.fn().mockResolvedValue([]) }),
     agentDock: stubPath("agentDock", {}),
     decisions: stubPath("decisions", {}),
+    reportEvidence: stubPath("reportEvidence", {}),
     backgroundProcesses: stubPath("backgroundProcesses", {}),
     browserDock: stubPath("browserDock", {}),
     credits: stubPath("credits", {}),

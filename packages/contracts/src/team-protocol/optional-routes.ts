@@ -181,6 +181,7 @@ import { PUSH_NOTIFICATION_VOICE_CALL_CODECS } from "./push-notification-voice-c
 import { ANDROID_PUSH_NOTIFICATIONS_CODECS } from "./push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_CODECS } from "./push-notifications-v1";
 import { REMOTE_CHAT_CONTENT_CODECS } from "./remote-chat-content-v1";
+import { REPORT_EVIDENCE_CODECS } from "./report-evidence-v1";
 import { teamRoutePathname } from "./route-pathname";
 import { ROUTINE_CALENDAR_PAGE_CODECS } from "./routine-calendar-pages-v1";
 import { ROUTINE_CALENDAR_CODECS } from "./routine-calendar-v1";
@@ -291,6 +292,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...HOST_AGENT_LIMIT_CODECS,
   ...ATTENTION_QUEUE_CODECS,
   ...DECISION_INBOX_CODECS,
+  ...REPORT_EVIDENCE_CODECS,
   ...FOLLOW_UP_CODECS,
   ...ASSISTANCE_CODECS,
   ...HOST_PERSONALITY_CODECS,

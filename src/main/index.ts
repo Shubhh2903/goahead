@@ -139,6 +139,7 @@ import { providerAdminIpcHandlers } from "./ipc/provider-admin-handlers";
 import { providerDetectionIpcHandlers } from "./ipc/provider-detection-handlers";
 import { providerIpcHandlers } from "./ipc/provider-handlers";
 import { referralIpcHandlers } from "./ipc/referral-handlers";
+import { reportEvidenceIpcHandlers } from "./ipc/report-evidence-handlers";
 import { setLocalServerAvailable } from "./ipc/route-to-server";
 import { routineFeedIpcHandlers } from "./ipc/routine-feed-handlers";
 import { routineFlowIpcHandlers } from "./ipc/routine-flow-handlers";
@@ -1230,6 +1231,7 @@ function registerIpcHandlers({
     ...routineIpcHandlers({ service, remoteServers, workflows }),
     ...routineFlowIpcHandlers({ routineFlows: routineFlows.runtime }),
     ...decisionIpcHandlers({ service, workflows, remoteServers }),
+    ...reportEvidenceIpcHandlers({ service, remoteServers }),
     ...workflowIpcHandlers({
       workflows,
       builder: service,

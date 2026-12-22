@@ -45,6 +45,7 @@ import {
   AttachmentFiles,
   type ExportedAttachmentFile,
   type GeneratedAttachmentSource,
+  reportEvidenceSidecarPath,
   type StoredAttachment,
   type StoredDraft,
   type StoredGeneratedAttachment,
@@ -4449,6 +4450,19 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
+  generatedReport = Effect.fn("MailboxStore.generatedReport")(function* (
+    this: MailboxStore,
+    id: string,
+  ): Effect.fn.Return<{ path: string; sha256: string; agentId: string; threadId: string } | null, StoredStateFailure> {
+    const attachment = this.#state.generatedAttachments.find(
+      (candidate) => candidate.id === id && !candidate.deletedAt,
+    );
+    if (!attachment?.ownerAgentId || !attachment.ownerThreadId) return null;
+    const { ownerAgentId: agentId, ownerThreadId: threadId, sha256 } = attachment;
+    const resolved = yield* this.#files.resolveTransfer(attachment).pipe(toStoredStateFailure);
+    return resolved ? { path: resolved.path, sha256, agentId, threadId } : null;
+  }).bind(this);
+
   #storedFile(id: string, includeDeleted = false): IndexedFile | undefined {
     const matches = (file: IndexedFile) => includeDeleted || !file.attachment.deletedAt;
     this.#keptMessageFiles = extendKeptIndex(
@@ -4530,7 +4544,9 @@ export class MailboxStore {
       const deletions: string[] = [];
       for (const path of new Set(targets.map((target) => target.path))) {
         const managed = inUse.has(path) ? null : managedPaths.get(path);
-        if (managed) deletions.push(managed);
+        if (!managed) continue;
+        deletions.push(managed);
+        if (this.#files.generatedRootForPath(path)) deletions.push(reportEvidenceSidecarPath(managed));
       }
       try {
         this.#persist("mailbox.file-deleted", `mailbox:file-deleted:${randomUUID()}`, deletions);
