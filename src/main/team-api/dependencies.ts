@@ -688,7 +688,10 @@ interface TeamApiProviders {
   pasteSignIn: boolean;
 }
 
-export type TeamApiMailbox = Pick<MailboxStore, "resolveAttachment" | "attachmentPlaces" | "attachmentThreadAgentIds"> &
+export type TeamApiMailbox = Pick<
+  MailboxStore,
+  "resolveAttachment" | "attachmentPlaces" | "attachmentThreadAgentIds" | "transferAttachmentIds"
+> &
   Partial<Pick<MailboxStore, "attachmentPaths" | "knownAttachmentSizes">>;
 export interface TeamApiAttachmentPreviews {
   file(attachmentId: string, source: PreviewFile): Effect.Effect<PreviewFile | null>;

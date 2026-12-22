@@ -1,12 +1,16 @@
 import { type ChannelMessage, canAdministerServer } from "@openbot/contracts/ipc";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@openbot/contracts/team-protocol/setting-link-markers-v1";
+import { sourceText } from "@openbot/i18n/source";
 import type { ChannelService } from "../../backend/channel-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AttachmentPlaces } from "../../backend/mailbox-store";
 import type { WorkflowFileSearch } from "../../backend/workflows/workflow-run-store";
+import { type ResolvedSharedFile, WorkspacePathRefused } from "../../backend/workspace-paths";
 import type { TeamApiAgents, TeamApiMailbox, TeamApiWorkflows } from "./dependencies";
+import { HttpError } from "./http-error";
 import type { TeamApiRequestContext } from "./request-context";
 import { channelVisible, shownChannelMessage } from "./route-channels";
+import { rethrowWorkspacePathError } from "./route-workspace-directory";
 import { workflowPlaceVisible } from "./workflow-visibility";
 
 export interface AttachmentAccessSources {
@@ -17,8 +21,53 @@ export interface AttachmentAccessSources {
   hiddenAgentIds: ReadonlySet<string>;
 }
 
+export interface SharedFileSources extends Omit<AttachmentAccessSources, "agents" | "mailbox"> {
+  agents: Pick<TeamApiAgents, "listAgents" | "resolveSharedFile">;
+  mailbox: AttachmentAccessSources["mailbox"] & Pick<TeamApiMailbox, "transferAttachmentIds">;
+}
+
+type AttachmentViewer = Pick<TeamApiRequestContext, "agentLevel" | "capabilities" | "member" | "protocol">;
+
+export async function readableSharedFile(
+  context: AttachmentViewer,
+  sources: SharedFileSources,
+  path: string,
+): Promise<ResolvedSharedFile> {
+  const { agents, mailbox } = sources;
+  const mayOpen = async (resolvedPath: string) => {
+    if (canAdministerServer(context.member.role)) return true;
+    const attachmentIds = await runCauseEffect(mailbox.transferAttachmentIds(resolvedPath));
+    if (attachmentIds === null) return true;
+    for (const id of attachmentIds) if (await mayReadAttachment(context, sources, id)) return true;
+    return false;
+  };
+  const resolve = (options?: { allowDirectory: true }) =>
+    runCauseEffect(agents.resolveSharedFile(path, options)).catch((error: unknown) => {
+      throw isMissingPath(error) ? sharedFileGone() : error;
+    });
+  try {
+    const file = await resolve();
+    if (!(await mayOpen(file.path))) throw sharedFileGone();
+    return file;
+  } catch (error) {
+    if (error instanceof WorkspacePathRefused && error.reason === "not-file") {
+      const folder = await resolve({ allowDirectory: true }).catch(rethrowWorkspacePathError);
+      if (!(await mayOpen(folder.path))) throw sharedFileGone();
+    }
+    return rethrowWorkspacePathError(error);
+  }
+}
+
+function isMissingPath(error: unknown): boolean {
+  return error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR");
+}
+
+function sharedFileGone(): HttpError {
+  return new HttpError(404, sourceText("error.backend.fileGone"));
+}
+
 export async function mayReadAttachment(
-  context: Pick<TeamApiRequestContext, "agentLevel" | "capabilities" | "member" | "protocol">,
+  context: AttachmentViewer,
   { agents, mailbox, channels, workflows, hiddenAgentIds }: AttachmentAccessSources,
   attachmentId: string,
 ): Promise<boolean> {

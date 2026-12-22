@@ -144,6 +144,30 @@ export class AttachmentFiles {
     return generatedRootForPath(this.#transfersRoot, path);
   }
 
+  readonly insideTransfers = Effect.fn("AttachmentFiles.insideTransfers")(function* (
+    this: AttachmentFiles,
+    resolvedPath: string,
+  ): Effect.fn.Return<boolean, AttachmentOperationError> {
+    return yield* attachmentCall(() => realpath(this.#transfersRoot)).pipe(
+      Effect.map((root) => isWithin(root, resolvedPath)),
+      Effect.catchIf(
+        ({ cause }) => cause instanceof Error && "code" in cause && cause.code === "ENOENT",
+        () => Effect.succeed(false),
+      ),
+    );
+  }).bind(this);
+
+  readonly storedAt = Effect.fn("AttachmentFiles.storedAt")(function* (
+    this: AttachmentFiles,
+    attachment: StoredAttachment,
+    resolvedPath: string,
+  ): Effect.fn.Return<boolean> {
+    return yield* attachmentCall(() => realpath(attachment.path)).pipe(
+      Effect.map((path) => path === resolvedPath),
+      Effect.orElseSucceed(() => false),
+    );
+  }).bind(this);
+
   managedTransferFile(path: string): Effect.Effect<string | null, AttachmentOperationError> {
     return Effect.gen({ self: this }, function* () {
       try {

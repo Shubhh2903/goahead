@@ -458,6 +458,7 @@ const browser: TeamApiBrowser = {
 
 const mailbox: TeamApiMailbox = {
   resolveAttachment: () => Effect.succeed(null),
+  transferAttachmentIds: () => Effect.succeed(null),
   attachmentPlaces: () => ({ draft: null, messages: [], generated: [] }),
   attachmentThreadAgentIds: () => [],
 };

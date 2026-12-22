@@ -1,19 +1,22 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import type { AgentAccessChange, ChannelMessage, WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
 import { AGENT_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-access-v1";
 import { attachmentRangePath } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
+import { SPREADSHEET_CELLS_ROUTES } from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { WORKFLOWS_MEDIA_ROUTES } from "@openbot/contracts/team-protocol/workflows-media-v1";
+import { WORKSPACE_DIRECTORY_ROUTES } from "@openbot/contracts/team-protocol/workspace-directory-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { plugin } from "bun";
 import { Effect } from "effect";
+import { strToU8, zipSync } from "fflate";
 import { z } from "zod";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
@@ -348,12 +351,66 @@ async function upload(token: string): Promise<string> {
   return uploadSchema.parse(body).id;
 }
 
-const generate = async (owner: { ownerAgentId?: string; ownerThreadId?: string } = {}) =>
-  (
-    await runCauseEffect(
-      current().mailbox.storeGeneratedAttachment({ bytes: PICTURE, name: NAME, mimeType: "image/png", ...owner }),
-    )
-  ).id;
+const generate = async (
+  owner: { ownerAgentId?: string; ownerThreadId?: string } = {},
+  file = { bytes: PICTURE, name: NAME, mimeType: "image/png" },
+) => (await runCauseEffect(current().mailbox.storeGeneratedAttachment({ ...file, ...owner }))).id;
+
+const SHEET_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const OFFICE_LINKS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const PACKAGE_LINKS = "http://schemas.openxmlformats.org/package/2006/relationships";
+const linkList = (type: string, target: string) =>
+  strToU8(
+    `<Relationships xmlns="${PACKAGE_LINKS}"><Relationship Id="rId1" Type="${OFFICE_LINKS}/${type}" Target="${target}"/></Relationships>`,
+  );
+const CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+const workbook = () =>
+  Buffer.from(
+    zipSync({
+      "[Content_Types].xml": strToU8(
+        `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="${CONTENT_TYPE}.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${CONTENT_TYPE}.worksheet+xml"/></Types>`,
+      ),
+      "_rels/.rels": linkList("officeDocument", "xl/workbook.xml"),
+      "xl/workbook.xml": strToU8(
+        `<workbook xmlns="${SHEET_MAIN}" xmlns:r="${OFFICE_LINKS}"><sheets><sheet name="Budget" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      ),
+      "xl/_rels/workbook.xml.rels": linkList("worksheet", "worksheets/sheet1.xml"),
+      "xl/worksheets/sheet1.xml": strToU8(
+        `<worksheet xmlns="${SHEET_MAIN}"><sheetData><row r="1"><c r="A1"><v>4200</v></c></row></sheetData></worksheet>`,
+      ),
+    }),
+  );
+
+const storedPath = (id: string) => {
+  const path = current().mailbox.listStoredFiles([id])[0]?.path;
+  assert.ok(path);
+  return path;
+};
+
+const sharedPath = (path: string) => `Shared/${relative(current().agents.sharedRoot, path).replaceAll("\\", "/")}`;
+
+const getShared = (token: string, path: string) =>
+  call("GET", `${TEAM_API_ROUTES.sharedFiles}?${new URLSearchParams({ path })}`, token);
+
+async function opensPath(token: string, path: string, label: string) {
+  const answer = await getShared(token, path);
+  assert.equal(answer.status, 200, `${label}: ${answer.status}`);
+  assert.deepEqual(answer.body, PICTURE, label);
+}
+
+async function refusesPath(token: string, path: string, label: string) {
+  const [answer, missing] = [await getShared(token, path), await getShared(token, "Shared/no-such-file.png")];
+  assert.equal(answer.status, 404, `${label}: ${answer.status}`);
+  assert.deepEqual(answer, missing, label);
+}
+
+const readCell = (token: string, path: string) =>
+  call("POST", SPREADSHEET_CELLS_ROUTES.read, token, {
+    file: { kind: "shared", path },
+    sheet: "Budget",
+    row: 0,
+    column: 0,
+  });
 
 async function sendTo(agentId: string): Promise<string> {
   const { mailbox } = current();
@@ -522,6 +579,93 @@ try {
     await onlyOutsider(await sendTo(shop), "message to the other agent");
     await onlyReader(await generate({ ownerAgentId: plans }), "generated");
     return sent;
+  });
+
+  await step("a path to a stored file follows the same access as its ID", async () => {
+    const { sharedRoot } = current().agents;
+    const generated = storedPath(await generate({ ownerAgentId: plans }));
+    const transfer = storedPath(sent);
+    writeFileSync(join(sharedRoot, "ordinary.png"), PICTURE);
+    symlinkSync(generated, join(sharedRoot, "file-link.png"));
+    symlinkSync(join(sharedRoot, "Transfers"), join(sharedRoot, "folder-link"));
+    const inTransfers = relative(join(sharedRoot, "Transfers"), generated);
+    const ways: [string, string][] = [
+      ["generated file", sharedPath(generated)],
+      ["message transfer", sharedPath(transfer)],
+      ["absolute path", generated],
+      ["real path", realpathSync(generated)],
+      ["parent folder", `Shared/Transfers/../Transfers/generated/../${inTransfers}`],
+      ["line number", `${sharedPath(generated)}:12`],
+      ["link to the file", "Shared/file-link.png"],
+      ["link to the folder", `Shared/folder-link/${inTransfers}`],
+    ];
+    for (const [label, path] of ways) {
+      await refusesPath(outsider.token, path, `${label}: outsider`);
+      await opensPath(reader.token, path, `${label}: reader`);
+      await opensPath(owner, path, `${label}: owner`);
+    }
+    const unknown: [string, string][] = [
+      ["generated manifest", join(dirname(generated), ".openbot-transfer.json")],
+      ["transfer manifest", join(dirname(transfer), ".openbot-transfer.json")],
+    ];
+    for (const [label, path] of unknown) {
+      await refusesPath(outsider.token, sharedPath(path), `${label}: outsider`);
+      await refusesPath(reader.token, sharedPath(path), `${label}: reader`);
+      assert.equal((await getShared(owner, sharedPath(path))).status, 200, `${label}: owner`);
+    }
+    await refusesPath(outsider.token, sharedPath(dirname(generated)), "folder of a stored file");
+    await refusesPath(outsider.token, `${sharedPath(generated)}/x`, "path below a stored file");
+    for (const token of [outsider.token, reader.token, owner]) {
+      await opensPath(token, "Shared/ordinary.png", "ordinary file");
+      await opensPath(token, "Shared/Transfers/../ordinary.png", "ordinary file through the storage folder");
+    }
+    return { ways: ways.length, manifests: unknown.length };
+  });
+
+  await step("a spreadsheet read by path follows the access to the file", async () => {
+    const book = { bytes: workbook(), name: "budget.xlsx", mimeType: "application/octet-stream" };
+    const path = sharedPath(storedPath(await generate({ ownerAgentId: plans }, book)));
+    const refused = await readCell(outsider.token, path);
+    assert.equal(refused.status, 404);
+    assert.deepEqual(refused, await readCell(outsider.token, "Shared/no-such-file.xlsx"));
+    for (const token of [reader.token, owner]) {
+      const answer = await readCell(token, path);
+      assert.equal(answer.status, 200, answer.body.toString("utf8"));
+      assert.ok(answer.body.toString("utf8").includes("4200"));
+    }
+    writeFileSync(join(current().agents.sharedRoot, "ordinary.xlsx"), book.bytes);
+    assert.equal((await readCell(outsider.token, "Shared/ordinary.xlsx")).status, 200, "ordinary spreadsheet");
+  });
+
+  await step("a workspace path cannot reach a stored file", async () => {
+    const generated = storedPath(await generate({ ownerAgentId: plans }));
+    const workspace = current()
+      .agents.listAgents()
+      .find((agent) => agent.id === shop)?.workspacePath;
+    assert.ok(workspace);
+    const transfers = join(current().agents.sharedRoot, "Transfers");
+    symlinkSync(generated, join(workspace, "file-link.png"));
+    symlinkSync(transfers, join(workspace, "folder-link"));
+    const inFolder = relative(transfers, generated);
+    for (const path of [generated, relative(workspace, generated), "file-link.png", `folder-link/${inFolder}`]) {
+      const query = new URLSearchParams({ botId: shop, path });
+      const answer = await call("GET", `${TEAM_API_ROUTES.workspaceFiles}?${query}`, outsider.token);
+      assert.equal(answer.status, 404, `workspace file ${basename(path)}`);
+      const cell = await call("POST", SPREADSHEET_CELLS_ROUTES.read, outsider.token, {
+        file: { kind: "workspace", agentId: shop, path },
+        sheet: "Budget",
+        row: 0,
+        column: 0,
+      });
+      assert.equal(cell.status, 404, "workspace spreadsheet");
+    }
+    const list = (path: string) =>
+      call("POST", WORKSPACE_DIRECTORY_ROUTES.list, outsider.token, { agentId: shop, path });
+    for (const path of [transfers, relative(workspace, transfers), "folder-link"])
+      assert.equal((await list(path)).status, 404, "workspace folder");
+    const top = await list(".");
+    assert.equal(top.status, 200, top.body.toString("utf8"));
+    assert.ok(!top.body.toString("utf8").includes("-link"), "The folder list shows a link to a stored file.");
   });
 
   const draft = await step("a draft is for the member who uploaded it", async () => {
@@ -709,15 +853,16 @@ try {
       });
     database.connection.exec("COMMIT");
     const read = (id: string) => milliseconds(() => call("GET", TEAM_API_ROUTES.attachment(id), outsider.token));
+    const pathMs = await milliseconds(() => opensPath(outsider.token, sharedPath(storedPath(first)), "oldest path"));
     await reads(outsider.token, first, "oldest file of a busy channel");
     const channelMs = await read(first);
     const searchMs = await milliseconds(async () => runs.filePlaces("no-such-file", "all"));
     const outputMs = await milliseconds(() => call("GET", TEAM_API_ROUTES.attachment(flow.output), reader.token));
     assert.ok(
-      Math.max(channelMs, searchMs, outputMs) < 1_000,
-      `Slow reads: ${channelMs}, ${searchMs}, ${outputMs} ms.`,
+      Math.max(channelMs, pathMs, searchMs, outputMs) < 1_000,
+      `Slow reads: ${channelMs}, ${pathMs}, ${searchMs}, ${outputMs} ms.`,
     );
-    return { channelMessages: CHANNEL_MESSAGES, workflowSteps: WORKFLOW_STEPS, channelMs, searchMs, outputMs };
+    return { channelMessages: CHANNEL_MESSAGES, workflowSteps: WORKFLOW_STEPS, channelMs, pathMs, searchMs, outputMs };
   });
 
   await step("access that ends stops the next read", async () => {

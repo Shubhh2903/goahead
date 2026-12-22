@@ -10,7 +10,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect, Semaphore } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { remoteCall } from "../remote-service-effects";
-import { type AttachmentAccessSources, mayReadAttachment } from "./attachment-access";
+import { type AttachmentAccessSources, mayReadAttachment, readableSharedFile } from "./attachment-access";
 import type { TeamApiAgents, TeamApiAttachmentPreviews, TeamApiMailbox } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
@@ -120,7 +120,7 @@ export async function routeFiles(
     if (!sharedPath || sharedPath.length > INPUT_LIMITS.path) {
       throw new HttpError(400, "A valid shared file path is required.");
     }
-    const sharedFile = await runCauseEffect(agents.resolveSharedFile(sharedPath)).catch(rethrowWorkspacePathError);
+    const sharedFile = await readableSharedFile(context, dependencies, sharedPath);
     if (sharedFile.size > ATTACHMENT_LIMITS.fileBytes) {
       throw new HttpError(413, sourceText("error.team.sharedFileTooLarge"));
     }

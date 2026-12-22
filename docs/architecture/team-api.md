@@ -794,6 +794,14 @@ admins can read each file. `src/main/team-api/attachment-access.ts` has the rule
 `MailboxStore.attachmentPlaces` returns all places of an ID. A new place that shows files must be added there or in the
 access rule; otherwise members get a 404.
 
+A path gives no way around this rule. `GET /v1/shared-files` and the shared read of `spreadsheet-cells-v1` open a path
+with `readableSharedFile`. It first resolves links, `..` and a line number. If the real path is in `Shared/Transfers`,
+the member needs access to the attachment stored there; a manifest, a folder or an unknown file there is refused. The
+refusal is the same 404 as for a shared file that does not exist. Other shared files stay open to each member.
+`MailboxStore.transferAttachmentIds` finds the attachment with an index in memory. Workspace file and folder routes
+refuse a member path that resolves outside the agent workspace, so they do not reach the folder. A new route that opens
+a shared path must use `readableSharedFile`.
+
 The optional `report-evidence-v1` capability (protocol 10 only) adds `POST /v1/report-evidence/list` and
 `POST /v1/report-evidence/passage`. A client sends a report attachment ID and an opaque claim ID, never a path. The
 host checks the access to the agent that made the report first. The list returns the claims that the agent registered

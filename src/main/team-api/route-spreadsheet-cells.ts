@@ -8,6 +8,7 @@ import { Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { parseEditSpreadsheetCell, parseSpreadsheetCell } from "../ipc/agent-inputs";
 import { editSpreadsheetCell, readSpreadsheetCell, SpreadsheetEditRefused } from "../spreadsheet-cell-editor";
+import { readableSharedFile, type SharedFileSources } from "./attachment-access";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
@@ -16,12 +17,11 @@ import { rethrowWorkspacePathError } from "./route-workspace-directory";
 
 const REFUSED_STATUS = { "too-large": 413, "sheet-missing": 409, "not-editable": 422 } as const;
 
-export interface SpreadsheetCellsRouteDependencies {
+export interface SpreadsheetCellsRouteDependencies extends Omit<SharedFileSources, "agents"> {
   agents: Pick<
     TeamApiAgents,
     "listAgents" | "resolveSharedFile" | "resolveWorkspaceFile" | "resolveLocalWorkspaceFile"
   >;
-  hiddenAgentIds: ReadonlySet<string>;
 }
 
 function parsed<T>(parse: (value: unknown) => T, body: unknown): T {
@@ -34,14 +34,15 @@ function parsed<T>(parse: (value: unknown) => T, body: unknown): T {
 
 async function spreadsheetPath(
   context: TeamApiRequestContext,
-  { agents, hiddenAgentIds }: SpreadsheetCellsRouteDependencies,
+  dependencies: SpreadsheetCellsRouteDependencies,
   cell: SpreadsheetCellInput,
   write: boolean,
 ): Promise<string> {
+  const { agents, hiddenAgentIds } = dependencies;
   const { file } = cell;
   if (file.kind === "shared") {
     if (write) requireAdmin(context.member);
-    return (await runCauseEffect(agents.resolveSharedFile(file.path)).catch(rethrowWorkspacePathError)).path;
+    return (await readableSharedFile(context, dependencies, file.path)).path;
   }
   if (hiddenAgentIds.has(file.agentId) || !agents.listAgents().some((agent) => agent.id === file.agentId))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));

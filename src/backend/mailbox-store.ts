@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { playableMediaKind } from "@openbot/contracts/attachment-files";
 import { rewriteAttachmentReferences } from "@openbot/contracts/attachment-references";
 import type { ImageSize } from "@openbot/contracts/image-size";
@@ -359,6 +359,7 @@ interface EnqueueInput {
 
 interface FileIndex {
   byId: Map<string, IndexedFile[]>;
+  byFolderAndName: Map<string, IndexedFile[]>;
   count: number;
 }
 
@@ -4516,6 +4517,19 @@ export class MailboxStore {
     return { draft: draft ? { uploadedByMemberId: draft.uploadedByMemberId ?? null } : null, messages, generated };
   }
 
+  transferAttachmentIds = Effect.fn("MailboxStore.transferAttachmentIds")(function* (
+    this: MailboxStore,
+    resolvedPath: string,
+  ): Effect.fn.Return<string[] | null, StoredStateFailure> {
+    if (!(yield* this.#files.insideTransfers(resolvedPath).pipe(toStoredStateFailure))) return null;
+    const key = folderAndName(resolvedPath);
+    const ids = new Set<string>();
+    for (const { byFolderAndName } of [this.#messageFileIndex(), this.#generatedFileIndex()])
+      for (const { attachment } of byFolderAndName.get(key) ?? [])
+        if (!attachment.deletedAt && (yield* this.#files.storedAt(attachment, resolvedPath))) ids.add(attachment.id);
+    return [...ids];
+  }).bind(this);
+
   attachmentThreadAgentIds(id: string): string[] {
     return attachmentThreadAgentIds(this.#database.connection, id);
   }
@@ -5580,14 +5594,23 @@ function heardVoiceRecording(message: StoredMessage): message is StoredMessage &
 }
 
 function createFileIndex(): FileIndex {
-  return { byId: new Map(), count: 0 };
+  return { byId: new Map(), byFolderAndName: new Map(), count: 0 };
 }
 
 function indexFile(index: FileIndex, attachment: StoredGeneratedAttachment, message: StoredMessage | null): void {
   const file = { attachment, message, order: index.count++ };
-  const existing = index.byId.get(attachment.id);
+  addIndexedFile(index.byId, attachment.id, file);
+  addIndexedFile(index.byFolderAndName, folderAndName(attachment.path), file);
+}
+
+function addIndexedFile(files: Map<string, IndexedFile[]>, key: string, file: IndexedFile): void {
+  const existing = files.get(key);
   if (existing) existing.push(file);
-  else index.byId.set(attachment.id, [file]);
+  else files.set(key, [file]);
+}
+
+function folderAndName(path: string): string {
+  return `${basename(dirname(path))}/${basename(path)}`.normalize("NFC");
 }
 
 function messageFiles(message: StoredMessage): StoredAttachment[] {
