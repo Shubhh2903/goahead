@@ -179,6 +179,7 @@ export function MobileSessionProvider({ children }: PropsWithChildren) {
       queryClient.removeQueries({ queryKey: queryKeys.extensionSignIn() });
       queryClient.removeQueries({ queryKey: queryKeys.decisions() });
       queryClient.removeQueries({ queryKey: queryKeys.reportEvidence() });
+      queryClient.removeQueries({ queryKey: queryKeys.missionControl() });
       openAccountComposerDrafts(session ? `${session.apiUrl}:${session.user.id}` : null);
       deleteSideQuestions();
     }

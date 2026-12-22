@@ -236,6 +236,7 @@ import { MEMORY_REVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/memor
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { MESSAGING_STATUS_CAPABILITY } from "@openbot/contracts/team-protocol/messaging-status-v1";
+import { MISSION_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/mission-control-v1";
 import { MODEL_STEERING_CAPABILITY, MODEL_STEERING_ROUTES } from "@openbot/contracts/team-protocol/model-steering-v1";
 import {
   MODEL_VISIBILITY_KEPT_CAPABILITY,
@@ -553,6 +554,7 @@ import {
   readAgentTask,
   readAgentThreadPage,
   readArchivedAgentMemories,
+  readMissionSummary,
   readReportPassage,
   renameAgentThread,
   restoreAgentMemory,
@@ -671,6 +673,7 @@ type HostRequestActions = Pick<
   | "loadDecisions"
   | "loadReportEvidence"
   | "loadReportPassage"
+  | "loadMissionSummary"
   | "loadAgentTaskConversation"
   | "loadOlderAgentTaskMessages"
   | "startAgentTask"
@@ -990,6 +993,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canUseAttentionQueue: (serverId) => has(serverId, ATTENTION_QUEUE_CAPABILITY),
     canListDecisions: (serverId) => has(serverId, DECISION_INBOX_CAPABILITY),
     canReviewReports: (serverId) => has(serverId, REPORT_EVIDENCE_CAPABILITY),
+    canReadMissionControl: (serverId) => has(serverId, MISSION_CONTROL_CAPABILITY),
     canRunQueuedMessageAsTask: (serverId) =>
       has(serverId, AGENT_QUEUE_TASK_CAPABILITY) && has(serverId, AGENT_TASKS_CAPABILITY),
     canEditThreads: (serverId) => has(serverId, AGENT_THREADS_CAPABILITY),
@@ -2037,6 +2041,13 @@ export function createHostRequestActions({
     loadReportEvidence: async (input, serverId) =>
       runTeamRequest(listReportEvidence(reportEvidenceApi(serverId), input)),
     loadReportPassage: async (input, serverId) => runTeamRequest(readReportPassage(reportEvidenceApi(serverId), input)),
+    loadMissionSummary: async (serverId, input) =>
+      runTeamRequest(
+        readMissionSummary(
+          capabilityApi(serverId, MISSION_CONTROL_CAPABILITY, "mobile.server.mission.unsupported"),
+          input,
+        ),
+      ),
     loadAgentTaskConversation: async (input, serverId, openingChat = false) =>
       runTeamRequest(
         readAgentTask(

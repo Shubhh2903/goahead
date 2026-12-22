@@ -263,6 +263,7 @@ import type {
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import type { ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import type { LiveVoiceSessionResponse, LiveVoiceStartRequest } from "@openbot/contracts/team-protocol/live-voice-v1";
+import type { MissionSummary, MissionSummaryInput } from "@openbot/contracts/team-protocol/mission-control-v1";
 import type { AssistanceChange, AssistanceSnapshot } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import type { QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import type {
@@ -944,6 +945,7 @@ export interface MobileWorkspaceContextValue {
   canUseAttentionQueue: (serverId: string) => boolean;
   canListDecisions: (serverId: string) => boolean;
   canReviewReports: (serverId: string) => boolean;
+  canReadMissionControl: (serverId: string) => boolean;
   canRunQueuedMessageAsTask: (serverId: string) => boolean;
   canEditThreads: (serverId: string) => boolean;
   canReadThreads: (serverId: string) => boolean;
@@ -1003,6 +1005,7 @@ export interface MobileWorkspaceContextValue {
   loadDecisions: (serverId: string) => Promise<DecisionList>;
   loadReportEvidence: (input: ListReportEvidenceInput, serverId: string) => Promise<ReportEvidenceList>;
   loadReportPassage: (input: ReadReportPassageInput, serverId: string) => Promise<ReportEvidencePassage>;
+  loadMissionSummary: (serverId: string, input: MissionSummaryInput) => Promise<MissionSummary>;
   loadAgentTaskConversation: (
     input: AgentTaskInput,
     serverId: string,
@@ -1127,6 +1130,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUseAttentionQueue"
   | "canListDecisions"
   | "canReviewReports"
+  | "canReadMissionControl"
   | "canRunQueuedMessageAsTask"
   | "canEditThreads"
   | "canReadThreads"

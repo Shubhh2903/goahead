@@ -150,6 +150,21 @@ and new replies.
   list has no answer buttons.
 - The data stays in memory. Do not write it to the workspace cache or to the drawer values.
 
+### Mission Control
+
+The Mission Control screen (`features/mission-control/screens/mission-control-screen.tsx`) shows the
+activity of one server: Needs you, active work, the queue, problems, recent results and the routines
+of the next 24 hours. It is a drawer page. The app does not start on it.
+
+- Each section shows five rows. "View all" opens the full list: Needs you, the Schedule, or the paged
+  list of that section (`mission-section-screen.tsx`).
+- The requests, the activity and the routines load and fail separately.
+- A routine result shows its scheduled time and a thread result its last update. A count that the
+  host does not know shows "not known", never zero. Do not add the counts together.
+- A row opens only its own item. If the host does not have the item any more, the screen says so.
+- The data stays in memory, and the queries drop it when the page closes. Do not write it to the
+  workspace cache or to the drawer values.
+
 ### Marketplace search
 
 The Marketplace page (drawer → Marketplace) has the same bottom field as home, for the same reason:
