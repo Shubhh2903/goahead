@@ -17,6 +17,7 @@ import { messages as conversation } from "./conversation";
 import { messages as crm } from "./crm";
 import { messages as customProvider } from "./customProvider";
 import { messages as dashboard } from "./dashboard";
+import { messages as decisions } from "./decisions";
 import { messages as diagram } from "./diagram";
 import { messages as dialog } from "./dialog";
 import { messages as email } from "./email";
@@ -113,6 +114,7 @@ export const en = {
   ...sitePage,
   ...crm,
   ...dashboard,
+  ...decisions,
   ...email,
   ...wrapped,
 } as const satisfies MessageCatalog;

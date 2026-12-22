@@ -1,3 +1,4 @@
+import type { DecisionInboxTarget } from "@openbot/contracts/decision-inbox";
 import type { EmailLink } from "@openbot/contracts/email-links";
 import type {
   AddedAgent,
@@ -172,6 +173,25 @@ const ServerSelection = createSimpleContext({
       requestEmailThread({ serverId, accountId: link.accountId, messageId: link.messageId });
       windowPage.openEmail(null);
     }
+
+    async function openDecisionInbox(target: DecisionInboxTarget): Promise<void> {
+      const known = servers().length > 0 ? servers() : await serversPort().servers.list();
+      if (!known.some((server) => server.id === target.serverId)) return;
+      const onServer = servers().find((server) => server.active)?.id === target.serverId;
+      if (!onServer && !(await selectServer(target.serverId, false))) return;
+      windowPage.openDecisions(null);
+    }
+
+    onSettled(() => {
+      if (secondaryWindow) return;
+      const open = (target: DecisionInboxTarget) => void openDecisionInbox(target).catch(() => undefined);
+      const stopEvents = appPort().decisions.onOpen(open);
+      void appPort()
+        .decisions.takePending()
+        .then((target) => target && open(target))
+        .catch(() => undefined);
+      return stopEvents;
+    });
 
     function emailLinkFailed(): void {
       actionToast.error(currentText().t("email.link.openFailed"));

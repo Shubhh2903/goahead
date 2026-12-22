@@ -768,6 +768,11 @@ already obey agent access. `workflows-changed` goes to each member with `workflo
 ID and, for a member who can see the agent that made the change, the agent ID. It does not say that a
 decision exists. A client joins a burst of events into one read.
 
+The desktop and the web client use the same controller, `src/renderer/src/features/decisions/decisions-controller.ts`,
+with a port for each (`decisions-port.ts` and `web-client/web-decisions.ts`). It keeps the list in memory only, for one
+server and one account, and clears it on disconnect, access loss and sign-out. `decision-review.ts` opens the source of
+a request. If the source is gone, it goes back to the list; it never opens a different chat or run.
+
 The optional `report-evidence-v1` capability (protocol 10 only) adds `POST /v1/report-evidence/list` and
 `POST /v1/report-evidence/passage`. A client sends a report attachment ID and an opaque claim ID, never a path. The
 host checks the access to the agent that made the report first. The list returns the claims that the agent registered

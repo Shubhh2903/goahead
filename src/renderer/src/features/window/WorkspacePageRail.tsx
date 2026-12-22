@@ -1,6 +1,7 @@
 import { isUpdateActivePhase } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
+import { DECISION_INBOX_CAPABILITY } from "@openbot/contracts/team-protocol/decision-inbox-v1";
 import { MACHINE_RESOURCES_CAPABILITY } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { createRailCreditMove, creditsRailMenu, serverCreditPayment } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
@@ -17,6 +18,7 @@ import { useAgents } from "../agents/agents-context";
 import { useCreditModels } from "../credits/credits-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { serverHasDashboard } from "../dashboard/dashboard-access";
+import { useDecisions } from "../decisions/decisions-context";
 import { serverHasEmail } from "../email/email-access";
 import { LIBRARY_FILES_INPUT, prefetchStorageUsage, serverHasStorage } from "../files/storage-usage";
 import { createCreditAgentsRail } from "../servers/credit-agents-rail";
@@ -55,6 +57,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   const whatsNew = useWhatsNew();
   const { activeServer } = useServers();
   const platform = usePlatform();
+  const decisions = useDecisions();
   const serverActions = useServerActions();
   const { openServerSettings, serverSettingsTarget, serverSettingsShownSection } = useServerSettings();
   const logo = () => {
@@ -211,6 +214,10 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onWorkflows={() => windowPage.openWorkflows(null)}
       onPreloadWorkflows={() => void WorkflowsPage.preload()}
       onSchedule={windowPage.openSchedule}
+      onDecisions={
+        serverSupportsCapability(activeServer(), DECISION_INBOX_CAPABILITY) ? windowPage.openDecisions : undefined
+      }
+      decisions={decisions.total()}
       onTasks={tasksAvailable() ? windowPage.openTasks : undefined}
       onUsage={windowPage.openUsage}
       onPreloadUsage={() => preloadUsage(readyUsageServerId())}

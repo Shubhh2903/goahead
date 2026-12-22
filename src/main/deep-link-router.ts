@@ -1,4 +1,5 @@
 import { parseAgentTemplateUrl } from "@openbot/contracts/agent-template-links";
+import type { DecisionInboxTarget } from "@openbot/contracts/decision-inbox";
 import { type EmailLink, parseOpenBotEmailUrl } from "@openbot/contracts/email-links";
 import { type InviteLinkOptions, parseInviteUrl } from "@openbot/contracts/invite-links";
 import { type MarketplaceListingLink, parseMarketplaceUrl } from "@openbot/contracts/marketplace-links";
@@ -12,6 +13,7 @@ export type DeepLink =
   | { kind: "agent-template"; id: string }
   | { kind: "marketplace"; link: MarketplaceListingLink }
   | { kind: "email"; link: EmailLink }
+  | { kind: "decisions"; target: DecisionInboxTarget }
   | { kind: "mcp-install"; request: McpInstallRequest }
   | { kind: "mcp-auth"; state: string; code: string }
   | { kind: "slack-workspace"; nonce: string; grant: string }

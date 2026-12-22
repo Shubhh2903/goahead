@@ -74,6 +74,10 @@ function DesktopWorkflowsCanvas(props: {
       const requested = usage.workflowRequest();
       return requested?.serverId === props.serverId ? requested.workflowId : undefined;
     },
+    step: () => {
+      const requested = usage.workflowRequest();
+      return requested?.serverId === props.serverId ? requested.step : undefined;
+    },
     taken: usage.takeWorkflowRequest,
   };
   return (

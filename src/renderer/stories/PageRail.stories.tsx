@@ -191,10 +191,15 @@ function RailPreview(props: {
   hiddenItems?: readonly PageRailHideableItem[];
   crm?: boolean;
   serverLoad?: ServerLoad;
+  decisions?: PageRailProps["decisions"];
 }) {
   const { t } = useText();
   const [current, setCurrent] = createSignal<PageRailPage | null>("agents");
-  const [pinned, setPinned] = createSignal<readonly PageRailPinnablePage[]>(props.crm ? ["usage", "crm"] : ["usage"]);
+  const [pinned, setPinned] = createSignal<readonly PageRailPinnablePage[]>([
+    "usage",
+    ...(props.crm ? (["crm"] as const) : []),
+    ...(props.decisions ? (["decisions"] as const) : []),
+  ]);
   const [creditAgents, setCreditAgents] = createSignal(props.creditAgents);
   const [creditAsk, setCreditAsk] = createSignal(props.creditAsk);
   const [hidden, setHidden] = createSignal<readonly PageRailHideableItem[]>(props.hiddenItems ?? []);
@@ -242,6 +247,8 @@ function RailPreview(props: {
           onMediaCredits={fn()}
           onAgents={() => setCurrent("agents")}
           onSchedule={() => setCurrent("schedule")}
+          onDecisions={props.decisions && (() => setCurrent("decisions"))}
+          decisions={props.decisions}
           onUsage={() => setCurrent("usage")}
           onCrm={crmAction()}
           onCrmConnectors={crmConnectorsAction()}
@@ -330,6 +337,18 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const NeedsYou: Story = {
+  args: { decisions: { count: 4, exact: true } },
+};
+
+export const NeedsYouManyRequests: Story = {
+  args: { decisions: { count: 240, exact: true } },
+};
+
+export const NeedsYouCountUnknown: Story = {
+  args: { decisions: { count: 2, exact: false } },
+};
 
 export const SettingsNotice: Story = {
   args: { updateReady: true },

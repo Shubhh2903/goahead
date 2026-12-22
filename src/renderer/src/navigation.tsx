@@ -14,6 +14,7 @@ import { useAgents } from "./features/agents/agents-context";
 import { useChannels } from "./features/channels/channels-context";
 import { useConversation } from "./features/conversation/conversation-context";
 import { useDirectMessages } from "./features/conversation/direct-messages-context";
+import { useDecisions } from "./features/decisions/decisions-context";
 import { useMessagingThreads } from "./features/messaging-threads/messaging-threads-context";
 import { useServers } from "./features/servers/servers-context";
 import { usePresence } from "./features/team/team-context";
@@ -50,6 +51,7 @@ const Navigation = createSimpleContext({
     const agentTasks = useAgentTasks();
     const agentThreads = useAgentThreads();
     const windowPage = useWindowPage();
+    const decisions = useDecisions();
     const scopeIsCurrent = createScopeGuard();
     const {
       pruneInactiveAgentHistory,
@@ -258,9 +260,10 @@ const Navigation = createSimpleContext({
       else if (entry.kind === "channel") void channels.open(entry.id);
       else void selectDirectMember(entry.id);
     }
+    const pageBack = () => windowPage.pageBack() ?? decisions.reviewBack();
     const goBack = () => {
-      const pageBack = windowPage.pageBack();
-      if (pageBack) pageBack.back();
+      const back = pageBack();
+      if (back) back.back();
       else if (chatUnderPage()) windowPage.showAgents();
       else goInHistory(-1);
     };
@@ -295,7 +298,7 @@ const Navigation = createSimpleContext({
       chatHistory: {
         previous: history.previous,
         next: history.next,
-        pageBack: windowPage.pageBack,
+        pageBack,
         chatUnderPage,
         goBack,
         goForward,

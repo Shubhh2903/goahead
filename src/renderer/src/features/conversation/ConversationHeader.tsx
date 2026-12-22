@@ -8,6 +8,7 @@ import {
   providerDisplayName,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
+import { DECISION_INBOX_CAPABILITY } from "@openbot/contracts/team-protocol/decision-inbox-v1";
 import { reasoningLabel } from "@openbot/ui/components/ProviderModelPicker";
 import { findModelOption, providerAccountName } from "@openbot/ui/components/provider-accounts";
 import { ConversationHeader as SharedConversationHeader } from "@openbot/ui/features/conversation/ConversationHeader";
@@ -15,6 +16,10 @@ import { ThreadHeader } from "@openbot/ui/features/conversation/threads/ThreadHe
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { Show } from "solid-js";
 import { actionToast } from "../../action-toast";
+import { appPort } from "../../app-port";
+import { usePlatform } from "../../platform";
+import { serverSupportsCapability } from "../servers/server-capabilities";
+import { useServers } from "../servers/servers-context";
 import { useConversationViewScope } from "./conversation-scope";
 
 const loadAgentSettingsPanel = () => import("./AgentSettingsPanel");
@@ -50,10 +55,22 @@ export function ConversationHeader() {
     moveThreadToPanel,
     startNewThread,
   } = useConversationViewScope();
+  const { chatWindow } = usePlatform();
+  const { activeServer } = useServers();
   const runningThreads = () => props.threads?.running ?? 0;
   const openMainChat = () => {
     const header = props.threads?.header;
     return header && sideThreadOpen() ? () => header.onOpen(MAIN_THREAD_ID) : undefined;
+  };
+  const openDecisions = () => {
+    const serverId = chatWindow?.serverId;
+    if (serverId === undefined || !serverSupportsCapability(activeServer(), DECISION_INBOX_CAPABILITY))
+      return undefined;
+    return () => {
+      void appPort()
+        .decisions.openInMainWindow({ serverId })
+        .catch(() => actionToast.error(t("decisions.mainWindow.failed")));
+    };
   };
   const titleSelected = () => (props.threads ? !sideThreadOpen() : undefined);
   const viewTaskId = () => (sideThreadOpen() ? (props.threads?.open?.id ?? DRAFT_THREAD_ID) : undefined);
@@ -131,6 +148,7 @@ export function ConversationHeader() {
       onSettingsIntent={() => void loadAgentSettingsPanel()}
       onOpenSettings={() => setActiveRightPanel("settings")}
       onOpenChat={openMainChat()}
+      onOpenDecisions={openDecisions()}
       titleSelected={titleSelected()}
       pendingModel={pendingModel()}
       modelPicker={{

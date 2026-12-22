@@ -628,7 +628,7 @@
   opacity: 0;
 }
 
-.app-frame-edge-layout > .window-page > :is(.agent-usage, .schedule-pane) {
+.app-frame-edge-layout > .window-page > :is(.agent-usage, .schedule-pane, .decisions-page) {
   background: transparent;
 }
 

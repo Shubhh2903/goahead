@@ -9,8 +9,18 @@ import { createEmailEnabled } from "../email/email-enabled";
 import { desktopEmailHost } from "../email/email-port";
 import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
+import type { WorkflowStepRequest } from "../workflows/workflows-controller";
 
-type HostPaneView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard";
+type HostPaneView =
+  | "usage"
+  | "schedule"
+  | "decisions"
+  | "tasks"
+  | "workflows"
+  | "library"
+  | "crm"
+  | "email"
+  | "dashboard";
 
 const context = createSimpleContext({
   name: "UsageProvider",
@@ -31,7 +41,11 @@ const context = createSimpleContext({
       serverId: pageWindow?.serverId ?? null,
       view: windowView(),
     });
-    const [workflowRequest, setWorkflowRequest] = createSignal<{ serverId: string; workflowId: string }>();
+    const [workflowRequest, setWorkflowRequest] = createSignal<{
+      serverId: string;
+      workflowId: string;
+      step?: WorkflowStepRequest | undefined;
+    }>();
     const [crmConnectorsRequest, setCrmConnectorsRequest] = createSignal<string>();
     const { activeServer, activeServerId } = useServers();
     const crmServerId = createMemo(() => {
@@ -79,8 +93,17 @@ const context = createSimpleContext({
       open("tasks", serverId, source);
     }
 
-    function openWorkflows(serverId: string, source: HTMLElement | null, workflowId?: string) {
-      setWorkflowRequest(workflowId === undefined ? undefined : { serverId, workflowId });
+    function openDecisions(serverId: string, source: HTMLElement | null) {
+      open("decisions", serverId, source);
+    }
+
+    function openWorkflows(
+      serverId: string,
+      source: HTMLElement | null,
+      workflowId?: string,
+      step?: WorkflowStepRequest,
+    ) {
+      setWorkflowRequest(workflowId === undefined ? undefined : { serverId, workflowId, step });
       open("workflows", serverId, source);
     }
 
@@ -126,6 +149,7 @@ const context = createSimpleContext({
       state,
       openUsage,
       openSchedule,
+      openDecisions,
       openTasks,
       openWorkflows,
       workflowRequest,
