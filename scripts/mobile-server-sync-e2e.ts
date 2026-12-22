@@ -523,7 +523,7 @@ try {
     const { readMobileSession }: { readMobileSession: () => Promise<{ user: CentralAuthUser } | null> } = await import(
       pathToFileURL(join(MOBILE_SRC, "features/auth/api/mobile-auth.ts")).href
     );
-    const key = "openbot.mobile.session.v1";
+    const key = "goahead.mobile.session.v1";
     const profile = { id: "member", email: "member@example.test", name: null, avatarUrl: null };
     const write = (user: unknown) =>
       storedAccount.set(
@@ -615,7 +615,7 @@ try {
       const selection = await requestFollowUpServer(request);
       const old = await requestFollowUps(request);
       assert.deepEqual(selection, { revision: old.revision, included: true, preferences: null });
-      assert.equal(old.settings.enabled, true);
+      assert.equal(old.settings.enabled, false, "GoAhead starts with follow-ups on.");
       for (const [account, id] of [
         [scope, SERVER],
         [scope, "inactive"],

@@ -58,12 +58,10 @@ import { WORKFLOWS_CHANNELS_CAPABILITY } from "@openbot/contracts/team-protocol/
 import { WORKFLOWS_CHATS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-chats-v1";
 import {
   WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY,
-  WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CODECS,
   WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_ROUTES,
 } from "@openbot/contracts/team-protocol/workflows-credit-media-unavailable-v1";
 import {
   WORKFLOWS_CREDIT_MEDIA_CAPABILITY,
-  WORKFLOWS_CREDIT_MEDIA_CODECS,
   WORKFLOWS_CREDIT_MEDIA_ROUTES,
 } from "@openbot/contracts/team-protocol/workflows-credit-media-v1";
 import { WORKFLOWS_EMAIL_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-email-v1";
@@ -126,7 +124,6 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import {
   decodeRemoteWorkflowDetail,
-  decodeRemoteWorkflowMediaUnavailable,
   decodeRemoteWorkflowRunDetail,
   decodeRemoteWorkflowVersions,
 } from "@openbot/team-client/workflow-decoding";
@@ -2893,105 +2890,50 @@ try {
   );
 
   await step(
-    "credit media: the host advertises workflows-credit-media-v1 to protocol 10; its catalog and credits routes return the credit models and balance, and the service catalogs never list a credit model",
+    "credit media: GoAhead has no cloud service, so the host does not advertise the credit media capabilities, refuses their routes, and no catalog lists a credit model",
     async () => {
-      const capabilities = async (protocol: number) =>
-        decodeTeamProtocolSupportExpanded((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body)
-          .capabilities;
-      assert.ok((await capabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_CREDIT_MEDIA_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_CREDIT_MEDIA_CAPABILITY));
-      const codec = (route: string) => {
-        const found =
-          WORKFLOWS_CREDIT_MEDIA_CODECS.get(route) ??
-          WORKFLOWS_MEDIA_CATALOG_V2_CODECS.get(route) ??
-          WORKFLOWS_MEDIA_CATALOG_CODECS.get(route);
-        assert.ok(found, `No codec for ${route}.`);
-        return found;
-      };
-      const raw = async (route: string, capabilities: readonly string[] = TEAM_CURRENT_CAPABILITIES) =>
-        call("POST", route, { token: member, body: {}, protocol: TEAM_PROTOCOL_V10, capabilities });
-      const read = async (route: string) => {
-        codec(route).request({});
-        const response = await raw(route);
-        assert.equal(response.status, 200, JSON.stringify(response.body));
-        return codec(route).response(response.status, response.body);
-      };
+      const creditCapabilities = [WORKFLOWS_CREDIT_MEDIA_CAPABILITY, WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY];
+      const advertised = decodeTeamProtocolSupportExpanded(
+        (await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 })).body,
+      ).capabilities;
+      for (const capability of creditCapabilities)
+        assert.ok(!advertised.includes(capability), `The host advertises ${capability}.`);
+      const raw = async (route: string) =>
+        call("POST", route, {
+          token: member,
+          body: {},
+          protocol: TEAM_PROTOCOL_V10,
+          capabilities: [...TEAM_CURRENT_CAPABILITIES, ...creditCapabilities],
+        });
       higgsfieldSignedIn = true;
       creditModels = [CREDIT_MODEL];
+      creditUnavailable = [CREDIT_UNAVAILABLE];
       creditBalance = { available: 350.5, quota: null };
       try {
-        const catalog = await read(WORKFLOWS_CREDIT_MEDIA_ROUTES.catalog);
-        assert.deepEqual(catalog, { models: [CREDIT_MODEL] });
-        const credits = await read(WORKFLOWS_CREDIT_MEDIA_ROUTES.credits);
-        assert.deepEqual(credits, { openbot: { available: 350.5, quota: null } });
-        const catalogV2 = await read(WORKFLOWS_MEDIA_CATALOG_V2_ROUTES.catalog);
-        assert.deepEqual(catalogV2, { models: [LIVE_MODEL] });
-        const catalogV1 = await read(WORKFLOWS_MEDIA_CATALOG_ROUTES.catalog);
-        assert.deepEqual(catalogV1, { models: [LIVE_MODEL] });
-        creditBalance = null;
-        const signedOut = await read(WORKFLOWS_CREDIT_MEDIA_ROUTES.credits);
-        assert.deepEqual(signedOut, { openbot: null });
-        const old = await raw(
+        const refusedRoutes = [
           WORKFLOWS_CREDIT_MEDIA_ROUTES.catalog,
-          TEAM_CURRENT_CAPABILITIES.filter((capability) => capability !== WORKFLOWS_CREDIT_MEDIA_CAPABILITY),
-        );
-        assert.equal(old.status, 400, JSON.stringify(old.body));
-        assert.ok(
-          JSON.stringify(old.body).includes(sourceText("error.workflow.serverTooOld")),
-          JSON.stringify(old.body),
-        );
-        return { catalog, credits, catalogV2, catalogV1, signedOut, old: old.status };
+          WORKFLOWS_CREDIT_MEDIA_ROUTES.credits,
+          WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_ROUTES.list,
+        ];
+        for (const route of refusedRoutes) {
+          const response = await raw(route);
+          assert.equal(response.status, 400, `${route}: ${JSON.stringify(response.body)}`);
+          assert.ok(
+            JSON.stringify(response.body).includes(sourceText("error.workflow.serverTooOld")),
+            JSON.stringify(response.body),
+          );
+        }
+        for (const route of [WORKFLOWS_MEDIA_CATALOG_V2_ROUTES.catalog, WORKFLOWS_MEDIA_CATALOG_ROUTES.catalog]) {
+          const response = await raw(route);
+          assert.equal(response.status, 200, JSON.stringify(response.body));
+          assert.deepEqual(response.body, { models: [LIVE_MODEL] }, `${route} lists a credit model.`);
+        }
+        return { refusedRoutes };
       } finally {
         higgsfieldSignedIn = false;
         creditModels = [];
+        creditUnavailable = [];
         creditBalance = null;
-      }
-    },
-  );
-
-  await step(
-    "credit media unavailable: the host advertises workflows-credit-media-unavailable-v1 to protocol 10; its route lists a saved credit model with no route by name only, the credit catalog does not list it, and a peer without the capability gets server too old",
-    async () => {
-      const capabilities = async (protocol: number) =>
-        decodeTeamProtocolSupportExpanded((await call("GET", TEAM_API_ROUTES.compatibility, { protocol })).body)
-          .capabilities;
-      assert.ok((await capabilities(TEAM_PROTOCOL_V10)).includes(WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY));
-      assert.ok(!(await capabilities(TEAM_PROTOCOL_V9)).includes(WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY));
-      const route = WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_ROUTES.list;
-      const codec = WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CODECS.get(route);
-      assert.ok(codec, `No codec for ${route}.`);
-      const raw = async (path: string, capabilities: readonly string[] = TEAM_CURRENT_CAPABILITIES) =>
-        call("POST", path, { token: member, body: {}, protocol: TEAM_PROTOCOL_V10, capabilities });
-      creditModels = [CREDIT_MODEL];
-      creditUnavailable = [CREDIT_UNAVAILABLE];
-      try {
-        codec.request({});
-        const response = await raw(route);
-        assert.equal(response.status, 200, JSON.stringify(response.body));
-        const listed = codec.response(response.status, response.body);
-        assert.deepEqual(listed, { models: [CREDIT_UNAVAILABLE] });
-        assert.deepEqual(decodeRemoteWorkflowMediaUnavailable(response.body), [CREDIT_UNAVAILABLE]);
-        const catalog = await raw(WORKFLOWS_CREDIT_MEDIA_ROUTES.catalog);
-        assert.equal(catalog.status, 200, JSON.stringify(catalog.body));
-        assert.deepEqual(catalog.body, { models: [CREDIT_MODEL] });
-        creditUnavailable = [];
-        const empty = await raw(route);
-        assert.deepEqual(codec.response(empty.status, empty.body), { models: [] });
-        const old = await raw(
-          route,
-          TEAM_CURRENT_CAPABILITIES.filter(
-            (capability) => capability !== WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY,
-          ),
-        );
-        assert.equal(old.status, 400, JSON.stringify(old.body));
-        assert.ok(
-          JSON.stringify(old.body).includes(sourceText("error.workflow.serverTooOld")),
-          JSON.stringify(old.body),
-        );
-        return { listed, catalog: catalog.body, empty: empty.body, old: old.status };
-      } finally {
-        creditModels = [];
-        creditUnavailable = [];
       }
     },
   );

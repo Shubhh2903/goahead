@@ -337,6 +337,16 @@ async function login(credentials: { username: string; password: string }): Promi
   return String(body.sessionToken);
 }
 
+async function onPlatform<T>(platform: NodeJS.Platform, run: () => Promise<T>): Promise<T> {
+  const actual = process.platform;
+  Object.defineProperty(process, "platform", { value: platform });
+  try {
+    return await run();
+  } finally {
+    Object.defineProperty(process, "platform", { value: actual });
+  }
+}
+
 function httpServer(name: string, url: string, id = ""): McpServerConfig {
   return {
     id,
@@ -501,7 +511,7 @@ try {
     assert.deepEqual(calls, [
       `start ${MEMBER_URL}`,
       `relay ${MEMBER_URL}`,
-      `relay ${MEMBER_URL} openbot://mcp-auth`,
+      `relay ${MEMBER_URL} goahead://mcp-auth`,
       `relay ${MEMBER_URL} ${MCP_SIGN_IN_RETURN_URLS.web}`,
       `relay ${MEMBER_URL} ${MCP_SIGN_IN_RETURN_URLS.app}`,
       `save-app ${memberRow.id}`,
@@ -598,31 +608,52 @@ try {
     return { provider: provider.status };
   });
 
-  await step("Devin's sign-in is relayed only on the provider-sign-in-relay-v2 route", async () => {
+  await step("Devin's sign-in is not relayed by a host that is not on Linux", async () => {
     calls.length = 0;
-    const devin = { provider: "devin" };
-    const v10 = { protocol: TEAM_PROTOCOL_V10, capabilities: teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10) };
-    const route = PROVIDER_SIGN_IN_RELAY_V2_ROUTES.start;
-    const member = await call("POST", route, { ...v10, token: memberToken, body: devin });
-    refused(member, ADMIN_REQUIRED, "member Devin relay");
-    const v1 = await call("POST", SIGN_IN_RELAY_ROUTES.providerStart, { ...v10, token: ownerToken, body: devin });
-    assert.equal(v1.status, 400, `The v1 route took Devin: ${v1.status}.`);
-    const older = await call("POST", route, {
-      ...v10,
-      token: ownerToken,
-      body: devin,
-      capabilities: v10.capabilities.filter((capability) => capability !== PROVIDER_SIGN_IN_RELAY_V2_CAPABILITY),
-    });
-    assert.equal(older.status, 400, `A client without the capability got ${older.status}.`);
-    const v9 = await call("POST", route, { token: ownerToken, body: devin });
-    assert.equal(v9.status, 400, `A protocol 9 client got ${v9.status}.`);
-    assert.deepEqual(calls, [], "A refused call reached the relay.");
-    const owner = await call("POST", route, { ...v10, token: ownerToken, body: devin });
-    assert.equal(owner.status, 200, `The owner's Devin relay returned ${owner.status}: ${JSON.stringify(owner.body)}.`);
-    assert.deepEqual(calls, ["relay-provider devin"], "The host did not start Devin's sign-in.");
-    calls.length = 0;
-    return { member: member.status, v1: v1.status, older: older.status, v9: v9.status, owner: owner.status };
+    const response = await onPlatform("darwin", () =>
+      call("POST", PROVIDER_SIGN_IN_RELAY_V2_ROUTES.start, {
+        protocol: TEAM_PROTOCOL_V10,
+        capabilities: teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10),
+        token: ownerToken,
+        body: { provider: "devin" },
+      }),
+    );
+    assert.equal(response.status, 400, `A macOS host answered ${response.status}.`);
+    assert.deepEqual(calls, [], "A macOS host started Devin's sign-in.");
+    return { status: response.status };
   });
+
+  await step("Devin's sign-in is relayed only on the provider-sign-in-relay-v2 route", () =>
+    onPlatform("linux", async () => {
+      calls.length = 0;
+      const devin = { provider: "devin" };
+      const v10 = { protocol: TEAM_PROTOCOL_V10, capabilities: teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10) };
+      const route = PROVIDER_SIGN_IN_RELAY_V2_ROUTES.start;
+      const member = await call("POST", route, { ...v10, token: memberToken, body: devin });
+      refused(member, ADMIN_REQUIRED, "member Devin relay");
+      const v1 = await call("POST", SIGN_IN_RELAY_ROUTES.providerStart, { ...v10, token: ownerToken, body: devin });
+      assert.equal(v1.status, 400, `The v1 route took Devin: ${v1.status}.`);
+      const older = await call("POST", route, {
+        ...v10,
+        token: ownerToken,
+        body: devin,
+        capabilities: v10.capabilities.filter((capability) => capability !== PROVIDER_SIGN_IN_RELAY_V2_CAPABILITY),
+      });
+      assert.equal(older.status, 400, `A client without the capability got ${older.status}.`);
+      const v9 = await call("POST", route, { token: ownerToken, body: devin });
+      assert.equal(v9.status, 400, `A protocol 9 client got ${v9.status}.`);
+      assert.deepEqual(calls, [], "A refused call reached the relay.");
+      const owner = await call("POST", route, { ...v10, token: ownerToken, body: devin });
+      assert.equal(
+        owner.status,
+        200,
+        `The owner's Devin relay returned ${owner.status}: ${JSON.stringify(owner.body)}.`,
+      );
+      assert.deepEqual(calls, ["relay-provider devin"], "The host did not start Devin's sign-in.");
+      calls.length = 0;
+      return { member: member.status, v1: v1.status, older: older.status, v9: v9.status, owner: owner.status };
+    }),
+  );
 
   await step("who added each server stays after a restart; the owner still changes any row", async () => {
     await stopHost();
