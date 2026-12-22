@@ -356,6 +356,7 @@ import {
   locationFormSpec,
   ownerCardWaitingResult,
 } from "./prompts";
+import { reportEvidenceArgument } from "./report-evidence-tool";
 import { ROUTINE_NO_UPDATE_MARKER, ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
 import type { RoutineScheduler } from "./routine-scheduler";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
@@ -3076,8 +3077,16 @@ export class OpenBotToolRouter {
       }
       if (args.folder !== undefined && !isString(args.folder)) throw new Error("folder must be a string.");
 
+      const evidence = reportEvidenceArgument.nullish().parse(args.evidence);
       const messageId = responseAttachmentMessageId(params.threadId, params.turnId, params.callId);
-      return yield* this.#attachments.attachFiles(senderAgentId, params, args.paths, messageId, args.folder);
+      return yield* this.#attachments.attachFiles(
+        senderAgentId,
+        params,
+        args.paths,
+        messageId,
+        args.folder,
+        evidence ?? undefined,
+      );
     }
 
     if (params.tool === "list_library_folders") {

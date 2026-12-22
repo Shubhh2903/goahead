@@ -249,6 +249,8 @@ export const messages = defineMessages("error.team", {
   "error.team.decisionInboxUnsupported": "Reading the list of decisions is not supported by this connection.",
   "error.team.decisionListInvalid": "The request for the list of decisions is not valid.",
   "error.team.decisionCursorInvalid": "This place in the list of decisions is not valid. Open the list again.",
+  "error.team.reportEvidenceUnsupported": "Reading the evidence of a report is not supported by this connection.",
+  "error.team.reportEvidenceInvalid": "The request for the evidence of a report is not valid.",
   "error.team.phoneFeedbackUnsupported": "Sending a report from the phone app is not supported by this connection.",
   "error.team.messagePinsUnsupported": "Pinned messages are not supported by this connection.",
   "error.team.queuedMessageThreadUnsupported":

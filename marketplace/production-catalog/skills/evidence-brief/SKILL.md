@@ -34,6 +34,21 @@ description: "Answer a research question with sourced, dated claims. Each claim 
 6. Write the answer first: 1 to 3 sentences, at the confidence that the evidence allows.
 7. List what would change the answer and the questions that stay open.
 
+### When the brief is a Markdown report with local sources
+
+Do this only if `attach_files_to_response` has an `evidence` input. If it does not, attach the report as usual.
+
+1. Attach the report alone, with one `evidence` entry for each claim that matters, up to 24.
+2. Copy `claimText` exactly from the report. It must occur there one time only: take the full sentence or table row.
+3. Set `source` only for a Markdown, text or CSV file in your workspace that you read. Give its path relative to the
+   workspace, the first and last line (1 to 12 lines, counted from 1), and `quote` with the full text of those lines.
+4. Leave `source` out for a claim with no usable local source, such as a web page, a PDF or a calculated figure. The
+   reader then sees it as unverified. Do not leave the claim out to hide this.
+5. If the result lists a claim as `unverified` and you gave a source, the quote did not match those lines. Tell the
+   user, or correct the lines and attach the report again.
+
+A match says that the passage is in the file. It does not say that the claim is true: keep the labels below.
+
 ## Rubric
 
 - **Verified:** a primary source states it, or two independent sources agree, and you read them.

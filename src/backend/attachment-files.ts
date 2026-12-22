@@ -30,7 +30,7 @@ import { isHeldTargetError } from "./atomic-json-file";
 import { type AttachmentOperationError, attachmentCall, attachmentFailure, attachmentSync } from "./attachment-effects";
 import { sha256File } from "./file-hash";
 import { ImageSizeMemory } from "./image-header-size";
-import { isWithin } from "./workspace-paths";
+import { isWithin, REPORT_EVIDENCE_FILE } from "./workspace-paths";
 
 const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
 const MAX_FILE_BYTES = ATTACHMENT_LIMITS.fileBytes;
@@ -76,6 +76,10 @@ interface TransferManifest {
     previewKind: AttachmentPreviewKind;
     sha256: string;
   }>;
+}
+
+export function reportEvidenceSidecarPath(attachmentPath: string): string {
+  return join(dirname(attachmentPath), REPORT_EVIDENCE_FILE);
 }
 
 export interface ExportedAttachmentFile {

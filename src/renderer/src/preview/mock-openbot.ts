@@ -327,6 +327,7 @@ import { createMockOnePasswordConnector } from "./mock-onepassword-connector";
 import { createMockPasswordManagers } from "./mock-password-managers";
 import { createMockProviderRuntimes, type MockProviderRuntimeOptions } from "./mock-provider-runtimes";
 import { createMockReferral } from "./mock-referral";
+import { mockReportEvidenceList, mockReportPassage } from "./mock-report-evidence";
 import { mockRoutineCalendar } from "./mock-routine-calendar";
 import { createMockRoutineFeed } from "./mock-routine-feed";
 import { mockRoutineFlows } from "./mock-routine-flows";
@@ -1797,6 +1798,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         complete: true,
         observedAt: new Date().toISOString(),
       }),
+    },
+    reportEvidence: {
+      list: async ({ attachmentId }) => mockReportEvidenceList(attachmentId, agents[0]?.id ?? ""),
+      passage: async (input) => mockReportPassage(input),
     },
     backgroundProcesses: {
       list: async () => clone(backgroundProcesses),

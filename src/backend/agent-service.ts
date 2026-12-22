@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   AGENT_PROVIDERS,
   agentProviderDescriptor,
@@ -258,6 +258,12 @@ import {
 } from "@openbot/contracts/team-protocol/model-switch-error-v1";
 import type { ProviderAccountsPart } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
 import type { QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
+import type {
+  ListReportEvidenceInput,
+  ReadReportPassageInput,
+  ReportEvidenceList,
+  ReportEvidencePassage,
+} from "@openbot/contracts/team-protocol/report-evidence-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
 import { meetCommand } from "@openbot/team-client/meet-transcript";
@@ -541,6 +547,7 @@ import {
 } from "./protocol";
 import { NO_PROVIDER_CREDENTIALS, type ProviderClientContext, requireProviderDriver } from "./provider-drivers";
 import { providerHistoryPersistence } from "./provider-history-persistence";
+import { type ReportEvidenceAccess, ReportEvidenceReader, type ReportThread } from "./report-evidence";
 import { recordAgentRestartActivity } from "./restart-activity";
 import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
 import { RoutineRecords } from "./routine-records";
@@ -942,6 +949,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #closedQuestionNotes = new Map<string, { threadId: string; titles: readonly string[] }>();
   readonly #queue: QueueControls;
   readonly #attachments: AttachmentGateway;
+  readonly #reportEvidence: ReportEvidenceReader;
   readonly #browserUploads: BrowserUploads;
   readonly #mailboxSync: MailboxSync;
   readonly #boot: BootRecovery;
@@ -2033,11 +2041,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       conversation: this.#conversation,
       mailbox,
       sharedRoot: store.sharedRoot,
+      privateDataPath: dirname(store.database.path),
       libraryFolders,
       hooks: {
         emit: (event) => this.#emit(event),
         emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
       },
+    });
+    this.#reportEvidence = new ReportEvidenceReader({
+      report: (attachmentId) => mailbox.generatedReport(attachmentId),
+      agent: (agentId) => store.get(agentId) ?? null,
+      privateDataPath: dirname(store.database.path),
+      thread: (agentId, threadId) => this.#reportThread(agentId, threadId),
+      message: (agentId, threadId, messageId) =>
+        store.database.readConversationMessages(agentId, threadId, [messageId])[0] ?? null,
     });
     this.#browserUploads = new BrowserUploads({
       browser,
@@ -3430,6 +3447,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   pendingDecisions(agentIds: ReadonlySet<string>, answers: DecisionAnswers): AttentionDecisionItem[] {
     return this.#attention.pendingDecisions(agentIds, answers);
+  }
+
+  listReportEvidence(input: ListReportEvidenceInput, access: ReportEvidenceAccess): Effect.Effect<ReportEvidenceList> {
+    return this.#reportEvidence.list(input, access);
+  }
+
+  readReportPassage(input: ReadReportPassageInput, access: ReportEvidenceAccess): Effect.Effect<ReportEvidencePassage> {
+    return this.#reportEvidence.passage(input, access);
+  }
+
+  #reportThread(agentId: string, threadId: string): ReportThread | null {
+    if (this.#store.get(agentId)?.threadId === threadId) return { taskId: null, open: true };
+    const taskId = this.#tasks.taskForThread(threadId);
+    if (taskId === null || !this.#tasks.has(agentId, taskId)) return null;
+    return { taskId, open: this.#tasks.require(agentId, taskId).closedAt === null };
   }
 
   attentionQueue(

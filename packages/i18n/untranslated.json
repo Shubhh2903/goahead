@@ -30489,6 +30489,38 @@
     "tr",
     "zh"
   ],
+  "error.team.reportEvidenceInvalid": [
+    "ar",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "tr",
+    "zh"
+  ],
+  "error.team.reportEvidenceUnsupported": [
+    "ar",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "tr",
+    "zh"
+  ],
   "error.team.retryModelInvalid": [
     "ar",
     "de",

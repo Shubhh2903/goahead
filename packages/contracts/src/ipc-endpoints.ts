@@ -963,6 +963,12 @@ import type {
 } from "./team-protocol/follow-ups-v1";
 import type { AssistanceChange, AssistanceSnapshot } from "./team-protocol/proactive-assistance-v1";
 import type { ProviderAccountsReload } from "./team-protocol/provider-accounts-events-v1";
+import type {
+  ListReportEvidenceInput,
+  ReadReportPassageInput,
+  ReportEvidenceList,
+  ReportEvidencePassage,
+} from "./team-protocol/report-evidence-v1";
 import type { T3CodeRuntime } from "./team-protocol/t3-code-v1";
 import type { WorkflowSpotInput } from "./team-protocol/workflow-presence-v1";
 
@@ -1288,6 +1294,12 @@ export const IPC_ENDPOINTS = {
   },
   decisions: {
     list: scopedRequest<DecisionListInput, DecisionPage | null, "required">()("decisions:list"),
+  },
+  reportEvidence: {
+    list: scopedRequest<ListReportEvidenceInput, ReportEvidenceList | null, "required">()("report-evidence:list"),
+    passage: scopedRequest<ReadReportPassageInput, ReportEvidencePassage | null, "required">()(
+      "report-evidence:passage",
+    ),
   },
   backgroundProcesses: {
     list: scopedQuery<BackgroundProcess[] | null, "required">()("background-processes:list"),
@@ -2753,6 +2765,7 @@ export const IPC_GROUP_PATHS = {
   computerUse: "computerUse",
   macAutomation: "macAutomation",
   decisions: "decisions",
+  reportEvidence: "reportEvidence",
   backgroundProcesses: "backgroundProcesses",
   terminal: "terminal",
   skills: "skills",
