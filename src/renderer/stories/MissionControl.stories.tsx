@@ -118,7 +118,7 @@ function MissionStory(props: MissionControlPageProps) {
     return { section, phase: "ready", page: shown, loadingMore: false, stale: false };
   };
   return (
-    <div class="app-window" style={{ height: "100vh" }}>
+    <div style={{ height: "100vh" }}>
       <MissionControlPage {...props} openList={openList()} list={list()} onOpenList={setOpenList} />
     </div>
   );
@@ -127,6 +127,7 @@ function MissionStory(props: MissionControlPageProps) {
 const meta = {
   title: "Pages/Mission Control",
   component: MissionStory,
+  parameters: { layout: "fullscreen" },
   args: {
     phase: "ready",
     activity: { phase: "ready", summary: summary(SECTIONS, 2, 1), stale: false },

@@ -1,6 +1,6 @@
 ### Added
 
-- **Copy your GoAhead data folder and check your free disk space before you upgrade.** The database changes from version 74 to version 92. You cannot undo this change, and an older GoAhead cannot open the data after it.
+- **Copy your GoAhead data folder and check your free disk space before you upgrade.** The database changes from version 74 to version 94. You cannot undo this change, and an older GoAhead cannot open the data after it.
 - **Update each joined server to this version too.** Most of the new features on a joined server need it.
 - Dashboard: agents can keep charts, numbers and report pages on one page. A card can refresh with a command, without a model.
 - Agents can show charts in their replies, such as line, bar, pie and Gantt charts.
@@ -23,6 +23,7 @@
 
 ### Changed
 
+- **Routines that report to the main chat now run in a background thread.** The report still comes to the main chat, and you can continue the chat while a run works. This also applies to your existing routines.
 - A chat opens at the place where you stopped reading.
 - Joined servers send only what changed, so they open and reconnect faster.
 - A full agent memory moves the entries that it uses least to an archive. Before, they could be lost.

@@ -34,8 +34,10 @@ export function createMissionRows(options: MissionRowsOptions) {
     const target = connected(key) ?? connected(keys[Math.min(index, keys.length - 1)] ?? "") ?? scroller;
     target?.focus({ preventScroll: true });
   };
+  const isHeld = (key: string) =>
+    key === hovered || (key === focused?.key && connected(key) === document.activeElement);
   const heldTop = () => {
-    const key = hovered ?? (handles.isHeld(focused?.key ?? "") ? focused?.key : undefined);
+    const key = hovered ?? (isHeld(focused?.key ?? "") ? focused?.key : undefined);
     const button = key === undefined ? undefined : connected(key);
     return button && { button, top: button.getBoundingClientRect().top };
   };
@@ -69,7 +71,7 @@ export function createMissionRows(options: MissionRowsOptions) {
   );
 
   const handles: MissionRowHandles = {
-    isHeld: (key) => key === hovered || (key === focused?.key && connected(key) === document.activeElement),
+    isHeld,
     button: (key, element) => {
       buttons.set(key, element);
     },
