@@ -7,6 +7,7 @@ import { AGENT_PROVIDERS, type AgentAccessChange, type AgentAccessRole } from "@
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
 import { AGENT_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-access-v1";
+import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
 import {
   decodeReportEvidenceList,
@@ -282,6 +283,14 @@ for (const stream of [process.stdout, process.stderr]) {
     captured.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
     return stream === process.stdout ? writeOut(chunk) : write(chunk);
   };
+}
+
+async function waitForAsync(label: string, read: () => Promise<boolean>): Promise<void> {
+  const deadline = Date.now() + 20_000;
+  while (!(await read())) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
+    await new Promise((done) => setTimeout(done, 25));
+  }
 }
 
 async function waitFor<T>(label: string, read: () => T | null | undefined | false): Promise<T> {
@@ -687,6 +696,51 @@ try {
     await runCauseEffect(current().agents.closeTask({ agentId: writer.id, taskId }));
     assert.equal((await list(owner, id)).origin?.acceptsMessages, false);
     return { attachmentId: id };
+  });
+
+  await step("a correction that is sent again is one message in the thread of the report", async () => {
+    const { attached, taskId } = await publish(writer.id, [inWriter("report.md")], [{ claimText: DEADLINE }], true);
+    const origin = (await list(owner, attached?.attachments[0]?.id ?? "")).origin;
+    assert.ok(taskId && origin?.acceptsMessages);
+    assert.equal(origin.taskId, taskId);
+    const { agents } = current();
+    const otherThread = await runCauseEffect(
+      agents.startTask({ agentId: writer.id, text: "Another thread." }, { id: "local", name: "Alex" }),
+    );
+    const text = `Please check and correct this claim: ${DEADLINE}`;
+    const threadBody = { agentId: origin.agentId, taskId: origin.taskId, text, clientMessageId: "correction-thread" };
+    const mainBody = { text, clientMessageId: "correction-main", attachmentDraftIds: [], replyToMessageId: null };
+    const receipts = new Set<string>();
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const sent = await call(AGENT_TASKS_ROUTES.send, { token: owner, body: threadBody });
+      assert.equal(sent.status, 202, sent.body);
+      receipts.add(z.object({ messageId: z.string() }).parse(JSON.parse(sent.body)).messageId);
+    }
+    assert.equal(receipts.size, 1);
+    const corrections = (messages: readonly { author: string; text: string }[]) =>
+      messages.filter((message) => message.author === "user" && message.text === text).length;
+    const inThread = (id: string) => corrections(agents.readTask(writer.id, id, "background", "local").messages);
+    const inMain = async () => {
+      const page = await runCauseEffect(agents.readConversationPageFor(writer.id, "local"));
+      return corrections(page.messages);
+    };
+    await waitForAsync("the correction in the thread", async () => inThread(taskId) === 1);
+    assert.equal(inThread(otherThread.id), 0);
+    assert.equal(await inMain(), 0);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const sent = await call(TEAM_API_ROUTES.agent.messages(writer.id), { token: owner, body: mainBody });
+      assert.equal(sent.status, 202, sent.body);
+    }
+    await waitForAsync("the correction in the main chat", async () => (await inMain()) === 1);
+    assert.equal(inThread(taskId), 1);
+    await runCauseEffect(agents.closeTask({ agentId: writer.id, taskId }));
+    const late = await call(AGENT_TASKS_ROUTES.send, {
+      token: owner,
+      body: { ...threadBody, clientMessageId: "correction-late" },
+    });
+    assert.ok(late.status >= 400, late.body);
+    assert.equal(await inMain(), 1);
+    return { threadMessages: inThread(taskId), mainMessages: await inMain(), archivedStatus: late.status };
   });
 
   await step("a changed source is never shown as found", async () => {

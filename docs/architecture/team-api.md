@@ -786,6 +786,9 @@ read. The passage read opens the current source file and returns `passage-found`
 that the claim is true. A deleted, missing or restricted source always gives `unavailable`, with no file name.
 `src/backend/report-evidence.ts` makes and reads the anchors. They are in `.openbot-report-evidence.json` beside the
 stored report copy, with positions and digests and no source text. File reads and folder lists refuse that file.
+A correction uses the ordinary main-chat or side-thread send. The desktop app and the web client read the list again
+immediately before each send, and send only if the origin is the same and accepts messages. A retry of the same text
+keeps its client message ID (`packages/ui/src/features/conversation/report-evidence-review.ts`).
 
 The optional `mission-control-v1` capability (protocol 10 only) adds `POST /v1/mission-control/summary`,
 a read of the activity of one server. The client sends an IANA `timeZone` and, for a page, `section`,

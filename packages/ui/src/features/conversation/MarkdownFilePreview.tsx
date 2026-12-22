@@ -2,6 +2,8 @@ import { Show } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { MarkdownMessageText } from "./MarkdownMessageText";
+import { ReportEvidence } from "./ReportEvidence";
+import type { ReportEvidenceReview } from "./report-evidence-review";
 
 export interface MarkdownFilePreviewProps {
   body: string;
@@ -19,6 +21,7 @@ export interface MarkdownFilePreviewProps {
   onOpenSharedFile: (path: string) => void;
   onOpenWorkspaceFile?: ((path: string) => void) | undefined;
   remoteContent?: boolean | undefined;
+  evidence?: ReportEvidenceReview | undefined;
 }
 
 const TRUNCATED_AFTER = 1_000_000;
@@ -37,6 +40,7 @@ export function MarkdownFilePreview(props: MarkdownFilePreviewProps) {
           </pre>
         }
       >
+        <Show when={props.evidence}>{(review) => <ReportEvidence review={review()} />}</Show>
         <article class={props.renderedClass} data-selection-file-quote={props.selectionQuoteId}>
           <MarkdownMessageText
             document

@@ -1,0 +1,113 @@
+.report-evidence {
+  margin-block-end: var(--openbot-space-4);
+  border-bottom: 1px solid var(--openbot-border);
+  padding-block-end: var(--openbot-space-4);
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-sm);
+}
+
+.report-evidence p {
+  margin: 0;
+}
+
+.report-evidence-chevron {
+  flex: 0 0 auto;
+  color: var(--openbot-text-muted);
+  transition: transform var(--openbot-duration-fast) ease;
+}
+
+[aria-expanded="true"] > .report-evidence-chevron {
+  transform: rotate(90deg);
+}
+
+.report-evidence-claims {
+  display: grid;
+  gap: var(--openbot-space-1);
+  margin: var(--openbot-space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.report-evidence .report-evidence-claim-button {
+  width: 100%;
+  height: auto;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: var(--openbot-space-2);
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-regular);
+  line-height: var(--openbot-leading-md);
+  text-align: start;
+  white-space: normal;
+}
+
+.report-evidence-claim-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.report-evidence-details {
+  display: grid;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-1) var(--openbot-space-2) var(--openbot-space-3) var(--openbot-space-8);
+}
+
+.report-evidence-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.report-evidence-source {
+  overflow: hidden;
+  margin: 0;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-md);
+}
+
+.report-evidence-source figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-1) var(--openbot-space-3);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-xs);
+}
+
+.report-evidence-source-name {
+  color: var(--openbot-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.report-evidence-excerpt {
+  margin: 0;
+  border-top: 1px solid var(--openbot-border);
+  background: var(--openbot-bg-surface);
+  padding: var(--openbot-space-3);
+  font-family: var(--openbot-font-mono);
+  font-size: var(--openbot-text-xs);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.report-evidence-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-2);
+}
+
+.report-evidence-correction {
+  display: grid;
+  gap: var(--openbot-space-2);
+}
+
+.report-evidence-correction label {
+  font-weight: var(--openbot-weight-medium);
+}
+
+.report-evidence-draft {
+  resize: vertical;
+}
