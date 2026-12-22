@@ -4,6 +4,7 @@ import { AgentUsagePanel, CrmPage, DashboardPage, EmailPage, LibraryPanel, Workf
 import { SkillsMarketplace } from "../../WorkspaceOverlays";
 import { DecisionsPage } from "../decisions/DecisionsPage";
 import type { FollowUpSearch } from "../follow-ups/FollowUps";
+import { MissionControlPanel } from "../mission-control/MissionControlPanel";
 import { SchedulePanel } from "../schedule/SchedulePanel";
 import { useServers } from "../servers/servers-context";
 import { UsageMachine } from "../usage/UsageMachine";
@@ -54,6 +55,9 @@ export function WindowPageView(props: { followUps: FollowUpSearch | undefined })
             >
               <Match when={usage.state.view === "schedule"}>
                 <SchedulePanel serverId={serverId()} hostName={hostName(serverId())} onBack={usage.closeUsage} />
+              </Match>
+              <Match when={usage.state.view === "mission-control"}>
+                <MissionControlPanel hostName={hostName(serverId())} onBack={usage.closeUsage} />
               </Match>
               <Match when={usage.state.view === "decisions"}>
                 <DecisionsPage hostName={hostName(serverId())} onBack={usage.closeUsage} />

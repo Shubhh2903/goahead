@@ -21,6 +21,7 @@ import { serverHasDashboard } from "../dashboard/dashboard-access";
 import { useDecisions } from "../decisions/decisions-context";
 import { serverHasEmail } from "../email/email-access";
 import { LIBRARY_FILES_INPUT, prefetchStorageUsage, serverHasStorage } from "../files/storage-usage";
+import { serverHasMissionControl } from "../mission-control/mission-access";
 import { createCreditAgentsRail } from "../servers/credit-agents-rail";
 import { openCreditPrices } from "../servers/credit-prices";
 import { useServerActions } from "../servers/server-actions";
@@ -134,6 +135,9 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     if (!server || !emailRailAction() || !platform.appInfo() || platform.secondaryWindow) return undefined;
     return () => void appPort().openEmailWindow({ serverId: server.id });
   }
+  function missionControlRailAction(): ((button: HTMLElement) => void) | undefined {
+    return serverHasMissionControl(activeServer()) ? windowPage.openMissionControl : undefined;
+  }
   function dashboardRailAction(): ((button: HTMLElement) => void) | undefined {
     return serverHasDashboard(activeServer()) ? windowPage.openDashboard : undefined;
   }
@@ -209,6 +213,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
         windowPage.showAgents();
         if (layout.sidebarClosed()) layout.setSidebarClosed(false);
       }}
+      onMissionControl={missionControlRailAction()}
       onDashboard={dashboardRailAction()}
       onDashboardWindow={dashboardWindowAction()}
       onWorkflows={() => windowPage.openWorkflows(null)}

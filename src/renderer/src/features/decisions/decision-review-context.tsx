@@ -71,6 +71,7 @@ const Review = createSimpleContext({
         },
         openWorkflow: (workflowId, step) =>
           windowPage.openWorkflows(null, { serverId: untrack(activeServerId), workflowId, step }),
+        openRoutine: (routine) => windowPage.openSchedule(null, routine),
         openList: () => windowPage.openDecisions(null),
       },
     });

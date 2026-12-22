@@ -48,6 +48,7 @@ import { useI18n } from "../../i18n-context";
 import { useInterfaceSizeChoice } from "../../interface-size";
 import { useLayout } from "../../layout";
 import { useLogoColorChoice } from "../../logo-color";
+import { setMissionStart, useMissionStart } from "../../mission-start-preference";
 import { setTextStyle, useTextStyle } from "../../text-style-preference";
 import { idleRestartTarget, updatesPort } from "../updates/updates-port";
 import { ChatBackdropSetting } from "./ChatBackdropSetting";
@@ -84,6 +85,7 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
   const i18n = useI18n();
   const layout = useLayout();
   const showAcpNotes = useShowAcpNotes();
+  const missionStart = useMissionStart();
   function update<Key extends keyof GeneralSettingsValue>(key: Key) {
     return (value: GeneralSettingsValue[Key]) => props.onUpdateSetting(key, value);
   }
@@ -181,6 +183,13 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
               onChange={update("restoreLastWorkspace")}
               label={i18n.t("settings.restoreWorkspace.title")}
               description={i18n.t("settings.restoreWorkspace.description")}
+            />
+            <SwitchField
+              data-settings-row="missionControl.start.title"
+              checked={missionStart()}
+              onChange={setMissionStart}
+              label={i18n.t("missionControl.start.title")}
+              description={i18n.t("missionControl.start.description")}
             />
             <SwitchField
               data-settings-row="settings.keepRemoteSessions.title"

@@ -31,6 +31,9 @@ import { serverHasStorage } from "./features/files/storage-usage";
 import { createDesktopFollowUps } from "./features/follow-ups/desktop-follow-ups";
 import { MessagingThreadConversation } from "./features/messaging-threads/MessagingThreadConversation";
 import { useMessagingThreads } from "./features/messaging-threads/messaging-threads-context";
+import { serverHasMissionControl } from "./features/mission-control/mission-access";
+import { createMissionStart, type MissionStartStep } from "./features/mission-control/mission-start";
+import { useSetup } from "./features/onboarding/onboarding-context";
 import { WorkspaceServerOnboarding } from "./features/onboarding/WorkspaceServerOnboarding";
 import { useRemoteDesktop } from "./features/remote-desktop/remote-desktop-context";
 import { createRoutineTimezonePrompt, desktopRoutineZoneTargets } from "./features/schedule/routine-timezone-prompt";
@@ -44,6 +47,7 @@ import { renewServerPlan } from "./features/servers/server-actions";
 import { serverCanAdminister, serverSupportsCapability } from "./features/servers/server-capabilities";
 import { createServerConnectionToast } from "./features/servers/server-connection-toast";
 import { useServerScope } from "./features/servers/server-scope";
+import { useServerSwitch } from "./features/servers/server-switch";
 import { followsServerUpdate, ServerUpdateDialogHost, serverUpdateBadge } from "./features/servers/server-update-flow";
 import { useServers } from "./features/servers/servers-context";
 import { serversPort } from "./features/servers/servers-port";
@@ -104,8 +108,17 @@ export function WorkspaceShell(props: {
   const { remoteDesktopWorkspaceVisible } = useRemoteDesktop();
   const agentDockPlacement = useAgentDockPlacement();
   const windowAgentDock = () => agentDockPlacement() === "window" && activeServer() !== undefined;
-  const { agentSetupOpen, serverOnboardingOpen, activeAgent, agentList, agentListSettled, openAgentSetup } =
-    useAgents();
+  const {
+    agentSetupOpen,
+    serverOnboardingOpen,
+    activeAgent,
+    agentList,
+    agentListSettled,
+    explicitlyOpenedAgentChatId,
+    openAgentSetup,
+  } = useAgents();
+  const { setupState, pendingInviteUrl } = useSetup();
+  const serverSwitch = useServerSwitch();
   const { conversations, retryConversation } = useConversation();
   const activeConversation = () => conversations[activeAgent()?.id ?? ""];
   const { activeDirectMember } = useDirectMessages();
@@ -186,6 +199,16 @@ export function WorkspaceShell(props: {
       const server = activeServer();
       if (usage.state.serverId === null || usage.state.view !== "decisions") return false;
       return !!server?.compatibility?.hostAppVersion && !serverSupportsCapability(server, DECISION_INBOX_CAPABILITY);
+    },
+    (unsupported) => {
+      if (unsupported) usage.closeUsage();
+    },
+  );
+  createEffect(
+    () => {
+      const server = activeServer();
+      if (usage.state.serverId === null || usage.state.view !== "mission-control") return false;
+      return !!server?.compatibility?.hostAppVersion && !serverHasMissionControl(server);
     },
     (unsupported) => {
       if (unsupported) usage.closeUsage();
@@ -377,6 +400,28 @@ export function WorkspaceShell(props: {
       onStartupReady?.();
     },
   );
+  const missionStartStep = (): MissionStartStep => {
+    const setup = setupState();
+    const linked =
+      pendingInviteUrl() !== "" ||
+      serverSwitch.pendingAgentSelection() !== null ||
+      serverSwitch.pendingChannelSelection() !== null ||
+      serverSwitch.pendingThreadSelection() !== null ||
+      serverSwitch.pendingMessageSelection() !== null;
+    if (linked || setup?.completed === false || agentSetupOpen() || serverOnboardingOpen()) return "skip";
+    if (windowPage.page() !== "agents" || blockedRemoteServer() || noServers()) return "skip";
+    const server = activeServer();
+    if (server?.kind === "remote" && (server.state === "offline" || server.issue)) return "skip";
+    if (!setup || !server || fullWindowLoading() || props.behindSplash?.() || !agentListSettled()) return "wait";
+    if (server.kind === "remote" && (server.state !== "online" || !server.compatibility?.hostAppVersion)) return "wait";
+    if (!serverHasMissionControl(server) || explicitlyOpenedAgentChatId() !== null) return "skip";
+    return "open";
+  };
+  createMissionStart({
+    allowed: !secondaryWindow && !platform.landingPreview && !startsAfterRestart(),
+    step: missionStartStep,
+    open: () => windowPage.openMissionControl(null),
+  });
   const connectionNotice = (cover = false, screen = true) => (
     <ServerConnectionNotice
       screen={screen}

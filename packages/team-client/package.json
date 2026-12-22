@@ -32,6 +32,7 @@
     "./client-sync": "./src/client-sync.ts",
     "./routine-calendar": "./src/routine-calendar.ts",
     "./routine-calendar-dates": "./src/routine-calendar-dates.ts",
+    "./upcoming-routines": "./src/upcoming-routines.ts",
     "./follow-ups": "./src/follow-ups.ts",
     "./routine-schedule": "./src/routine-schedule.ts",
     "./routine-schedule-draft": "./src/routine-schedule-draft.ts",

@@ -802,6 +802,9 @@ and is not limited to the day. If a source fails, `failedSources` names it, its 
 workflow and the newest 200 runs of a routine. The host checks access on each request. A cursor belongs to
 one member, server, section, time zone and day. The reply has titles, identifiers, states and times only.
 Decisions and the calendar stay separate reads. `src/backend/mission-control.ts` makes the summary.
+The desktop and web page uses one in-memory controller (`src/renderer/src/features/mission-control/`). It reads only while the
+page is open, keeps the activity and the calendar as separate reads, and stores no data. The page needs
+`decision-inbox-v1` too.
 
 The optional `routine-calendar-pages-v1` capability (protocol 10 only) adds
 `POST /v1/routine-calendar/page`. The client sends `from`, `to`, `kind`, an optional IANA `timeZone`

@@ -16,7 +16,7 @@ const Decisions = createSimpleContext({
     const { secondaryWindow } = usePlatform();
     const { activeServer } = useServers();
     const { signedInAccount } = useAuth();
-    const [reviewBack, setReviewBack] = createSignal<ReviewBack | null>(null);
+    const [reviewBack, setReviewBack] = createSignal<ReviewBack | null>(null, { ownedWrite: true });
     const identity = () => {
       const server = activeServer();
       if (!server) return null;

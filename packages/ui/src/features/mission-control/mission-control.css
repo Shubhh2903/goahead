@@ -1,0 +1,241 @@
+.mission-page {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--openbot-bg-canvas);
+  color: var(--openbot-text-primary);
+}
+
+.mission-page > .page-header {
+  padding: var(--openbot-space-4) var(--openbot-space-6);
+}
+
+.mission-scroll {
+  container: mission / inline-size;
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--openbot-space-4) var(--openbot-space-6) var(--openbot-space-8);
+}
+
+.mission-scroll:focus {
+  outline: none;
+}
+
+.mission-column {
+  display: flex;
+  max-width: 72rem;
+  min-height: 100%;
+  flex-direction: column;
+  gap: var(--openbot-space-6);
+  margin: 0 auto;
+}
+
+.mission-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--openbot-space-2) var(--openbot-space-6);
+}
+
+.mission-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-1) var(--openbot-space-6);
+  margin: 0;
+  padding: 0;
+  font-size: var(--openbot-text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--openbot-weight-medium);
+  list-style: none;
+}
+
+.mission-note,
+.mission-text {
+  margin: 0;
+}
+
+.mission-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-1) var(--openbot-space-3);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.mission-text {
+  font-size: var(--openbot-text-md);
+}
+
+.mission-overview {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--openbot-space-8);
+}
+
+.mission-wide,
+.mission-card,
+.mission-group {
+  min-width: 0;
+}
+
+.mission-card {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+}
+
+.mission-card-title,
+.mission-group-title {
+  margin: 0;
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.mission-group-title {
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+.mission-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+}
+
+.mission-group + .mission-group {
+  margin-top: var(--openbot-space-3);
+}
+
+.mission-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-0-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mission-item {
+  min-width: 0;
+}
+
+.mission-row.ui-button {
+  display: grid;
+  width: 100%;
+  height: auto;
+  align-items: center;
+  justify-content: stretch;
+  grid-template-columns: var(--openbot-control-sm) minmax(0, 1fr) auto auto;
+  gap: var(--openbot-space-3);
+  border-radius: var(--openbot-radius-md);
+  padding: var(--openbot-space-2);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-regular);
+  text-align: start;
+}
+
+.mission-row-mark {
+  display: grid;
+  width: var(--openbot-control-sm);
+  height: var(--openbot-control-sm);
+  place-items: center;
+  color: var(--openbot-text-secondary);
+}
+
+.mission-row-mark .agent-avatar {
+  width: 100%;
+  height: 100%;
+}
+
+.mission-row-copy,
+.mission-row-status {
+  display: grid;
+  min-width: 0;
+}
+
+.mission-row-name,
+.mission-row-place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mission-row-name {
+  font-weight: var(--openbot-weight-medium);
+}
+
+.mission-row-status {
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.mission-row-place,
+.mission-row-state,
+.mission-row-time {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.mission-row-state {
+  color: var(--openbot-text-secondary);
+}
+
+.mission-row-state:is([data-state="failed"], [data-state="interrupted"], [data-state="needs-attention"]) {
+  color: var(--openbot-danger);
+}
+
+.mission-row-open {
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.mission-more.ui-button,
+.mission-failure > .ui-button {
+  align-self: flex-start;
+}
+
+.mission-failure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+}
+
+.mission-notice {
+  display: grid;
+  min-height: 100%;
+  align-content: center;
+  justify-items: center;
+  padding: var(--openbot-space-8) 0;
+  text-align: center;
+}
+
+.mission-notice-title {
+  margin: 0;
+  font-size: var(--openbot-text-lg);
+  font-weight: var(--openbot-weight-medium);
+}
+
+@container mission (min-width: 720px) {
+  .mission-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mission-wide {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 380px) {
+  .mission-row.ui-button {
+    grid-template-columns: var(--openbot-control-sm) minmax(0, 1fr) auto;
+  }
+
+  .mission-row-open {
+    display: none;
+  }
+}

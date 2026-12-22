@@ -6,14 +6,16 @@ import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
+import type { ScheduleRoutineRequest } from "../schedule/schedule-port";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { useUsage } from "../usage/usage-context";
-import type { WorkflowStepRequest } from "../workflows/workflows-controller";
+import type { WorkflowTargetRequest } from "../workflows/workflows-controller";
 
 export type WindowPage =
   | "agents"
+  | "mission-control"
   | "decisions"
   | "tasks"
   | "schedule"
@@ -225,6 +227,11 @@ const context = createSimpleContext({
         showAgents();
         if (!listShown) layout.setNarrowPane("workspace");
       },
+      openMissionControl(source: HTMLElement | null) {
+        leavePricing();
+        const serverId = activeServerId();
+        if (serverId) usage.openMissionControl(serverId, source);
+      },
       openDecisions(source: HTMLElement | null) {
         leavePricing();
         const serverId = activeServerId();
@@ -235,14 +242,14 @@ const context = createSimpleContext({
         const serverId = activeServerId();
         if (serverId) usage.openTasks(serverId, source);
       },
-      openSchedule(source: HTMLElement | null) {
+      openSchedule(source: HTMLElement | null, routine?: ScheduleRoutineRequest) {
         leavePricing();
         const serverId = activeServerId();
-        if (serverId) usage.openSchedule(serverId, source);
+        if (serverId) usage.openSchedule(serverId, source, routine);
       },
       openWorkflows(
         source: HTMLElement | null,
-        workflow?: { serverId: string; workflowId: string; step?: WorkflowStepRequest },
+        workflow?: { serverId: string; workflowId: string; step?: WorkflowTargetRequest },
       ) {
         leavePricing();
         const serverId = workflow?.serverId ?? activeServerId();
