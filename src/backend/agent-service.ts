@@ -366,6 +366,8 @@ import {
   type McpServerOwnerHooks,
   OpenBotToolRouter,
 } from "./agent/openbot-tool-router";
+import { OwnerCallService } from "./agent/owner-call-service";
+import { OWNER_CALL_TURN_SCHEMA, OwnerCallVoice } from "./agent/owner-call-voice";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { ProfileClients } from "./agent/profile-clients";
 import {
@@ -650,6 +652,9 @@ interface AgentServiceEvents {
 }
 
 export interface AgentServiceOptions {
+  ownerMemberId?: (() => string | null) | undefined;
+  ownerKey?: (() => string | null) | undefined;
+  ownerCallRingMs?: number | undefined;
   /** The clock of the automatic model choice (how long a provider thread has been quiet). Tests set it. */
   now?: () => number;
   meet?: AgentMeetOptions;
@@ -794,6 +799,7 @@ export interface AgentServiceOptions {
 
 const USER_SEND_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const LIVE_VOICE_RELAYED_LIMIT = 50;
+const OWNER_CALL_RECORD_MESSAGES = 60;
 const FROM_CHROME_LIMIT = 200;
 const CLOSED_QUESTION_NOTE_LIMIT = 200;
 
@@ -925,6 +931,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #hostedSites: HostedSiteCoordinator;
   readonly #conversation: ConversationRuntime;
   readonly #attention: AttentionRegistry;
+  readonly #ownerCalls: OwnerCallService;
+  readonly #ownerCallVoice: OwnerCallVoice;
   readonly #images: ImageGenRuntime;
   readonly #threads: ThreadLifecycle;
   readonly #threadsWithoutGitHub = new Map<string, number>();
@@ -2940,6 +2948,34 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         settleModelMoves: () => this.#endpoints.runExclusive(() => Effect.void),
       },
     });
+    this.#ownerCalls = new OwnerCallService({
+      database: () => store.database.connection,
+      ownerMemberId: options.ownerMemberId ?? (() => null),
+      ownerKey: options.ownerKey ?? (() => null),
+      questions: {
+        isOpen: (requestId) => this.#attention.agentIdForRequest(requestId) !== undefined,
+        answer: (requestId, answers) => this.respondToPrompt({ requestId, answers }),
+      },
+      now: () => new Date(),
+      newId: () => randomUUID(),
+      agentName: (agentId) => this.#store.get(agentId)?.name ?? null,
+      ...(options.ownerCallRingMs === undefined ? {} : { ringMs: options.ownerCallRingMs }),
+    });
+    this.#ownerCallVoice = new OwnerCallVoice({
+      calls: this.#ownerCalls,
+      engine: {
+        start: (input, voice, owner, call) => this.#liveVoice.start(input, voice, owner, call),
+        stop: (sessionId, memberId) => this.#liveVoice.stop(sessionId, memberId),
+      },
+      agentName: (agentId) => this.#store.get(agentId)?.name ?? agentId,
+      taskTitle: (call) => this.#ownerCalls.view(call, null).taskTitle,
+      record: (call) =>
+        this.#store.database
+          .readConversationPage(call.agentId, call.threadId, { type: "latest" }, OWNER_CALL_RECORD_MESSAGES)
+          .messages.map((message) => ({ author: message.author, text: message.text })),
+      redact: (text) => this.#mcp.redact(redactText(text)),
+      answer: (call, prompt) => this.#answerOwnerCall(call.agentId, prompt),
+    });
     this.#tools = new OpenBotToolRouter({
       capturedSteps: (session) => this.#threads.capturedWorkSteps(session).pipe(toToolOperationFailed),
       store,
@@ -3024,6 +3060,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       feedbackFacts: options.feedbackFacts ?? null,
       feedback: options.feedback ?? null,
       feedbackWithdrawal: this.#feedbackWithdrawal,
+      ownerCalls: this.#ownerCalls,
       serverClaims: options.serverClaims ?? null,
       ...(options.browserProfiles === undefined ? {} : { browserProfiles: options.browserProfiles }),
       ...(options.agentFolders === undefined ? {} : { agentFolders: options.agentFolders }),
@@ -3666,6 +3703,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#routineTimer.suspend();
   }
 
+  get ownerCalls(): OwnerCallService {
+    return this.#ownerCalls;
+  }
+
+  get ownerCallVoice(): OwnerCallVoice {
+    return this.#ownerCallVoice;
+  }
+
+  recoverOwnerCalls(): Effect.Effect<void> {
+    return this.#ownerCalls.recover();
+  }
+
   resumeRoutines(): void {
     this.#routineTimer.resume();
   }
@@ -4204,6 +4253,50 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         );
     },
     Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "ask side question", cause: failure.cause })),
+  ).bind(this);
+
+  readonly #answerOwnerCall = Effect.fn("AgentService.answerOwnerCall")(
+    function* (this: AgentService, agentId: string, prompt: string) {
+      const failed = (message: string) => new ProfileGenerationFailed({ cause: new Error(message) });
+      const agent = this.listAgents().find((candidate) => candidate.id === agentId);
+      if (!agent) return yield* failed(sourceText("error.agent.gone"));
+      if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
+      if (this.#profileClients.busy()) return yield* failed(sourceText("error.voice.ownerCall.busy"));
+      yield* this.#providers.ensureProvider(agent.provider);
+      const model = this.#agentModels(agent).find(
+        (candidate) => candidate.provider === agent.provider && candidate.id === agent.model,
+      );
+      if (!model) return yield* failed(sourceText("error.provider.noModel"));
+      const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId);
+      return yield* this.#profileClients
+        .run(client, (cancelled) =>
+          generateTextWithoutTools(
+            client,
+            { ...model, defaultReasoningEffort: agent.reasoningEffort },
+            prompt,
+            cancelled,
+            undefined,
+            "text",
+            [],
+            OWNER_CALL_TURN_SCHEMA,
+          ),
+        )
+        .pipe(
+          Effect.tapError((failure) =>
+            Effect.sync(() =>
+              logger.warn("Could not answer on an owner call.", { provider: agent.provider, error: failure.cause }),
+            ),
+          ),
+          Effect.mapError((failure) =>
+            failed(
+              failure instanceof GenerationUsageLimitError
+                ? sourceText("error.provider.usageLimitReached")
+                : sourceText("error.voice.ownerCall.answerFailed"),
+            ),
+          ),
+        );
+    },
+    Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "answer owner call", cause: failure.cause })),
   ).bind(this);
 
   readonly #checkFinish = Effect.fn("AgentService.checkFinish")(
@@ -10403,11 +10496,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }, Effect.uninterruptible).bind(this);
 
   respondToPrompt(input: RespondToPromptInput, responder?: PromptResponder): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#attention
-      .respondToPrompt(input, responder)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "respondToPrompt", cause: failure.cause })),
-      );
+    return this.#attention.respondToPrompt(input, responder).pipe(
+      Effect.tap(() => Effect.sync(() => this.#ownerCalls.questionClosed(input.requestId))),
+      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "respondToPrompt", cause: failure.cause })),
+    );
   }
 
   respondToApproval(

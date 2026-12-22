@@ -870,6 +870,22 @@ export const PencilLine: readonly IconShape[] = [
   ["path", { "data-icon-motion": "reply-line", d: "M10.5 17H18" }],
   ["path", { "data-icon-motion": "write", d: "M3 12 13 2a2 2 0 0 1 2.8 0L17 3.2a2 2 0 0 1 0 2.8L7 16l-5 1ZM11 4l4 4" }],
 ];
+const phoneHandset: IconShape = [
+  "path",
+  {
+    d: "M3 4.5a1.75 1.75 0 0 1 1.75-1.75h2a1.5 1.5 0 0 1 1.45 1.1l.6 2.2a1.5 1.5 0 0 1-.4 1.45l-1 .95a11 11 0 0 0 4.4 4.4l.95-1a1.5 1.5 0 0 1 1.45-.4l2.2.6a1.5 1.5 0 0 1 1.1 1.45v2a1.75 1.75 0 0 1-1.75 1.75H15A12 12 0 0 1 3 5.25Z",
+  },
+];
+export const PhoneCall: readonly IconShape[] = [
+  phoneHandset,
+  ["path", { d: "M12 2.75A5.25 5.25 0 0 1 17.25 8M12 5.75A2.25 2.25 0 0 1 14.25 8" }],
+];
+export const PhoneIncoming: readonly IconShape[] = [
+  phoneHandset,
+  ["path", { d: "M17.25 2.75 12.5 7.5m0-3.75V7.5h3.75" }],
+];
+export const PhoneMissed: readonly IconShape[] = [phoneHandset, ["path", { d: "m13 3 4 4m0-4-4 4" }]];
+export const PhoneOff: readonly IconShape[] = [phoneHandset, offSlash];
 export const PictureInPicture2: readonly IconShape[] = [
   ["path", { d: "M8.5 17H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v2" }],
   ["rect", { "data-icon-motion": "grow", x: "10.5", y: "10.5", width: "7.5", height: "6.5", rx: "1.75" }],

@@ -2,9 +2,11 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { NOTIFICATION_SEALED_LIMIT, NOTIFICATION_SOUND_FILES } from "@openbot/contracts/notification-relay";
+import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
 import { TRANSLATED_LOCALES } from "@openbot/i18n";
 import { mobileTranslateFor } from "@openbot/i18n/mobile";
 import { Effect } from "effect";
+import { readAndroidNotificationRelayPush } from "../src/server/android-notification-relay";
 import { ApnsRelaySender, readNotificationRelayPush } from "../src/server/live-activity-relay";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
@@ -16,9 +18,9 @@ function check(name: string, passed: boolean, detail?: unknown) {
   checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
 }
 
-const sent: { url: string; body: string }[] = [];
+const sent: { url: string; body: string; expiration: string | null }[] = [];
 async function fakeFetch(input: string, init: RequestInit): Promise<Response> {
-  sent.push({ url: input, body: String(init.body) });
+  sent.push({ url: input, body: String(init.body), expiration: new Headers(init.headers).get("apns-expiration") });
   return new Response(null, { status: 200 });
 }
 
@@ -43,12 +45,23 @@ const [longestSound, longestSoundFile] = Object.entries(NOTIFICATION_SOUND_FILES
 
 interface HostExtra {
   fallbackBody?: string | number;
+  expiresAt?: number;
 }
 
 const hostBody = (extra: HostExtra) => ({
   machineToken: "machine",
   token: "ab".repeat(32),
   environment: "production",
+  sessionId: "session-1",
+  sealed: largestSealed,
+  sound: longestSound,
+  timestamp: 1_800_000_000,
+  ...extra,
+});
+
+const androidBody = (extra: HostExtra) => ({
+  machineToken: "machine",
+  token: `${"d".repeat(22)}:APA91b${"x".repeat(120)}`,
   sessionId: "session-1",
   sealed: largestSealed,
   sound: longestSound,
@@ -66,7 +79,7 @@ async function relayed(extra: HostExtra) {
 }
 
 const titleOnly = {
-  aps: { alert: { title: "OpenBot" }, "mutable-content": 1, sound: longestSoundFile },
+  aps: { alert: { title: PRODUCT_IDENTITY.name }, "mutable-content": 1, sound: longestSoundFile },
   sealed: largestSealed,
 };
 
@@ -103,7 +116,7 @@ try {
       ...titleOnly,
       aps: {
         ...titleOnly.aps,
-        alert: { title: "OpenBot", body: "You have a new notification. Open OpenBot to see it." },
+        alert: { title: PRODUCT_IDENTITY.name, body: "You have a new notification. Open OpenBot to see it." },
       },
     }),
     withBody.payload?.aps,
@@ -127,6 +140,26 @@ try {
       isDeepStrictEqual(oversize.payload, titleOnly) &&
       oversize.bytes <= APNS_PAYLOAD_BYTE_LIMIT,
     { bytes: oversize.bytes },
+  );
+
+  const timestamp = 1_800_000_000;
+  const callEnd = timestamp + 45;
+  await relayed({ expiresAt: callEnd });
+  const shortExpiration = sent.at(-1)?.expiration;
+  await relayed({});
+  const defaultExpiration = sent.at(-1)?.expiration;
+  const refused = [timestamp - 1, timestamp + 86_401, timestamp + 0.5].map((expiresAt) => ({
+    ios: readNotificationRelayPush(hostBody({ expiresAt })) === null,
+    android: readAndroidNotificationRelayPush(androidBody({ expiresAt })) === null,
+  }));
+  const android = readAndroidNotificationRelayPush(androidBody({ expiresAt: callEnd }));
+  check(
+    "A call push expires with the ring, another push after one day, and an expiry outside that day is refused",
+    shortExpiration === String(callEnd) &&
+      defaultExpiration === String(timestamp + 86_400) &&
+      android?.expiresAt === callEnd &&
+      refused.every((item) => item.ios && item.android),
+    { shortExpiration, defaultExpiration, refused },
   );
 
   check("The relay logs nothing", logged.length === 0, { entries: logged.length });

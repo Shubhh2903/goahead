@@ -563,6 +563,41 @@ is not valid is 400, and a longer one is 413. The host advertises the capability
 only. The browser extension uses it for the mic of its composer; the desktop on a joined server
 transcribes on its own computer, and the web client and the phone do not use it yet.
 
+### Owner calls
+
+`owner-calls-v1` (`team-protocol/owner-calls-v1.ts`) lets an agent call the server owner when one
+decision blocks its task. The host advertises it only to protocol 10 clients, and only when it has
+both the call service and the call voice, so a client shows the Calls settings only when the whole
+foreground path works. An older client, or a host without the capability, keeps the question as an
+ordinary chat question. A joined server must also run a version with the capability.
+
+Calls start off. Only the owner reads and changes the settings (`/v1/owner-calls/settings` and
+`/settings/change`): the switch, the agents that can call and quiet hours on the owner's clock. An agent
+calls with the `request_owner_call` tool of the `openbot` namespace. The question also stays open in
+chat. `OwnerCallService` (`src/backend/agent/owner-call-service.ts`) keeps each call in the
+`owner_calls` table and sends the `owner-call` event only to the owner's connections with the
+capability: a ring with the agent, the task and the question, then each state change. A ring during
+quiet hours, or for an agent the owner did not choose, is silent and sends no push.
+
+`POST /v1/owner-calls/claim` lets one device of the owner hold the call; a second device gets
+`claimed` and sees the call held elsewhere. Decline, a chat answer, the end of the ring time, the
+close of the last event connection of the holding device, a revoked session and a new owner end the
+call; the question stays open in chat unless the answer came from chat. On the holding device,
+`/v1/owner-calls/voice/start` starts the call voice (`owner-call-voice.ts`): live voice when it is on
+and the client sends a WebRTC offer, or text turns (`/voice/turn`) that the desktop and the phone fill
+with their own speech-to-text and text-to-speech. The web client uses live voice only. Both
+ways use the same turn: live voice hands over the words of the owner (`handoff_request`), and the host
+speaks the reply with `appendSpeech`. A call adds no item to `decision-inbox-v1`: the inbox shows the
+question once. The call speaks
+the saved question first. A follow-up question goes to a separate model turn over the task record,
+which the host fences and redacts, while the source turn keeps waiting. A decision must be read back
+and confirmed after the read-back; `/v1/owner-calls/confirm` then answers the question once, in the
+side thread that asked it. A protected approval is never answered by a call.
+
+On restart the host ends live calls and marks rings as missed. A confirmed decision whose question
+is no longer open is kept as `unresolved` with its redacted text and is not delivered.
+`bun run test:owner-calls` (`scripts/owner-calls-e2e.ts`) checks this path on a real host.
+
 ### Agent import from a joined server
 
 `agent-import-v1` lets any member, not only an owner or admin, import a Grok Bot export into the host.

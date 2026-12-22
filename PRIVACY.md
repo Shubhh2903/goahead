@@ -1889,6 +1889,21 @@ Sign-out clears the local session and requests revocation from the account servi
 It leaves the device ID and server public keys in place. If the service is offline, revoke
 the session in the GoAhead account settings when you have a connection.
 
+## Agent calls to the owner
+
+When the server owner turns on calls, an agent can call the owner's devices about one decision. The
+question, the call state, the agent and the task stay on the host and go only to the owner's signed-in
+devices over the encrypted team connection. The host keeps each call in its local database: the
+question, the state, which device answered and, after a confirmation, the decision with secrets
+redacted. A call notification to a phone has fixed text and never carries the question.
+
+Call audio goes to the voice provider that the call uses: with live voice, the live voice provider of
+the host's Codex sign-in; otherwise the speech-to-text and text-to-speech set up in the voice settings
+of the device that answered. The host sends the redacted question and each redacted reply to the live
+voice provider. It sends the text of each spoken turn with a redacted record of the task to the model
+provider of the agent.
+GoAhead saves no call audio. The captions of the call go only to the device that holds it.
+
 ## Browser extension
 
 The GoAhead browser extension (`apps/browser-extension`) signs in through goahead.multicodegenius.com. It opens the

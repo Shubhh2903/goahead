@@ -64,6 +64,7 @@ import {
   KeyRound,
   LayoutGrid,
   type OpenBotIcon,
+  PhoneCall,
   RadioTower,
   RefreshCcw,
   RefreshCw,
@@ -373,6 +374,7 @@ export function ServerGeneralSection({ serverId }: { serverId: string }) {
   const signalHome = useServerSignalHome(serverId);
   const update = useServerUpdate(serverId, { poll: false });
   const signalHomes = signalHome.query.data;
+  const callsShown = useServerFlag(serverId, "canUseOwnerCalls");
   const signalHomePending = signalHome.served && !signalHome.query.isError && signalHomes === undefined;
   const signalHomeKnown = useServerRowShown(serverId, "servesServerSignalHome");
   const signalHomeShown =
@@ -432,6 +434,15 @@ export function ServerGeneralSection({ serverId }: { serverId: string }) {
         >
           <Typography.Paragraph>{t("mobile.server.route.agents")}</Typography.Paragraph>
         </SettingsRow>
+        {callsShown ? (
+          <SettingsRow
+            leading={<RowIcon icon={PhoneCall} />}
+            disabled={offline}
+            onPress={() => router.push({ pathname: "/server-settings/calls", params: { serverId } })}
+          >
+            <Typography.Paragraph>{t("mobile.server.settings.calls")}</Typography.Paragraph>
+          </SettingsRow>
+        ) : null}
       </SettingsSection>
       {timezone.query.isError ? (
         <View className="px-4">

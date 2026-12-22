@@ -1317,6 +1317,7 @@ export function installOpenbotStub(): void {
     agentDock: stubPath("agentDock", {}),
     decisions: stubPath("decisions", {}),
     backgroundProcesses: stubPath("backgroundProcesses", {}),
+    ownerCalls: stubPath("ownerCalls", {}),
     browserDock: stubPath("browserDock", {}),
     credits: stubPath("credits", {}),
     crm: stubPath("crm", {}),

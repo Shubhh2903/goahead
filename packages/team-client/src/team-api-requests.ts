@@ -33,6 +33,11 @@ import {
   decodeChannelRoutines,
   decodeChannelSummaries,
   decodeInstalledSkills,
+  decodeOwnerCallResult,
+  decodeOwnerCallSettings,
+  decodeOwnerCallView,
+  decodeOwnerCallVoiceReply,
+  decodeOwnerCallVoiceSession,
   decodeRemoteAgentImportPreview,
   decodeRemoteAgentImportResult,
   decodeRemoteInstanceTransferPreview,
@@ -62,6 +67,14 @@ import {
   type LocalBrowserSecretResponse,
   type MarkAgentTaskReadInput,
   type OpenBotDesktopApi,
+  type OwnerCallDecisionInput,
+  type OwnerCallResult,
+  type OwnerCallSettings,
+  type OwnerCallView,
+  type OwnerCallVoiceReply,
+  type OwnerCallVoiceSession,
+  type OwnerCallVoiceStop,
+  type OwnerCallVoiceTurn,
   type PinnedMessagesSnapshot,
   type QueuedMessageReceipt,
   type ReadAgentTaskAroundInput,
@@ -161,6 +174,12 @@ import {
   type LiveVoiceStartRequest,
 } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { decodeMessagePinsResponse, MESSAGE_PINS_ROUTES } from "@openbot/contracts/team-protocol/message-pins-v1";
+import {
+  decodeOwnerCallStateResponse,
+  decodeOwnerCallsPendingResponse,
+  OWNER_CALLS_ROUTES,
+  type OwnerCallVoiceStartRequest,
+} from "@openbot/contracts/team-protocol/owner-calls-v1";
 import {
   decodePendingApprovalResponse,
   PENDING_APPROVAL_ROUTES,
@@ -382,6 +401,99 @@ export const stopGeminiLiveVoice = Effect.fn("TeamClient.stopGeminiLiveVoice")(f
   sessionId: string,
 ): Effect.fn.Return<void, TeamRequestError> {
   return yield* teamCall(() => request("POST", GEMINI_LIVE_VOICE_ROUTES.stop, ignoreResponse, { sessionId }));
+});
+
+export const pendingOwnerCalls = Effect.fn("TeamClient.pendingOwnerCalls")(function* (
+  request: TeamApiRequest,
+): Effect.fn.Return<OwnerCallView[], TeamRequestError> {
+  return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.pending, decodeOwnerCallsPendingResponse, {}));
+});
+
+export const ownerCallState = Effect.fn("TeamClient.ownerCallState")(function* (
+  request: TeamApiRequest,
+  callId: string,
+): Effect.fn.Return<OwnerCallView | null, TeamRequestError> {
+  return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.state, decodeOwnerCallStateResponse, { callId }));
+});
+
+export const claimOwnerCall = Effect.fn("TeamClient.claimOwnerCall")(function* (
+  request: TeamApiRequest,
+  callId: string,
+): Effect.fn.Return<OwnerCallResult, TeamRequestError> {
+  return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.claim, decodeOwnerCallResult, { callId }));
+});
+
+export const declineOwnerCall = Effect.fn("TeamClient.declineOwnerCall")(function* (
+  request: TeamApiRequest,
+  callId: string,
+): Effect.fn.Return<OwnerCallResult, TeamRequestError> {
+  return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.decline, decodeOwnerCallResult, { callId }));
+});
+
+export const endOwnerCall = Effect.fn("TeamClient.endOwnerCall")(function* (
+  request: TeamApiRequest,
+  callId: string,
+): Effect.fn.Return<OwnerCallResult, TeamRequestError> {
+  return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.end, decodeOwnerCallResult, { callId }));
+});
+
+export const confirmOwnerCall = Effect.fn("TeamClient.confirmOwnerCall")(function* (
+  request: TeamApiRequest,
+  input: OwnerCallDecisionInput,
+): Effect.fn.Return<OwnerCallResult, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", OWNER_CALLS_ROUTES.confirm, decodeOwnerCallResult, {
+      callId: input.callId,
+      decision: input.decision,
+    }),
+  );
+});
+
+export const ownerCallSettings = Effect.fn("TeamClient.ownerCallSettings")(function* (
+  request: TeamApiRequest,
+): Effect.fn.Return<OwnerCallSettings, TeamRequestError> {
+  return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.settings, decodeOwnerCallSettings, {}));
+});
+
+export const changeOwnerCallSettings = Effect.fn("TeamClient.changeOwnerCallSettings")(function* (
+  request: TeamApiRequest,
+  settings: OwnerCallSettings,
+): Effect.fn.Return<OwnerCallSettings, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", OWNER_CALLS_ROUTES.changeSettings, decodeOwnerCallSettings, {
+      enabled: settings.enabled,
+      agentIds: [...settings.agentIds],
+      quietHours: settings.quietHours ? { ...settings.quietHours } : null,
+    }),
+  );
+});
+
+export const testOwnerCallRing = Effect.fn("TeamClient.testOwnerCallRing")(function* (
+  request: TeamApiRequest,
+): Effect.fn.Return<OwnerCallView, TeamRequestError> {
+  return yield* teamCall(() => request("POST", OWNER_CALLS_ROUTES.testRing, decodeOwnerCallView, {}));
+});
+
+export const startOwnerCallVoice = Effect.fn("TeamClient.startOwnerCallVoice")(function* (
+  request: TeamApiRequest,
+  input: OwnerCallVoiceStartRequest,
+): Effect.fn.Return<OwnerCallVoiceSession, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", OWNER_CALLS_ROUTES.voiceStart, decodeOwnerCallVoiceSession, {
+      callId: input.callId,
+      sdp: input.sdp,
+      ...(input.voice ? { voice: input.voice } : {}),
+    }),
+  );
+});
+
+export const stopOwnerCallVoice = Effect.fn("TeamClient.stopOwnerCallVoice")(function* (
+  request: TeamApiRequest,
+  input: OwnerCallVoiceStop,
+): Effect.fn.Return<void, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", OWNER_CALLS_ROUTES.voiceStop, ignoreResponse, { callId: input.callId, voiceId: input.voiceId }),
+  );
 });
 
 const decodeAgentTasks = guardedDecoder(isAgentTasksSnapshot, "agent tasks response");
@@ -1528,4 +1640,16 @@ export const setAgentMemoryInclusion = Effect.fn("TeamClient.setAgentMemoryInclu
   const state = yield* readAgentMemorySelection(request, input.agentId, true);
   if (state === null) throw new Error("The host returned no memory selection.");
   return state;
+});
+
+export const ownerCallVoiceTurn = Effect.fn("TeamClient.ownerCallVoiceTurn")(function* (
+  request: TeamApiRequest,
+  input: OwnerCallVoiceTurn,
+): Effect.fn.Return<OwnerCallVoiceReply, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", OWNER_CALLS_ROUTES.voiceTurn, decodeOwnerCallVoiceReply, {
+      callId: input.callId,
+      text: input.text,
+    }),
+  );
 });

@@ -653,6 +653,19 @@ import type {
   OnePasswordConnectorStatus,
   OnePasswordHostConnectInput,
 } from "./ipc-onepassword-connector";
+import type {
+  OwnerCallDecisionInput,
+  OwnerCallResult,
+  OwnerCallServerEvent,
+  OwnerCallSettings,
+  OwnerCallView,
+  OwnerCallVoiceReply,
+  OwnerCallVoiceServerEvent,
+  OwnerCallVoiceSession,
+  OwnerCallVoiceStart,
+  OwnerCallVoiceStop,
+  OwnerCallVoiceTurn,
+} from "./ipc-owner-calls";
 import type { PasswordManagerConnectInput, PasswordManagerId, PasswordManagerStatus } from "./ipc-password-managers";
 import type { PromptCacheTtl, PromptCacheTtlSetting } from "./ipc-prompt-cache";
 import type { PromptSuggestionsSetting } from "./ipc-prompt-suggestions";
@@ -1299,6 +1312,22 @@ export const IPC_ENDPOINTS = {
     resize: request<TerminalResizeInput, void>()("terminal:resize"),
     output: event<TerminalOutput>()("terminal:output"),
     exit: event<TerminalExit>()("terminal:exit"),
+  },
+  ownerCalls: {
+    pending: scopedQuery<OwnerCallView[]>()("owner-calls:pending"),
+    state: scopedRequest<string, OwnerCallView | null>()("owner-calls:state"),
+    claim: scopedRequest<string, OwnerCallResult>()("owner-calls:claim"),
+    decline: scopedRequest<string, OwnerCallResult>()("owner-calls:decline"),
+    end: scopedRequest<string, OwnerCallResult>()("owner-calls:end"),
+    confirm: scopedRequest<OwnerCallDecisionInput, OwnerCallResult>()("owner-calls:confirm"),
+    getSettings: scopedQuery<OwnerCallSettings, "required">()("owner-calls:get-settings"),
+    setSettings: scopedRequest<OwnerCallSettings, OwnerCallSettings, "required">()("owner-calls:set-settings"),
+    testRing: scopedQuery<OwnerCallView>()("owner-calls:test-ring"),
+    changed: event<OwnerCallServerEvent>()("owner-calls:changed"),
+    startVoice: scopedRequest<OwnerCallVoiceStart, OwnerCallVoiceSession>()("owner-calls:start-voice"),
+    stopVoice: scopedRequest<OwnerCallVoiceStop, void>()("owner-calls:stop-voice"),
+    voiceTurn: scopedRequest<OwnerCallVoiceTurn, OwnerCallVoiceReply>()("owner-calls:voice-turn"),
+    voice: event<OwnerCallVoiceServerEvent>()("owner-calls:voice"),
   },
   skills: {
     localList: request<undefined, MarketplaceSkillDetail[]>()("skills:local-list"),
@@ -2755,6 +2784,7 @@ export const IPC_GROUP_PATHS = {
   decisions: "decisions",
   backgroundProcesses: "backgroundProcesses",
   terminal: "terminal",
+  ownerCalls: "ownerCalls",
   skills: "skills",
   customProviders: "customProviders",
   providerDetection: "providerDetection",

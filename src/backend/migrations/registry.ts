@@ -83,6 +83,7 @@ import { migration as migration0089 } from "./0089-deferred-message-search";
 import { migration as migration0090 } from "./0090-agent-memory-archive";
 import { migration as migration0091 } from "./0091-proactive-assistance";
 import { migration as migration0092 } from "./0092-agent-routine-end-time";
+import { migration as migration0093 } from "./0093-owner-calls";
 import type { OpenBotMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. GoAhead versions 28-31 and 37 are GoAhead-only; versions 32-36 are upstream OpenBot 28, 29, 31, 32 and 33; version 38 is upstream 30; versions 39 and later are upstream 34 and later, plus five. */
@@ -172,4 +173,5 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   migration0090,
   migration0091,
   migration0092,
+  migration0093,
 ];

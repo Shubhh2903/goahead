@@ -515,6 +515,7 @@ import { OnePasswordConnectorService } from "./onepassword-connector-service";
 import { OnePasswordConnectorStore } from "./onepassword-connector-store";
 import { routeOnePasswordFetchThroughSession } from "./onepassword-fetch";
 import { OpenBotMcpServer } from "./openbot-mcp-server";
+import { watchOwnerForCalls } from "./owner-call-owner-watch";
 import { EncryptedRecordStore } from "./password-managers/encrypted-record-store";
 import { PasswordManagersService } from "./password-managers/password-managers-service";
 import { managedProtonPassCli } from "./password-managers/proton-pass-cli-installer";
@@ -2947,6 +2948,8 @@ export async function createApplicationServices({
       transcribe: (pcm, modelId) => transcribeMeet(voice, voiceServer, pcm, modelId),
     },
     store,
+    ownerMemberId: () => (teamStore.configured ? teamStore.getOwnerMemberId() : null),
+    ownerKey: () => teamStore.getOwnerKey(),
     mailbox,
     browser,
     usageReportWorkerPath: join(__dirname, "usage-report-worker.js"),
@@ -3211,6 +3214,7 @@ export async function createApplicationServices({
     tables,
   });
   teardown.push(TEARDOWN_ORDER.meet, "the Meet call", () => Effect.runPromise(service.stopMeet()));
+  Effect.runFork(service.recoverOwnerCalls());
   teardown.push(TEARDOWN_ORDER.service, "the agent service", () => runCauseEffect(service.stop()));
   const gmailWatcher = new GmailWatcher({
     gmail: googleWorkspace.gmail,
@@ -3952,6 +3956,7 @@ export async function createApplicationServices({
   const teamStore = new TeamStore(join(workspaceData, TEAM_STORE_FILE), join(workspaceData, LEGACY_TEAM_STORE_FILE));
   await runCauseEffect(teamStore.initialize());
   nearHost.serverId = () => teamStore.getIdentity()?.serverId ?? null;
+  watchOwnerForCalls(teamStore, service.ownerCalls);
   performance.mark("openbot:services.team");
   const machineAlertStore = new MachineAlertPreferenceStore(
     join(app.getPath("userData"), MACHINE_ALERTS_PREFERENCE_FILE),
@@ -4647,6 +4652,8 @@ export async function createApplicationServices({
       list: () => listBackgroundProcesses(process.platform, service.listAgents()),
       stop: (id) => stopBackgroundProcess(process.platform, id),
     },
+    ownerCalls: service.ownerCalls,
+    ownerCallVoice: service.ownerCallVoice,
     liveVoice: {
       prepareVoiceAgent: (agentId) => service.prepareVoiceAgent(agentId),
       startLiveVoice: (input, voice, owner) => service.startLiveVoice(input, voice, owner),

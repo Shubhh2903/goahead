@@ -50,6 +50,7 @@ const CONNECTION_LOST =
   /^(?![\s\S]*\bcontent_filter\b)(?:[\s\S]*\bstream disconnected before completion\b|transport_closed$)/;
 const VERBATIM_BYTES = 600;
 const SPEECH_LIMIT_BYTES = 4_000;
+const CALL_SPEECH_LIMIT_BYTES = 3_600;
 const LINK_WITH_URL = /(?<!!)\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/gu;
 const SUMMARY_RULES =
   "Give the key facts and any important limits in two short sentences in the language of the answer. " +
@@ -64,6 +65,11 @@ const VOICE_ROUTING =
   "Wait silently for the backend response. If in doubt, delegate. " +
   "Only answer directly for small talk and simple questions you can answer from general knowledge or this call alone. " +
   "Give one brief answer without a preamble.";
+const CALL_ROUTING =
+  "You are the voice of a GoAhead agent on a call with the owner of its server. The agent's task waits for one decision. " +
+  "Listen to the complete turn before responding. Never talk over the owner. " +
+  "Delegate every turn of the owner to the backend, also a short yes or no, a question or a correction. " +
+  "Never answer, acknowledge, decide or confirm anything yourself. Wait silently for the backend response.";
 const VOICE_INSTRUCTIONS =
   "When you delegate, give the agent the complete request in the user's own words. Do not shorten it or add a question. " +
   "Say each spoken update once. Read the quoted text after 'Final answer' immediately, word for word. " +
@@ -156,6 +162,13 @@ export interface LiveVoiceRelayed {
   readonly heard: readonly LiveVoiceLine[];
 }
 
+export interface LiveVoiceCall {
+  readonly key: string;
+  readonly opening: string;
+  hear(said: string): Effect.Effect<string>;
+  emit(event: VoiceLiveEvent): void;
+}
+
 export interface LiveVoiceHooks {
   agent(agentId: string): AgentSummary;
   relay(agent: AgentSummary): Effect.Effect<LiveVoiceRelay, { readonly cause: unknown }>;
@@ -215,6 +228,7 @@ interface LiveSession {
   readonly agentId: string;
   readonly provider: AgentProviderId;
   readonly owner: LiveVoiceOwner | null;
+  readonly call: LiveVoiceCall | null;
   readonly client: AgentClient;
   readonly cwd: string;
   threadId: string | null;
@@ -259,6 +273,7 @@ export class LiveVoice {
     input: VoiceLiveStart,
     voice: CodexLiveVoice | null,
     owner: LiveVoiceOwner | null = null,
+    call: LiveVoiceCall | null = null,
   ) {
     const agent = yield* liveStep(() => this.#hooks.agent(input.agentId));
     const liveVoice = agent.liveVoice ?? voice;
@@ -266,9 +281,9 @@ export class LiveVoice {
       .redact(agent.name.replace(/["\s]+/g, " ").trim())
       .slice(0, VOICE_NAME_LIMIT)
       .trim();
-    const key = owner?.memberId ?? null;
+    const key = call?.key ?? owner?.memberId ?? null;
     for (const session of [...this.#sessions.values()])
-      if ((session.owner?.memberId ?? null) === key) yield* this.#stopSession(session);
+      if (sessionKey(session) === key) yield* this.#stopSession(session);
     const start = (this.#starts.get(key) ?? 0) + 1;
     this.#starts.set(key, start);
     const relay = yield* this.#hooks.relay(agent).pipe(
@@ -281,6 +296,7 @@ export class LiveVoice {
       agentId: agent.id,
       provider: agent.provider,
       owner,
+      call,
       client: relay.client,
       cwd,
       threadId: null,
@@ -343,7 +359,7 @@ export class LiveVoice {
             transport: { type: "webrtc", sdp: input.sdp },
             version: "v3",
             includeStartupContext: false,
-            prompt: VOICE_ROUTING,
+            prompt: call ? CALL_ROUTING : VOICE_ROUTING,
             initialItems: [
               { role: "developer", text: `${openBotVoicePersonality(name, "conversation")} ${VOICE_INSTRUCTIONS}` },
             ],
@@ -353,12 +369,14 @@ export class LiveVoice {
           decodeRecordResponse,
         )
         .pipe(toLiveVoiceFailed);
-      return yield* Deferred.await(session.answer).pipe(
+      const answer = yield* Deferred.await(session.answer).pipe(
         Effect.timeoutOrElse({
           duration: ANSWER_TIMEOUT_MS,
           orElse: () => Effect.fail(liveFailure(sourceText("error.voice.live.timedOut"))),
         }),
       );
+      if (call) this.#sayInCall(session, call.opening);
+      return answer;
     }).pipe(
       Effect.mapError((failure) => this.#startFailure(failure, session.agentId)),
       Effect.onError(() => Effect.sync(() => this.#end(session, null, false))),
@@ -385,7 +403,7 @@ export class LiveVoice {
     }
     if (event.type !== "turn-completed" || event.status !== "completed" || event.quiet || event.continues) return;
     for (const session of this.#sessions.values()) {
-      if (session.agentId !== event.agentId || !session.threadId) continue;
+      if (session.call || session.agentId !== event.agentId || !session.threadId) continue;
       if (session.answeredTurns.has(event.turnId)) continue;
       const answer = this.#hooks.answer(event.agentId, event.threadId, event.turnId);
       if (answer) this.#sayAnswer(session, { success: true, text: answer, turnId: event.turnId });
@@ -394,7 +412,7 @@ export class LiveVoice {
 
   sayReport(agentId: string, reportId: string, text: string): void {
     for (const session of this.#sessions.values())
-      if (session.agentId === agentId && session.threadId)
+      if (!session.call && session.agentId === agentId && session.threadId)
         this.#sayAnswer(session, { success: true, text, turnId: reportId });
   }
 
@@ -415,6 +433,10 @@ export class LiveVoice {
         const input = getString(item, "input_transcript");
         if (!id || input === null || session.handoffs.has(id)) return;
         session.handoffs.add(id);
+        if (session.call) {
+          this.#run(session, session.asking.withPermit(this.#hear(session, session.call, relayRequest(input.trim()))));
+          return;
+        }
         const ask = this.#ask(session, relayRequest(input.trim()), session.userLines, session.userLine);
         this.#run(session, session.asking.withPermit(ask));
         return;
@@ -439,6 +461,10 @@ export class LiveVoice {
         if (role !== "user" && role !== "assistant") return;
         const final = notification.method === "thread/realtime/transcript/done";
         const text = getString(params, final ? "text" : "delta");
+        if (session.call) {
+          if (text) session.call.emit({ type: "transcript", sessionId: session.id, role, text, final });
+          return;
+        }
         if (role === "user" && !final && !session.userLine && text?.trim())
           this.#run(session, this.#hooks.prepare(session.agentId));
         if (text)
@@ -450,6 +476,20 @@ export class LiveVoice {
         return;
       }
     }
+  }
+
+  readonly #hear = Effect.fn("LiveVoice.hear")(function* (
+    this: LiveVoice,
+    session: LiveSession,
+    call: LiveVoiceCall,
+    said: string,
+  ) {
+    if (!said || !session.threadId) return;
+    this.#sayInCall(session, yield* call.hear(said));
+  });
+
+  #sayInCall(session: LiveSession, text: string): void {
+    this.#say(session, Effect.succeed({ label: "Final answer", text: cutToBytes(text, CALL_SPEECH_LIMIT_BYTES) }));
   }
 
   readonly #ask = Effect.fn("LiveVoice.ask")(function* (
@@ -721,8 +761,25 @@ export class LiveVoice {
     );
     this.#closing.add(closing);
     closing.addObserver(() => this.#closing.delete(closing));
-    if (announce) this.#hooks.emit({ type: "ended", sessionId: session.id, error }, session.owner?.memberId ?? null);
+    if (!announce) return;
+    const ended: VoiceLiveEvent = { type: "ended", sessionId: session.id, error };
+    if (session.call) session.call.emit(ended);
+    else this.#hooks.emit(ended, session.owner?.memberId ?? null);
   }
+}
+
+function cutToBytes(text: string, limit: number): string {
+  const bytes = Buffer.from(text);
+  return bytes.length <= limit
+    ? text
+    : bytes
+        .subarray(0, limit)
+        .toString()
+        .replace(/\uFFFD+$/u, "");
+}
+
+function sessionKey(session: LiveSession): string | null {
+  return session.call?.key ?? session.owner?.memberId ?? null;
 }
 
 const settleTranscript = Effect.fn("LiveVoice.settleTranscript")(function* (

@@ -307,6 +307,8 @@ async function measureStartupSnapshots() {
     onEventsOpen: ignore,
     onEventsClosed: ignore,
     onSync: ignore,
+    onOwnerCall: ignore,
+    onOwnerCallVoice: ignore,
   };
   const stream = new RemoteEventStream(options);
   await Effect.runPromise(stream.refreshRuntimeSnapshots());

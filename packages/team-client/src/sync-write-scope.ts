@@ -107,6 +107,7 @@ import { MODEL_VISIBILITY_KEPT_ROUTES } from "@openbot/contracts/team-protocol/m
 import { MODEL_VISIBILITY_ROUTES } from "@openbot/contracts/team-protocol/model-visibility-v1";
 import { NOTIFICATION_RULES_ROUTES } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { ONEPASSWORD_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/onepassword-connector-v1";
+import { OWNER_CALLS_ROUTES } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import { PASSWORD_MANAGERS_ROUTES } from "@openbot/contracts/team-protocol/password-managers-v1";
 import { PENDING_APPROVAL_ROUTES } from "@openbot/contracts/team-protocol/pending-approval-v1";
 import { PENDING_PROMPTS_ROUTES } from "@openbot/contracts/team-protocol/pending-prompts-v1";
@@ -363,6 +364,9 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   PENDING_PROMPTS_ROUTES.list,
   ATTENTION_QUEUE_ROUTES.list,
   DECISION_INBOX_ROUTES.list,
+  OWNER_CALLS_ROUTES.pending,
+  OWNER_CALLS_ROUTES.state,
+  OWNER_CALLS_ROUTES.settings,
   WORKFLOWS_ROUTES.list,
   WORKFLOWS_ROUTES.get,
   WORKFLOWS_ROUTES.runs,
@@ -440,6 +444,8 @@ const CHANNEL_PREFIXES = [`${CHANNEL_ROUTES.list}/`, "/v1/admin/channels/"] as c
 const MESSAGE_PATHS: ReadonlySet<string> = new Set([
   ...Object.values(TEAM_API_ROUTES.respond),
   GEMINI_LIVE_VOICE_ROUTES.ask,
+  OWNER_CALLS_ROUTES.confirm,
+  OWNER_CALLS_ROUTES.voiceTurn,
   SKILL_LEARNING_ROUTES.save,
   VOICE_MESSAGE_AUDIO_ROUTES.send,
   SPOKEN_MESSAGE_ROUTES.send,

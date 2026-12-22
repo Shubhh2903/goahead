@@ -168,6 +168,7 @@ export const queryKeys = {
     callId,
     modelId,
   ],
+  ownerCallSettings: (scope: QueryScope, serverId: string) => ["owner-call-settings", ...scope, serverId],
   serverVoiceModel: (scope: QueryScope, serverId: string) => ["server-voice-model", ...scope, serverId],
   serverSignalHome: (scope: QueryScope, serverId: string) => ["server-signal-home", ...scope, serverId],
   localServers: (scope: QueryScope, serverId: string) => ["local-servers", ...scope, serverId],

@@ -920,6 +920,27 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     },
   },
   {
+    name: "request_owner_call",
+    description: [
+      "When one decision blocks your task and only the server owner can make it, ask it here.",
+      "It asks the question in this chat like ask_user, and can also ring the owner's GoAhead devices when they allowed calls from you.",
+      "The owner answers by voice or in chat; you get one confirmed answer, like an ask_user answer.",
+      "Ask one short question. Do not use it for routine questions, progress updates or approvals.",
+    ].join(" "),
+    shape: {
+      question: z.string().min(1).max(INPUT_LIMITS.promptQuestion),
+      options: z
+        .array(
+          z.strictObject({
+            label: z.string().min(1).max(INPUT_LIMITS.promptOptionLabel),
+            description: z.string().max(INPUT_LIMITS.promptOptionDescription).optional(),
+          }),
+        )
+        .max(INPUT_LIMITS.promptOptions)
+        .optional(),
+    },
+  },
+  {
     name: "acknowledge_request",
     description: [
       "Before a long task, show the user a short acknowledgement and your plan in one card, and wait.",

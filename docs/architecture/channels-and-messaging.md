@@ -308,6 +308,18 @@ have to reach the computer over the WebRTC connection of the app, which Android 
 closed or frozen app build: React Native stops its timers and its view updates in the background,
 and the web view that holds the connection does not connect again after Android froze the app.
 
+### Owner call notifications
+
+When an agent calls the owner, the host sends a `call` notification to each iPhone and Android
+registration of the owner that declared `owner-calls-v1` and is away or not connected. Mute applies.
+The notification has a fixed title and body and the agent and thread to open; it never carries the
+question. It has the ring's end as its expiry (`expiresAt`, Unix seconds), which the account service
+passes to Apple as `apns-expiration` and to Firebase as the Android `ttl`. The account service
+accepts an expiry of at most one day after the notification time; a notification without one keeps
+the default of one day. The short expiry works only after the account service with this check is
+deployed. A ring that is silent sends no notification. When the phone opens the call after the ring
+ended, it reads the call state from the host and shows the call as closed.
+
 ## Shared channel chats
 
 Channels are separate from sidebar sections. A channel has one host, a purpose, participating agents,
