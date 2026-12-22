@@ -41,6 +41,7 @@ import {
   requiredStringColumn,
 } from "../database/database-rows";
 import type { OpenBotDatabase } from "../openbot-database";
+import { WorkflowCaseStore } from "./workflow-case-store";
 import { nodeTimezone } from "./workflow-graph";
 import { workflowTransaction } from "./workflow-transaction";
 
@@ -93,12 +94,14 @@ export interface WorkflowStoreOptions {
 }
 
 export class WorkflowStore {
+  readonly cases: WorkflowCaseStore;
   readonly #database: OpenBotDatabase;
   readonly #createId: () => string;
   readonly #nextDueAt: (schedule: RoutineSchedule, timezone: string | null, now: Date) => string | null;
 
   constructor(options: WorkflowStoreOptions) {
     this.#database = options.database;
+    this.cases = new WorkflowCaseStore({ database: options.database });
     this.#createId = options.createId ?? (() => crypto.randomUUID());
     this.#nextDueAt = options.nextDueAt ?? (() => null);
   }

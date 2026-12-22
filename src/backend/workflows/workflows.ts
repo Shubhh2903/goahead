@@ -6,17 +6,20 @@ import {
   type AgentReasoningEffort,
   type CreateWorkflowInput,
   type DecideWorkflowStepInput,
+  type EvaluateWorkflowCasesInput,
   fillWorkflowTemplate,
   graphAgentIds,
   isWorkflowReasoningEffort,
   nodeAgentId,
   parseWorkflowCheck,
   type QueueDeliveryStatus,
+  type RemoveWorkflowCaseInput,
   type RemoveWorkflowQueuedInput,
   type RenameWorkflowInput,
   type RetryWorkflowStepInput,
   type RunWorkflowQueuedInput,
   type RunWorkflowStepInput,
+  type SaveWorkflowCaseInput,
   type SaveWorkflowGraphInput,
   type SetWorkflowConcurrencyInput,
   type SetWorkflowPausedInput,
@@ -26,6 +29,10 @@ import {
   WORKFLOW_CONCURRENCY_DEFAULT_LIMIT,
   WORKFLOW_CREDIT_MODEL_PREFIX,
   WORKFLOW_GITHUB_EVENTS,
+  type WorkflowCaseEvaluation,
+  type WorkflowCaseList,
+  type WorkflowCaseRemoveResult,
+  type WorkflowCaseSaveResult,
   type WorkflowCatalogSource,
   type WorkflowConcurrencyMode,
   type WorkflowDetail,
@@ -85,7 +92,6 @@ import {
   Scope,
   Semaphore,
 } from "effect";
-import { isNoUpdateAnswer } from "../agent/routine-quiet-runs";
 import type { AgentProvider } from "../agent-client";
 import { coalescedPasses } from "../coalesced-passes";
 import type {
@@ -128,12 +134,10 @@ import {
   workflowGitHubPayload,
 } from "./github-matching";
 import {
-  type GitHubOutputFill,
   type GitHubOutputPlan,
   githubChangeKeys,
   githubChoicePrompt,
   githubChoices,
-  githubOutputInput,
   githubOutputPlan,
   githubOutputText,
   githubResultKeys,
@@ -153,13 +157,11 @@ import {
   workflowTelegramPayload,
 } from "./telegram-matching";
 import {
-  agentAnswerAsk,
   answerFields,
   answerFixAsk,
   answerProblemNames,
   modelAnswerAsk,
   readAnswer,
-  readableAnswerInputs,
   readGivenAnswer,
   runInputProblems,
   stepAnswer,
@@ -171,6 +173,7 @@ import {
   withRunAnswerSpec,
   workflowAnswerJsonSchema,
 } from "./workflow-answers";
+import { evaluateWorkflowCase } from "./workflow-case-evaluator";
 import { REPEATABLE_GITHUB_ACTIONS, type WorkflowGitHubApi } from "./workflow-github-api";
 import type { WaitingGitHubDelivery, WorkflowGitHubStore } from "./workflow-github-store";
 import { nodeTimezone } from "./workflow-graph";
@@ -189,6 +192,7 @@ import {
   type WorkflowRunStore,
   type WorkflowStepEnd,
 } from "./workflow-run-store";
+import { notificationTitle, readAgentAnswer, stepInputText, templateFiller } from "./workflow-step-text";
 import { type ScheduledWorkflowTrigger, type WorkflowStore, WorkflowStoreError } from "./workflow-store";
 import {
   prepareWorkflowSchedules,
@@ -200,13 +204,11 @@ import {
   type AnswerBasis,
   agentFileInputs,
   agentHandoffText,
-  agentStepText,
   conditionAnswer,
   conditionPrompt,
   currentAnswers,
   endedWithoutAnswer,
   fieldText,
-  inputText,
   type MediaImageRole,
   mediaAccount,
   mediaImages,
@@ -488,6 +490,10 @@ interface WorkflowsShape {
   runActivity(
     input: WorkflowRunActivityInput,
   ): Effect.Effect<{ runs: WorkflowRunActivity[]; recentOnly: boolean }, WorkflowFailed>;
+  cases(workflowId: string): Effect.Effect<WorkflowCaseList, WorkflowFailed>;
+  saveCase(input: SaveWorkflowCaseInput): Effect.Effect<WorkflowCaseSaveResult, WorkflowFailed>;
+  removeCase(input: RemoveWorkflowCaseInput): Effect.Effect<WorkflowCaseRemoveResult, WorkflowFailed>;
+  evaluateCases(input: EvaluateWorkflowCasesInput): Effect.Effect<WorkflowCaseEvaluation, WorkflowFailed>;
   workflowOf(ref: { runId: string } | { stepId: string }): Effect.Effect<WorkflowRunScope | null, WorkflowFailed>;
   giveAnswer(deliveryIds: readonly string[], value: unknown): Effect.Effect<WorkflowToolAnswer, WorkflowFailed>;
   sweep(): Effect.Effect<void>;
@@ -658,12 +664,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             const toolAnswer = fields.length > 0 ? (runs.step(step.id)?.output ?? null) : null;
             if (toolAnswer !== null) return settle(step, { status: "done", output: toolAnswer });
             const answer = delivery.turnId ? dependencies.turnAnswer(step.agentId, delivery.turnId) : null;
-            const output = answer === null || isNoUpdateAnswer(answer) ? "" : answer;
-            if (fields.length === 0) return settle(step, { status: "done", output });
-            const quietAnswer = output === "" ? readGivenAnswer(fields, {}) : null;
-            if (quietAnswer && "output" in quietAnswer)
-              return settle(step, { status: "done", output: quietAnswer.output });
-            const read = readAnswer(fields, output);
+            const read = readAgentAnswer(fields, answer);
             if ("output" in read) return settle(step, { status: "done", output: read.output });
             const fix = yield* askAnswerFix(step, step.agentId, step.deliveryId, answerFixAsk(fields, read.problems));
             if (fix === "sent") {
@@ -1392,7 +1393,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               dependencies.notify({
                 kind: "output",
                 workflowId: step.workflowId,
-                workflowTitle: fillOf(step, run)(fieldText(node, "title"), "person").trim() || titleOf(step.workflowId),
+                workflowTitle: notificationTitle(node, fillOf(step, run), () => titleOf(step.workflowId)),
                 text: step.input,
               });
               settle(step, { status: "done", output: step.input });
@@ -1429,15 +1430,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           const found = stepGraph(step, run);
           return found ? templateValues(found.graph, step.nodeId, found.latest, reader) : new Map<string, string>();
         };
-        const fillOf = (step: StoredWorkflowStep, run: StoredWorkflowRun | null): GitHubOutputFill => {
-          const values = new Map<TemplateReader, ReadonlyMap<string, string>>();
-          return (text, reader) => {
-            if (!text.includes("{{")) return text;
-            const known = values.get(reader) ?? templateValuesOf(step, run, reader);
-            values.set(reader, known);
-            return fillWorkflowTemplate(text, known);
-          };
-        };
+        const fillOf = (step: StoredWorkflowStep, run: StoredWorkflowRun | null) =>
+          templateFiller((reader) => templateValuesOf(step, run, reader));
 
         const stepInput = (
           node: WorkflowNode,
@@ -1445,27 +1439,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           inputs: readonly string[],
           graph: WorkflowGraph,
           latest: ReadonlyMap<string, StoredWorkflowStep>,
-        ) => {
-          if (node.kind === "output") {
-            const message = fieldText(node, "message");
-            const filled = message.trim()
-              ? fillWorkflowTemplate(message, templateValues(graph, node.id, latest, "person"))
-              : null;
-            if (fieldText(node, "target") === "github") return githubOutputInput(inputs, filled);
-            return filled ?? inputText(readableAnswerInputs(graph, node.id, latest, inputs));
-          }
-          const text = inputText(inputs);
-          if (node.kind !== "agent") return text;
-          const task = fillWorkflowTemplate(fieldText(node, "task"), templateValues(graph, node.id, latest));
-          const fields = workflowAnswerFieldsOf(node);
-          return agentStepText(
-            titleOf(workflowId),
-            fields.length > 0
-              ? `${task.trim() || "Do this step of the workflow with the input below."}\n\n${agentAnswerAsk(fields)}`
-              : task,
-            text,
-          );
-        };
+        ) => stepInputText(() => titleOf(workflowId), node, inputs, graph, latest);
 
         const resumesPaidMedia = (step: StoredWorkflowStep) => {
           if (step.kind !== "image" || step.status !== "running") return null;
@@ -2874,6 +2848,59 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         const runActivity = Effect.fn("Workflows.runActivity")(function* (input: WorkflowRunActivityInput) {
           return yield* attempt(() => runs.runActivity(input));
         });
+        const cases = Effect.fn("Workflows.cases")(function* (workflowId: string) {
+          return yield* attempt((): WorkflowCaseList => {
+            detailOf(workflowId);
+            return { cases: store.cases.list(workflowId) };
+          });
+        });
+
+        const saveCase = Effect.fn("Workflows.saveCase")(function* (input: SaveWorkflowCaseInput) {
+          const result = yield* attempt(() => {
+            detailOf(input.workflowId);
+            return store.cases.save(input, now());
+          });
+          if (result.kind === "refused")
+            return yield* refuse(
+              "refused",
+              sourceText(result.reason === "limit" ? "error.workflow.caseLimit" : "error.workflow.caseTooLarge"),
+            );
+          if (result.kind === "saved") changed(input.workflowId);
+          return result;
+        });
+
+        const removeCase = Effect.fn("Workflows.removeCase")(function* (input: RemoveWorkflowCaseInput) {
+          const result = yield* attempt(() => {
+            detailOf(input.workflowId);
+            return store.cases.remove(input);
+          });
+          if (result.kind === "removed") changed(input.workflowId);
+          return result;
+        });
+
+        const evaluateCases = Effect.fn("Workflows.evaluateCases")(function* (input: EvaluateWorkflowCasesInput) {
+          return yield* attempt((): WorkflowCaseEvaluation => {
+            const detail = detailOf(input.workflowId);
+            const { revision } = detail;
+            if (revision !== input.revision) return { kind: "stale", reason: "graph", revision };
+            const stored = new Map(store.cases.list(input.workflowId).map((entry) => [entry.id, entry]));
+            const selected = input.cases.flatMap((ref) => {
+              const entry = stored.get(ref.caseId);
+              return entry?.revision === ref.revision ? [entry] : [];
+            });
+            if (selected.length < input.cases.length) return { kind: "stale", reason: "case", revision };
+            const subject = {
+              title: detail.summary.title,
+              graph: detail.graph,
+              needsNewerApp: detail.needsNewerApp === true,
+            };
+            return {
+              kind: "evaluated",
+              revision,
+              results: selected.map((entry) => evaluateWorkflowCase(subject, entry)),
+            };
+          });
+        });
 
         const workflowOf = Effect.fn("Workflows.workflowOf")(function* (ref: { runId: string } | { stepId: string }) {
           return yield* attempt((): WorkflowRunScope | null => {
@@ -2912,6 +2939,10 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
 
         return Workflows.of({
           list,
+          cases,
+          saveCase,
+          removeCase,
+          evaluateCases,
           listWithGraphs,
           scheduledTriggers,
           get,

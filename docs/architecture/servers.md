@@ -962,6 +962,20 @@ see answers `missing`, and a step of an agent that the member cannot see answers
 in the graph, and no secret is in them. The answer has its own route so that the frozen
 `workflows-v1` step stays as it is. The capability goes to protocol 10 peers.
 
+`workflow-regression-cases-v1` keeps test cases for a workflow and checks them in memory. A case has example
+trigger fields, example answers for its agent, model and condition steps, and one or more assertions about
+a notification output: reached, skipped, or an exact title or body. Its routes are `POST
+/v1/workflows/cases/list`, `save`, `remove` and `evaluate`. Only the owner and admins can use them, because a
+case can hold business text that the graph does not show. The host checks the role and the visibility of the
+workflow on each request. `save` and `remove` name the case revision that they change and answer `conflict`
+with the stored case when it differs. `evaluate` names the graph revision and each case revision and answers
+`stale` when one differs. `src/backend/workflows/workflow-case-evaluator.ts` uses the walker and the text
+functions of a real run (`workflow-walk.ts`, `workflow-step-text.ts`). It calls no provider or connector, sends
+no notification and makes no run or version. A case is `incomplete`, with a reason, when it has an unsupported
+step, a loop, a removed step or a missing answer. Cases are in the `workflow_cases` table only: a workflow
+file, a copy, a version, a run and a server transfer do not contain them. The capability goes to protocol 10
+peers.
+
 `workflows-pause-v1` pauses and resumes a workflow. `POST /v1/workflows/pause { workflowId, paused }`
 answers the workflow summary. A paused summary has `paused: true`; a running workflow has no
 `paused` key, so a `workflows-v1` peer decodes the summary as before. A paused workflow starts no

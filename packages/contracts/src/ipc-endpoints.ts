@@ -894,6 +894,15 @@ import type {
   SetWorkflowBuilderRuntimeInput,
   WorkflowBuilderSession,
 } from "./ipc-workflow-builder";
+import type {
+  EvaluateWorkflowCasesInput,
+  RemoveWorkflowCaseInput,
+  SaveWorkflowCaseInput,
+  WorkflowCaseEvaluation,
+  WorkflowCaseList,
+  WorkflowCaseRemoveResult,
+  WorkflowCaseSaveResult,
+} from "./ipc-workflow-cases";
 import type { WorkflowFileSaveResult } from "./ipc-workflow-file";
 import type { WorkflowFolderAction, WorkflowFoldersSnapshot } from "./ipc-workflow-folders";
 import type {
@@ -2297,6 +2306,10 @@ export const IPC_ENDPOINTS = {
     runs: scopedRequest<WorkflowRunsInput, WorkflowRunPage>()("workflows:runs"),
     run: scopedRequest<string, WorkflowRunDetail>()("workflows:run"),
     stepSettings: scopedRequest<string, WorkflowStepSettings>()("workflows:step-settings"),
+    cases: scopedRequest<string, WorkflowCaseList>()("workflows:cases"),
+    saveCase: scopedRequest<SaveWorkflowCaseInput, WorkflowCaseSaveResult>()("workflows:save-case"),
+    removeCase: scopedRequest<RemoveWorkflowCaseInput, WorkflowCaseRemoveResult>()("workflows:remove-case"),
+    evaluateCases: scopedRequest<EvaluateWorkflowCasesInput, WorkflowCaseEvaluation>()("workflows:evaluate-cases"),
     rotateWebhookSecret: scopedRequest<WorkflowTriggerInput, WorkflowWebhookSecret>()(
       "workflows:rotate-webhook-secret",
     ),
