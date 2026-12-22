@@ -334,6 +334,7 @@ const fakeAgents: TeamApiAgents = {
   pendingDecisions: unused("pendingDecisions"),
   listReportEvidence: unused("listReportEvidence"),
   readReportPassage: unused("readReportPassage"),
+  missionReads: unused("missionReads"),
   respondToPrompt: unused("respondToPrompt"),
   respondToApproval: unused("respondToApproval"),
   respondToMediaApproval: unused("respondToMediaApproval"),

@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
   DECISION_KINDS,
   DECISION_PAGE_DEFAULT,
@@ -8,11 +7,10 @@ import {
   type DecisionPage,
 } from "@openbot/contracts/team-protocol/decision-inbox-v1";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
+import { type ListCursorInvalid, listPage, listScope, readListCursor } from "./list-page";
 
 const logger = createOpenBotLogger("decision-inbox");
-
-export class DecisionCursorInvalid extends Schema.TaggedError<DecisionCursorInvalid>()("DecisionCursorInvalid", {}) {}
 
 export interface DecisionSource {
   kinds: readonly DecisionKind[];
@@ -23,9 +21,6 @@ export interface DecisionReader {
   serverId: string;
   personId: string;
 }
-
-const digest = (parts: readonly string[]) =>
-  createHash("sha256").update(JSON.stringify(parts)).digest("base64url").slice(0, 32);
 
 const compareText = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
 
@@ -38,20 +33,13 @@ function oldestFirst(left: DecisionItem, right: DecisionItem): number {
   return compareText(left.kind, right.kind) || compareText(left.id, right.id);
 }
 
-function cursorOffset(cursor: string, scope: string): { generation: string; offset: number } | null {
-  const [cursorScope, generation, offset, ...rest] = cursor.split(".");
-  if (cursorScope !== scope || !generation || !offset || rest.length > 0 || !/^\d{1,9}$/u.test(offset)) return null;
-  return { generation, offset: Number(offset) };
-}
-
 export const readDecisionPage = Effect.fn("DecisionInbox.read")(function* (
   sources: readonly DecisionSource[],
   reader: DecisionReader,
   input: DecisionListInput,
-): Effect.fn.Return<DecisionPage, DecisionCursorInvalid> {
-  const scope = digest([reader.serverId, reader.personId, input.kind ?? "all"]);
-  const cursor = input.cursor === undefined ? null : cursorOffset(input.cursor, scope);
-  if (input.cursor !== undefined && cursor === null) return yield* new DecisionCursorInvalid();
+): Effect.fn.Return<DecisionPage, ListCursorInvalid> {
+  const scope = listScope([reader.serverId, reader.personId, input.kind ?? "all"]);
+  const cursor = yield* readListCursor(input.cursor, scope);
 
   const counts: DecisionPage["counts"] = { question: 0, approval: 0, browser: 0, workflow: 0 };
   const found: DecisionItem[] = [];
@@ -76,16 +64,12 @@ export const readDecisionPage = Effect.fn("DecisionInbox.read")(function* (
     if (counts[kind] !== null) counts[kind] = found.filter((item) => item.kind === kind).length;
 
   const items = found.filter((item) => input.kind === undefined || item.kind === input.kind).sort(oldestFirst);
-  const generation = digest([String(complete), ...items.map((item) => `${item.kind}:${item.id}`)]);
-  const restarted = cursor !== null && cursor.generation !== generation;
-  const start = cursor === null || restarted ? 0 : cursor.offset;
-  const end = start + (input.limit ?? DECISION_PAGE_DEFAULT);
-  return {
-    counts,
-    items: items.slice(start, end),
-    nextCursor: end < items.length ? `${scope}.${generation}.${end}` : null,
-    restarted,
-    complete,
-    observedAt: new Date().toISOString(),
-  };
+  const page = listPage(items, {
+    scope,
+    state: String(complete),
+    cursor,
+    limit: input.limit ?? DECISION_PAGE_DEFAULT,
+    key: (item) => `${item.kind}:${item.id}`,
+  });
+  return { counts, ...page, complete, observedAt: new Date().toISOString() };
 });

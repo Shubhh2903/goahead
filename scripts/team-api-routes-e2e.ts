@@ -2575,6 +2575,11 @@ const fakeAgents: TeamApiAgents = {
   pendingDecisions: () => [],
   listReportEvidence: () => Effect.succeed({ claims: [], origin: null }),
   readReportPassage: () => Effect.succeed({ kind: "unavailable" }),
+  missionReads: () => ({
+    turns: Effect.succeed([]),
+    tasks: Effect.succeed([]),
+    routines: () => Effect.succeed({ rows: [], recentOnly: false }),
+  }),
   attentionQueue: (agentIds) => {
     const shown = [...agentIds].sort();
     record("attentionQueue", shown);

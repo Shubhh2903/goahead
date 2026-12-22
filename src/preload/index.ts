@@ -153,6 +153,7 @@ import { decodeMcpManagementState } from "@openbot/contracts/openbot-mcp";
 import { decodeAcceptedOwnerTransfer, decodeOwnerTransfer } from "@openbot/contracts/owner-transfer";
 import { decodeChannelCompactAvailability } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
 import { decodeOptionalDecisionPage } from "@openbot/contracts/team-protocol/decision-inbox-v1";
+import { decodeOptionalMissionSummary } from "@openbot/contracts/team-protocol/mission-control-v1";
 import {
   decodeOptionalReportEvidenceList,
   decodeOptionalReportEvidencePassage,
@@ -1132,6 +1133,9 @@ const openbotApi: OpenBotDesktopApi = {
   reportEvidence: bridgeGroup(IPC_ENDPOINTS.reportEvidence, {
     list: decodeOptionalReportEvidenceList,
     passage: decodeOptionalReportEvidencePassage,
+  }),
+  missionControl: bridgeGroup(IPC_ENDPOINTS.missionControl, {
+    summary: decodeOptionalMissionSummary,
   }),
   backgroundProcesses: bridgeGroup(IPC_ENDPOINTS.backgroundProcesses, {
     list: decodeBackgroundProcesses,

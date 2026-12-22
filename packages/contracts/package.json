@@ -429,6 +429,7 @@
     "./team-protocol/follow-ups-v1": "./src/team-protocol/follow-ups-v1.ts",
     "./team-protocol/decision-inbox-v1": "./src/team-protocol/decision-inbox-v1.ts",
     "./team-protocol/report-evidence-v1": "./src/team-protocol/report-evidence-v1.ts",
+    "./team-protocol/mission-control-v1": "./src/team-protocol/mission-control-v1.ts",
     "./team-protocol/attention-queue-v1": "./src/team-protocol/attention-queue-v1.ts",
     "./team-protocol/agent-thread-reads-events-v1": "./src/team-protocol/agent-thread-reads-events-v1.ts",
     "./team-protocol/agent-thread-requests-events-v1": "./src/team-protocol/agent-thread-requests-events-v1.ts",

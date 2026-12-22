@@ -139,6 +139,7 @@ import { MEMORY_REVIEW_CODECS } from "./memory-review-v1";
 import { MESSAGE_DELETE_CODECS } from "./message-delete-v1";
 import { MESSAGE_PINS_CODECS } from "./message-pins-v1";
 import { MESSAGING_STATUS_CODECS } from "./messaging-status-v1";
+import { MISSION_CONTROL_CODECS } from "./mission-control-v1";
 import { MODEL_STEERING_CODECS } from "./model-steering-v1";
 import { MODEL_VISIBILITY_KEPT_CODECS } from "./model-visibility-kept-v1";
 import { MODEL_VISIBILITY_CODECS } from "./model-visibility-v1";
@@ -293,6 +294,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...ATTENTION_QUEUE_CODECS,
   ...DECISION_INBOX_CODECS,
   ...REPORT_EVIDENCE_CODECS,
+  ...MISSION_CONTROL_CODECS,
   ...FOLLOW_UP_CODECS,
   ...ASSISTANCE_CODECS,
   ...HOST_PERSONALITY_CODECS,

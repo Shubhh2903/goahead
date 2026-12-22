@@ -961,6 +961,7 @@ import type {
   FollowUpSnapshot,
   FollowUpStatus,
 } from "./team-protocol/follow-ups-v1";
+import type { MissionSummary, MissionSummaryInput } from "./team-protocol/mission-control-v1";
 import type { AssistanceChange, AssistanceSnapshot } from "./team-protocol/proactive-assistance-v1";
 import type { ProviderAccountsReload } from "./team-protocol/provider-accounts-events-v1";
 import type {
@@ -1300,6 +1301,9 @@ export const IPC_ENDPOINTS = {
     passage: scopedRequest<ReadReportPassageInput, ReportEvidencePassage | null, "required">()(
       "report-evidence:passage",
     ),
+  },
+  missionControl: {
+    summary: scopedRequest<MissionSummaryInput, MissionSummary | null, "required">()("mission-control:summary"),
   },
   backgroundProcesses: {
     list: scopedQuery<BackgroundProcess[] | null, "required">()("background-processes:list"),
@@ -2766,6 +2770,7 @@ export const IPC_GROUP_PATHS = {
   macAutomation: "macAutomation",
   decisions: "decisions",
   reportEvidence: "reportEvidence",
+  missionControl: "missionControl",
   backgroundProcesses: "backgroundProcesses",
   terminal: "terminal",
   skills: "skills",

@@ -321,6 +321,7 @@ import { createMockHostedServers } from "./mock-hosted-servers";
 import { createMockLicense } from "./mock-license";
 import { createMockLinkAccount } from "./mock-link-account";
 import { createMockMessaging } from "./mock-messaging";
+import { mockMissionControl } from "./mock-mission-control";
 import { createMockNearWallet } from "./mock-near-wallet";
 import { createMockNotificationRules } from "./mock-notification-rules";
 import { createMockOnePasswordConnector } from "./mock-onepassword-connector";
@@ -1803,6 +1804,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       list: async ({ attachmentId }) => mockReportEvidenceList(attachmentId, agents[0]?.id ?? ""),
       passage: async (input) => mockReportPassage(input),
     },
+    missionControl: mockMissionControl(
+      () => agents.map((agent) => agent.id),
+      (agentId) => taskList(agentId).tasks,
+    ),
     backgroundProcesses: {
       list: async () => clone(backgroundProcesses),
       stop: async (id) => {

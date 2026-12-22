@@ -778,6 +778,19 @@ that the claim is true. A deleted, missing or restricted source always gives `un
 `src/backend/report-evidence.ts` makes and reads the anchors. They are in `.openbot-report-evidence.json` beside the
 stored report copy, with positions and digests and no source text. File reads and folder lists refuse that file.
 
+The optional `mission-control-v1` capability (protocol 10 only) adds `POST /v1/mission-control/summary`,
+a read of the activity of one server. The client sends an IANA `timeZone` and, for a page, `section`,
+`cursor` and `limit` (25 at most). Without `section`, the reply has five rows of each section. The day goes
+from local midnight to the next local midnight, end exclusive, on the host clock. `activeAgents` counts each
+agent once. Queued tasks are not active and closed tasks are not results. A routine result shows the time
+that the routine was scheduled for, not the time that it ended. A task result shows the last update of the task
+and is not limited to the day. If a source fails, `failedSources` names it, its sections have
+`complete: false` and its counts are `null`. A section that the client has no capability for is absent.
+`recentOnly` says that the section can miss older runs of the day: the host reads the newest 100 runs of a
+workflow and the newest 200 runs of a routine. The host checks access on each request. A cursor belongs to
+one member, server, section, time zone and day. The reply has titles, identifiers, states and times only.
+Decisions and the calendar stay separate reads. `src/backend/mission-control.ts` makes the summary.
+
 The optional `routine-calendar-pages-v1` capability (protocol 10 only) adds
 `POST /v1/routine-calendar/page`. The client sends `from`, `to`, `kind`, an optional IANA `timeZone`
 (UTC by default) and, for the next page, the opaque `cursor` from `next`. The start is inclusive.

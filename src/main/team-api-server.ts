@@ -716,6 +716,7 @@ import { routeMemoryReview } from "./team-api/route-memory-review";
 import { routeMessageDelete } from "./team-api/route-message-delete";
 import { routeMessagePins } from "./team-api/route-message-pins";
 import { routeMessagingStatus } from "./team-api/route-messaging-status";
+import { routeMissionControl } from "./team-api/route-mission-control";
 import { routeModelVisibility } from "./team-api/route-model-visibility";
 import { routeNearWallet } from "./team-api/route-near-wallet";
 import { routeNotificationRules, visibleNotificationRules } from "./team-api/route-notification-rules";
@@ -2104,6 +2105,16 @@ export class TeamApiServer {
       )
         return;
       if ((await routeReportEvidence(context, this.#options.agents, hidden)) === "handled") return;
+      if (
+        (await routeMissionControl(context, {
+          agents: this.#options.agents,
+          workflows: this.#options.workflows,
+          channels: this.#options.channels,
+          hiddenAgentIds: hidden,
+          serverId: this.#options.store.getIdentity()?.serverId,
+        })) === "handled"
+      )
+        return;
       if ((await routePhoneFeedback(context, this.#options.agents)) === "handled") return;
       if ((await routeMessagePins(context, this.#options.agents, this.#options.agentTasks, hidden)) === "handled")
         return;

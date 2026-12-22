@@ -342,6 +342,7 @@ import { InstructionsChanges } from "./agent/instructions-changes";
 import type { AgentLibraryFolders } from "./agent/library-folder-tools";
 import { LiveVoice, type LiveVoiceOwner, type LiveVoiceRelayed, type LiveVoiceReply } from "./agent/live-voice";
 import { MailboxSync } from "./agent/mailbox-sync";
+import { readMainTurns } from "./agent/main-turns";
 import { type GitHubConnectorSource, McpGateway, type TestMcpServerOptions } from "./agent/mcp-gateway";
 import { isMcpTaskSender } from "./agent/mcp-task-access";
 import { agentFallbackMcpServers, type MarketplaceAppServer, mcpServersFromGateway } from "./agent/mcp-tools";
@@ -532,6 +533,7 @@ import {
   isSlackOwnerDirectTurn,
 } from "./messaging/google-tools";
 import { isAnswer, MessagingThreads, toMessagingThreadFailed } from "./messaging/messaging-threads";
+import type { MissionSources } from "./mission-control";
 import type { NearWallet } from "./near-wallet";
 import type { CustomProviderConfig } from "./opencode-config";
 import type { PasswordVault } from "./password-vault";
@@ -554,6 +556,7 @@ import { RoutineRecords } from "./routine-records";
 import {
   type ImportedRoutineRun,
   type RoutineHoldWindow,
+  readRoutineActivity,
   readRoutineCalendarRows,
   routineHoldUntilStart,
 } from "./routine-store";
@@ -3462,6 +3465,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const taskId = this.#tasks.taskForThread(threadId);
     if (taskId === null || !this.#tasks.has(agentId, taskId)) return null;
     return { taskId, open: this.#tasks.require(agentId, taskId).closedAt === null };
+  }
+
+  missionReads(
+    agentIds: ReadonlySet<string>,
+    channelIds: readonly string[],
+  ): Pick<MissionSources, "turns" | "routines"> & { tasks: NonNullable<MissionSources["tasks"]> } {
+    const database = this.#store.database;
+    const agents = this.listAgents().filter((agent) => agentIds.has(agent.id));
+    const ids = agents.map((agent) => agent.id);
+    return {
+      turns: Effect.try(() => readMainTurns(agents, this.#conversation, database)),
+      tasks: Effect.try(() => this.#tasks.missionTasks(ids)),
+      routines: (day) => Effect.try(() => readRoutineActivity(database, { agentIds: ids, channelIds }, day)),
+    };
   }
 
   attentionQueue(

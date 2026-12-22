@@ -221,6 +221,11 @@ export interface TaskWork {
   active: boolean;
 }
 
+export interface TaskActivity {
+  active: boolean;
+  queued: boolean;
+}
+
 function waitsForPlanContinuation(delivery: StoredDelivery): boolean {
   return delivery.status === "queued" && delivery.planContinuation?.queued === true;
 }
@@ -1513,6 +1518,22 @@ export class MailboxStore {
         return [];
       return [{ deliveryId: delivery.id, text: message.text, createdAt: message.createdAt }];
     });
+  }
+
+  taskActivity(agentId: string): Map<string, TaskActivity> {
+    const activity = new Map<string, TaskActivity>();
+    const open = this.#openDeliveriesOf(agentId);
+    if (open.length === 0) return activity;
+    const messages = this.#messagesById();
+    for (const delivery of open) {
+      const taskId = this.#taskIdOf(delivery, messages);
+      if (!taskId || waitsForPlanContinuation(delivery)) continue;
+      const known = activity.get(taskId) ?? { active: false, queued: false };
+      if (delivery.status === "queued") known.queued = true;
+      else known.active = true;
+      activity.set(taskId, known);
+    }
+    return activity;
   }
 
   taskWork(agentId: string): Map<string, TaskWork> {

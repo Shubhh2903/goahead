@@ -184,6 +184,8 @@ import {
   type StoredWorkflowStep,
   type WorkflowApprovalWait,
   type WorkflowOutputDelivery,
+  type WorkflowRunActivity,
+  type WorkflowRunActivityInput,
   type WorkflowRunStore,
   type WorkflowStepEnd,
 } from "./workflow-run-store";
@@ -483,6 +485,9 @@ interface WorkflowsShape {
   run(runId: string): Effect.Effect<WorkflowRunDetail, WorkflowFailed>;
   stepSettings(stepId: string): Effect.Effect<WorkflowStepSettings, WorkflowFailed>;
   approvalWaits(): Effect.Effect<WorkflowApprovalWait[], WorkflowFailed>;
+  runActivity(
+    input: WorkflowRunActivityInput,
+  ): Effect.Effect<{ runs: WorkflowRunActivity[]; recentOnly: boolean }, WorkflowFailed>;
   workflowOf(ref: { runId: string } | { stepId: string }): Effect.Effect<WorkflowRunScope | null, WorkflowFailed>;
   giveAnswer(deliveryIds: readonly string[], value: unknown): Effect.Effect<WorkflowToolAnswer, WorkflowFailed>;
   sweep(): Effect.Effect<void>;
@@ -2866,6 +2871,10 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           return yield* attempt(() => runs.approvalWaits());
         });
 
+        const runActivity = Effect.fn("Workflows.runActivity")(function* (input: WorkflowRunActivityInput) {
+          return yield* attempt(() => runs.runActivity(input));
+        });
+
         const workflowOf = Effect.fn("Workflows.workflowOf")(function* (ref: { runId: string } | { stepId: string }) {
           return yield* attempt((): WorkflowRunScope | null => {
             const step = "stepId" in ref ? runs.step(ref.stepId) : null;
@@ -2950,6 +2959,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           stepSettings,
           workflowOf,
           approvalWaits,
+          runActivity,
           giveAnswer,
           sweep,
           notice,
