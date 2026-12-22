@@ -64,8 +64,10 @@ a new install's, and that a second start changes nothing.
 
 - The released schemas come from the release tags, not from this build:
   `released-schemas/releases.json`. A release that does not change the schema does not change the
-  file. After a release that does, the `Check` job of CI fails (`--check`) until you run
-  `bun scripts/released-schema-fixtures.ts`. Do not edit the file by hand.
+  file, such as v0.42.1 after v0.42.0. The list starts at v0.31.0, the first GoAhead release: older tags
+  are OpenBot releases with another app identity. After a release that changes the schema, fetch the
+  tags and run `bun scripts/released-schema-fixtures.ts`; `release:preflight` fails (`--check`) until
+  you do. Do not edit the file by hand.
 - A migration that changes, moves or deletes rows adds a function for its version to `ROW_CHANGES` in
   `migration-harness.ts`. The function makes the same change on the rows that the test read before the
   upgrade. A row that only a new value can trigger (an active session, a repeated event) goes in

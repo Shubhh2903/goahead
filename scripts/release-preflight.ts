@@ -28,6 +28,7 @@ if (run("git", ["tag", "--list", `v${packageJson.version}`])) {
 }
 failures.push(
   ...checkFailure("released migrations", "scripts/check-frozen-migrations.ts"),
+  ...checkFailure("released database schemas", "scripts/released-schema-fixtures.ts", "--check"),
   ...checkFailure("minimum app versions", "scripts/check-app-minimum-version.ts"),
 );
 if (!process.argv.includes("--skip-credentials")) failures.push(...checkLocalCredentials().problems);
@@ -45,8 +46,8 @@ function run(command: string, args: string[]): string {
   return execFileSync(command, args, { encoding: "utf8" }).trim();
 }
 
-function checkFailure(name: string, script: string): string[] {
-  const result = spawnSync("bun", [script], { encoding: "utf8" });
+function checkFailure(name: string, script: string, ...args: string[]): string[] {
+  const result = spawnSync("bun", [script, ...args], { encoding: "utf8" });
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
   if (result.status === 0) {
     logger.info(output);
