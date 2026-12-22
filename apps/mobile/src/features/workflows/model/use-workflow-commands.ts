@@ -62,6 +62,17 @@ export function useWorkflowCommands(serverId: string) {
       void haptics.impact("soft");
       router.push({ pathname: "/workflow-editor", params: { serverId, workflowId } });
     },
+    showStep: (workflowId: string, stepNodeId: string) => {
+      void haptics.impact("soft");
+      router.push({ pathname: "/workflow-editor", params: { serverId, workflowId, stepNodeId } });
+    },
+    openCases: (workflowId: string) =>
+      router.push({ pathname: "/server-workflows/cases", params: { serverId, workflowId } }),
+    openCase: (workflowId: string, caseId: string) =>
+      router.push({ pathname: "/server-workflows/case", params: { serverId, workflowId, caseId } }),
+    addCase: (workflowId: string) => router.push({ pathname: "/workflow-case-form", params: { serverId, workflowId } }),
+    editCase: (workflowId: string, caseId: string) =>
+      router.push({ pathname: "/workflow-case-form", params: { serverId, workflowId, caseId } }),
     create: () => {
       void haptics.impact("soft");
       router.push({ pathname: "/workflow-editor", params: { serverId } });

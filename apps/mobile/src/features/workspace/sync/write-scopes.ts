@@ -4,6 +4,7 @@ import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
 import { SIDEBAR_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-folders-v1";
 import { SIDEBAR_PINS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
+import { WORKFLOW_REGRESSION_CASES_ROUTES } from "@openbot/contracts/team-protocol/workflow-regression-cases-v1";
 import { WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
 
 export const SYNC_WRITE_SCOPES = ["workflows", "messages", "channels", "workspace"] as const;
@@ -21,6 +22,8 @@ const READ_ONLY_POSTS: ReadonlySet<string> = new Set([
   WORKFLOWS_ROUTES.versionGraph,
   WORKFLOWS_ROUTES.runs,
   WORKFLOWS_ROUTES.run,
+  WORKFLOW_REGRESSION_CASES_ROUTES.list,
+  WORKFLOW_REGRESSION_CASES_ROUTES.evaluate,
   CHANNEL_ROUTES.list,
   CHANNEL_ROUTES.read,
   CHANNEL_ROUTES.memories,

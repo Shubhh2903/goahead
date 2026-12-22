@@ -83,6 +83,7 @@ import type {
   DecideWorkflowStepInput,
   DeleteBrowserProxyInput,
   DraftAttachment,
+  EvaluateWorkflowCasesInput,
   ExportInstanceInput,
   ForeignProviderId,
   GitHubConnectorRepositories,
@@ -149,6 +150,7 @@ import type {
   RemoteInstanceTransferResult,
   RemoveNotificationExceptionInput,
   RemoveWhatsAppSenderInput,
+  RemoveWorkflowCaseInput,
   RenameWorkflowInput,
   ResetAgentSessionSettingInput,
   RespondToApprovalInput,
@@ -166,6 +168,7 @@ import type {
   SaveBrowserProxyInput,
   SaveSkillSuggestionInput,
   SaveSkillSuggestionResult,
+  SaveWorkflowCaseInput,
   SaveWorkflowGraphInput,
   ServerAuditLog,
   ServerNotificationLevel,
@@ -223,6 +226,10 @@ import type {
   WhatsAppLinkState,
   WhatsAppOverview,
   WhatsAppSenderInput,
+  WorkflowCaseEvaluation,
+  WorkflowCaseList,
+  WorkflowCaseRemoveResult,
+  WorkflowCaseSaveResult,
   WorkflowDetail,
   WorkflowGitHubCatalog,
   WorkflowGitHubHistory,
@@ -974,6 +981,11 @@ export interface MobileWorkspaceContextValue {
   canUseWorkflowMediaSize: (serverId: string) => boolean;
   canUseWorkflowAssets: (serverId: string) => boolean;
   canPauseWorkflows: (serverId: string) => boolean;
+  canTestWorkflows: (serverId: string) => boolean;
+  loadWorkflowCases: (workflowId: string, serverId: string) => Promise<WorkflowCaseList>;
+  saveWorkflowCase: (input: SaveWorkflowCaseInput, serverId: string) => Promise<WorkflowCaseSaveResult>;
+  removeWorkflowCase: (input: RemoveWorkflowCaseInput, serverId: string) => Promise<WorkflowCaseRemoveResult>;
+  checkWorkflowCases: (input: EvaluateWorkflowCasesInput, serverId: string) => Promise<WorkflowCaseEvaluation>;
   loadWorkflowMediaModels: (serverId: string) => Promise<WorkflowMediaModels>;
   loadWorkflowMediaPrice: (input: WorkflowMediaPriceRequest, serverId: string) => Promise<number | null>;
   loadWorkflowCreditBalance: (serverId: string) => Promise<number | null>;
@@ -1165,6 +1177,7 @@ type ServerCheckKey =
   | "canCreateLocalServers"
   | "canRestartServerItself"
   | "canManageServerTimezone"
+  | "canTestWorkflows"
   | "canManageServerTurnLimits"
   | "canManageServerAgentLimit"
   | "canManageServerVoiceModel"
