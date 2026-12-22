@@ -35,7 +35,7 @@ function base64(value: unknown): string {
 }
 
 function custom(name: string, config: string): string {
-  return `openbot://mcp/install?name=${encodeURIComponent(name)}&config=${config}`;
+  return `goahead://mcp/install?name=${encodeURIComponent(name)}&config=${config}`;
 }
 
 function check(name: string, input: string, expected: McpInstallRequest | null): void {
@@ -59,7 +59,7 @@ assert.equal(
 );
 assert.equal(
   scheme,
-  "openbot://mcp/install?name=t3code&config=eyJ0eXBlIjoiaHR0cCIsInVybCI6Imh0dHBzOi8vZXhhbXBsZS5jb20vbWNwIn0%3D",
+  "goahead://mcp/install?name=t3code&config=eyJ0eXBlIjoiaHR0cCIsInVybCI6Imh0dHBzOi8vZXhhbXBsZS5jb20vbWNwIn0%3D",
 );
 check("canonical https link", share, ready(EXAMPLE));
 check("custom scheme link", scheme, ready(EXAMPLE));
@@ -127,7 +127,7 @@ check(
   custom("t3code", base64({ mcpServers: { t3code: { url: EXAMPLE.url } } })),
   refused("config", "t3code"),
 );
-check("missing config", "openbot://mcp/install?name=t3code", refused("config", "t3code"));
+check("missing config", "goahead://mcp/install?name=t3code", refused("config", "t3code"));
 check("duplicate name", `${scheme}&name=other`, refused("config", null));
 check(
   "duplicate config",
@@ -147,7 +147,7 @@ check("oversized config", custom("t3code", "A".repeat(8_200)), refused("config",
 check("other https path", "https://goahead.multicodegenius.com/mcp/other?name=a&config=b", null);
 check("http origin", share.replace("https://", "http://"), null);
 check("other origin", share.replace("goahead.multicodegenius.com", "goahead.multicodegenius.com.evil.example"), null);
-check("other custom host", "openbot://mcpx/install?name=a&config=b", null);
+check("other custom host", "goahead://mcpx/install?name=a&config=b", null);
 check("not a link", "not a url", null);
 
 const routed = parseDeepLink(scheme);
@@ -164,8 +164,8 @@ const argv = ["/Applications/OpenBot.app/Contents/MacOS/OpenBot", "--flag", sche
 const found = findDeepLink(argv);
 results.push({ name: "router argv", input: argv.join(" "), result: found });
 assert.deepEqual(found, { kind: "mcp-install", request: ready(EXAMPLE) });
-assert.deepEqual(parseDeepLink("openbot://mcp-auth?code=a&state=b"), { kind: "mcp-auth", state: "b", code: "a" });
-assert.deepEqual(parseDeepLink("openbot://plugins/github"), { kind: "plugin", slug: "github" });
+assert.deepEqual(parseDeepLink("goahead://mcp-auth?code=a&state=b"), { kind: "mcp-auth", state: "b", code: "a" });
+assert.deepEqual(parseDeepLink("goahead://plugins/github"), { kind: "plugin", slug: "github" });
 
 const webPath = createWebAppMcpInstallPath(EXAMPLE);
 const web = mcpInstallFromWebAppSearch(new URL(webPath, "https://goahead.multicodegenius.com").search);
