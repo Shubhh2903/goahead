@@ -522,7 +522,7 @@ try {
     const { readMobileSession }: { readMobileSession: () => Promise<{ user: CentralAuthUser } | null> } = await import(
       pathToFileURL(join(MOBILE_SRC, "features/auth/api/mobile-auth.ts")).href
     );
-    const key = "openbot.mobile.session.v1";
+    const key = "goahead.mobile.session.v1";
     const profile = { id: "member", email: "member@example.test", name: null, avatarUrl: null };
     const write = (user: unknown) =>
       storedAccount.set(

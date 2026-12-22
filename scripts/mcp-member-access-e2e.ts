@@ -501,7 +501,7 @@ try {
     assert.deepEqual(calls, [
       `start ${MEMBER_URL}`,
       `relay ${MEMBER_URL}`,
-      `relay ${MEMBER_URL} openbot://mcp-auth`,
+      `relay ${MEMBER_URL} goahead://mcp-auth`,
       `relay ${MEMBER_URL} ${MCP_SIGN_IN_RETURN_URLS.web}`,
       `relay ${MEMBER_URL} ${MCP_SIGN_IN_RETURN_URLS.app}`,
       `save-app ${memberRow.id}`,
