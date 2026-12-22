@@ -224,6 +224,7 @@ import { TEAM_MESSAGE_CLIENT_ID_CAPABILITY } from "./message-client-id-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "./message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "./message-pins-v1";
 import { MESSAGING_STATUS_CAPABILITY } from "./messaging-status-v1";
+import { MISSION_CONTROL_CAPABILITY } from "./mission-control-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "./mistral-code-sign-in-v1";
 import { MODEL_STEERING_CAPABILITY } from "./model-steering-v1";
 import { MODEL_SWITCH_ERROR_CAPABILITY } from "./model-switch-error-v1";
@@ -287,6 +288,7 @@ import { QUIET_TURN_CAPABILITY } from "./quiet-turn-v1";
 import { TEAM_REASONING_EFFORTS_CAPABILITY } from "./reasoning-efforts-v1";
 import { TEAM_PERSISTENT_REASONING_CAPABILITY } from "./reasoning-efforts-v2";
 import { REMOTE_CHAT_CONTENT_CAPABILITY } from "./remote-chat-content-v1";
+import { REPORT_EVIDENCE_CAPABILITY } from "./report-evidence-v1";
 import { teamRoutePathname } from "./route-pathname";
 import { ROUTINE_CALENDAR_PAGES_CAPABILITY } from "./routine-calendar-pages-v1";
 import { ROUTINE_CALENDAR_CAPABILITY } from "./routine-calendar-v1";
@@ -306,6 +308,7 @@ import { ROUTINE_RUN_PLACE_CAPABILITY } from "./routine-run-place-v1";
 import { ROUTINE_THREAD_TURN_CAPABILITY } from "./routine-thread-turn-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "./routines-once-v1";
 import { SERVER_AUDIT_CAPABILITY } from "./server-audit-v1";
+import { SERVER_LOW_DISK_CAPABILITY } from "./server-low-disk-v1";
 import { SERVER_RECAP_CAPABILITY } from "./server-recap-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "./server-safe-mode-v1";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "./setting-link-markers-v1";
@@ -396,6 +399,7 @@ import { WHATSAPP_WORKING_MESSAGE_CAPABILITY } from "./whatsapp-working-message-
 import { WORKFLOW_BUILDER_CAPABILITY } from "./workflow-builder-v1";
 import { WORKFLOW_FOLDERS_CAPABILITY } from "./workflow-folders-v1";
 import { WORKFLOW_PRESENCE_CAPABILITY } from "./workflow-presence-v1";
+import { WORKFLOW_REGRESSION_CASES_CAPABILITY } from "./workflow-regression-cases-v1";
 import { WORKFLOWS_AGENT_FILES_CAPABILITY } from "./workflows-agent-files-v1";
 import { WORKFLOWS_ANSWERS_CAPABILITY } from "./workflows-answers-v1";
 import { WORKFLOWS_CHANNELS_CAPABILITY } from "./workflows-channels-v1";
@@ -1195,6 +1199,10 @@ const TEAM_CAPABILITY_REGISTRY = [
   [EMAIL_SENT_RECIPIENT_CAPABILITY, V10],
   [ROUTINE_CALENDAR_PAGES_CAPABILITY, V10],
   [DECISION_INBOX_CAPABILITY, V10],
+  [REPORT_EVIDENCE_CAPABILITY, V10],
+  [MISSION_CONTROL_CAPABILITY, V10],
+  [WORKFLOW_REGRESSION_CASES_CAPABILITY, V10],
+  [SERVER_LOW_DISK_CAPABILITY, V10],
   [OWNER_CALLS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 

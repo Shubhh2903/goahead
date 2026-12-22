@@ -1,4 +1,4 @@
-import { Badge, Button, Clock3, Lock } from "@openbot/ui";
+import { Badge, Button, Clock3, Inbox, Lock } from "@openbot/ui";
 import { ProviderModelPicker } from "@openbot/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
@@ -19,6 +19,7 @@ export interface ConversationHeaderProps {
   onSettingsIntent: () => void;
   onOpenSettings: () => void;
   onOpenChat?: (() => void) | undefined;
+  onOpenDecisions?: (() => void) | undefined;
   remoteControl?: ConversationHeaderRemoteControl | undefined;
   pinnedMessages?: PinnedMessagesProps | undefined;
   threads?: JSX.Element | undefined;
@@ -167,6 +168,20 @@ export function ConversationHeader(props: ConversationHeaderProps) {
               </Badge>
             );
           }}
+        </Show>
+        <Show when={props.onOpenDecisions}>
+          {(open) => (
+            <Button
+              variant="ghost"
+              type="button"
+              class="header-panel-toggle"
+              aria-label={t("decisions.mainWindow.open")}
+              title={t("decisions.mainWindow.open")}
+              onClick={() => open()()}
+            >
+              <Inbox aria-hidden="true" />
+            </Button>
+          )}
         </Show>
         <Show when={props.agent}>
           <ProviderModelPicker {...props.modelPicker} />

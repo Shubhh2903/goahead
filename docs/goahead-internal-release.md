@@ -415,14 +415,54 @@ stay on the last Intel build.
 3. Bump the version: `bun run release:minor`. Commit it as `release: prepare vX.Y.Z` on `master`
    and push.
 4. Run `bun run release:preflight`. It checks the branch, the version, the notes and the local
-   signing and notarization credentials.
-5. **[Human]** Tag and push: `git tag -a vX.Y.Z -m "GoAhead vX.Y.Z" && git push origin vX.Y.Z`.
-6. **[Human]** Run `bun run release:local`. It builds, signs and notarizes the app and the DMG,
+   signing and notarization credentials. No CI runs, so it also runs these checks:
+   - `check:migrations` compares `src/backend/migrations/` with the last release tag on origin. It
+     fails when a released migration changed, moved or went away.
+   - `scripts/released-schema-fixtures.ts --check` builds the database of each release from its local
+     tag. It fails when `src/backend/released-schemas/releases.json` does not have a released schema,
+     so the migration tests do not start from it. Run `git fetch --tags`, then the script without
+     `--check`, then `bun run test:desktop -- src/backend/released-schema-upgrade-migration.test.ts`.
+   - `check:app-minimum-version` fails when a minimum app version is not a released version, or is
+     less than 60 days old.
+
+   Do not tag while one of them fails. No backup of `openbot.db` is made before an upgrade.
+5. **[Human]** Run the real upgrade before the tag. It is required for each release. See
+   [Upgrade run](#upgrade-run-human). Do not tag when it fails.
+6. **[Human]** Tag and push: `git tag -a vX.Y.Z -m "GoAhead vX.Y.Z" && git push origin vX.Y.Z`.
+7. **[Human]** Run `bun run release:local`. It builds, signs and notarizes the app and the DMG,
    staples both, verifies them, and publishes the GitHub release as the latest release. Use
    `bun run release:local -- --dry-run` first to check without a build. See
    [Local release](RELEASING.md#local-release). It builds the remote desktop runtime from source, so
    the Mac needs `brew install cmake ninja miniupnpc` and Rust from `rustup` (`~/.cargo/bin` on
    `PATH`).
+
+### Upgrade run **[Human]**
+
+`scripts/release-upgrade-e2e.ts` installs the last published release in a temporary folder, makes data
+in it, installs the new build over it and checks that the data and the database are correct. For the
+release after v0.42.1, the start point is the installed v0.42.1.
+
+Do this on the release Mac, on the commit that gets the tag. The build must be signed, because the
+script checks the signature. `release:local` cannot make this build: it stops when the tag is not on
+origin.
+
+```sh
+rm -rf dist
+set -a; . ./.env.release; set +a
+OPENBOT_ALLOW_RUNTIME_SOURCE_BUILD=1 bun run dist:release
+bun scripts/release-upgrade-e2e.ts macos --previous=v0.42.1
+```
+
+- Give `--previous` the last published release. The script downloads its arm64 ZIP and
+  `SHA256SUMS.txt` with `gh`, so `gh auth login` must have access to `Shubhh2903/goahead`.
+- The new build is the one ZIP in `dist/`, or the file in `--new=<zip>`.
+- The run passes when the script exits with 0 and
+  `.openbot-build/release-upgrade-e2e/report.json` has `"passed": true`, the correct
+  `previousVersion` and the new `newVersion`.
+- When it fails, fix the cause in a new commit, and do steps 4 and 5 again. Do not edit a released
+  migration ([rules](../src/backend/AGENTS.md#frozen-migrations)).
+
+**Not checked yet:** this build command and the upgrade run from v0.42.1 on the release Mac.
 
 ## 8. Check the release **[Human]**
 

@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -26,6 +26,11 @@ if (run("git", ["rev-list", "--left-right", "--count", `${defaultBranch}...HEAD`
 if (run("git", ["tag", "--list", `v${packageJson.version}`])) {
   failures.push(`tag v${packageJson.version} already exists`);
 }
+failures.push(
+  ...checkFailure("released migrations", "scripts/check-frozen-migrations.ts"),
+  ...checkFailure("released database schemas", "scripts/released-schema-fixtures.ts", "--check"),
+  ...checkFailure("minimum app versions", "scripts/check-app-minimum-version.ts"),
+);
 if (!process.argv.includes("--skip-credentials")) failures.push(...checkLocalCredentials().problems);
 
 if (failures.length > 0) {
@@ -39,6 +44,16 @@ if (failures.length > 0) {
 
 function run(command: string, args: string[]): string {
   return execFileSync(command, args, { encoding: "utf8" }).trim();
+}
+
+function checkFailure(name: string, script: string, ...args: string[]): string[] {
+  const result = spawnSync("bun", [script, ...args], { encoding: "utf8" });
+  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
+  if (result.status === 0) {
+    logger.info(output);
+    return [];
+  }
+  return [`${name}: ${script} failed:\n${output || (result.error?.message ?? `exit ${result.status}`)}`];
 }
 
 function defaultRemoteBranch(): string {

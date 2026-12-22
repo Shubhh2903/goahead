@@ -72,6 +72,7 @@ import {
   updateAgentsToolSchema,
   updateProfileToolSchema,
 } from "./agent/profile-tools";
+import { reportEvidenceArgument } from "./agent/report-evidence-tool";
 import { ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./agent/routine-quiet-runs";
 import { COMPLETE_ROUTINE_TOOL } from "./agent/routine-tools";
 import { captureScreenToolShape } from "./agent/screen-capture";
@@ -476,10 +477,11 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "attach_files_to_response",
     description:
-      'Attach existing local files, such as screenshots, charts, reports or ZIP archives, to the current response for the user. GoAhead copies each file and shows image previews in the conversation. Pass folder, such as "Reports/2026", only when the user or your instructions name a Library folder; a missing folder is made.',
+      'Attach existing local files, such as screenshots, charts, reports or ZIP archives, to the current response for the user. GoAhead copies each file and shows image previews in the conversation. Pass folder, such as "Reports/2026", only when the user or your instructions name a Library folder; a missing folder is made. For one Markdown report you may pass evidence: each entry has claimText, copied exactly from the report where it occurs once, and source, the exact lines of a Markdown, text or CSV file in your workspace. Leave source out for a claim that you could not verify.',
     shape: {
       paths: z.array(z.string().min(1).max(INPUT_LIMITS.path)).min(1).max(INPUT_LIMITS.attachments),
       folder: libraryFolderArgument.optional(),
+      evidence: reportEvidenceArgument.optional(),
     },
   },
   {

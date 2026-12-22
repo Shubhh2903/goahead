@@ -9,12 +9,15 @@ import {
   type StartWorkflowRunInput,
   WORKFLOW_AUTO_VERSION_INTERVAL_MS,
   WORKFLOW_BUILDER_AGENT_ID,
+  WORKFLOW_CASE_LIMITS,
   WORKFLOW_CONCURRENCY_DEFAULT_LIMIT,
   WORKFLOW_FORMAT,
   WORKFLOW_MAX_VERSIONS,
   WORKFLOW_MEDIA_MODELS,
   type WorkflowBuilderRuntime,
   type WorkflowBuilderSession,
+  type WorkflowCase,
+  type WorkflowCaseResult,
   type WorkflowConcurrency,
   type WorkflowDetail,
   type WorkflowFoldersSnapshot,
@@ -72,6 +75,52 @@ function previewItem(node: WorkflowNode, number: number, title: string): Workflo
     number,
     pullRequest: false,
     title,
+  };
+}
+
+function previewCaseResult(title: string, graph: WorkflowGraph, entry: WorkflowCase): WorkflowCaseResult {
+  const result = { caseId: entry.id, caseRevision: entry.revision };
+  const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
+  const gone = [entry.triggerNodeId, ...[...entry.fixtures, ...entry.assertions].map((item) => item.nodeId)].find(
+    (nodeId) => !nodes.has(nodeId),
+  );
+  if (gone)
+    return {
+      ...result,
+      outcome: "incomplete",
+      problem: { reason: "step-missing", nodeId: gone, names: "" },
+      path: [],
+      assertions: [],
+    };
+  const fixtures = new Map(entry.fixtures.map((fixture) => [fixture.nodeId, fixture]));
+  const branchOf = (nodeId: string) => {
+    const fixture = fixtures.get(nodeId);
+    return fixture?.kind === "condition" ? fixture.branch : null;
+  };
+  const reached = new Set([entry.triggerNodeId]);
+  for (const nodeId of reached)
+    for (const edge of graph.edges)
+      if (edge.from === nodeId && (!edge.branch || edge.branch === (branchOf(nodeId) ?? "yes"))) reached.add(edge.to);
+  const assertions = entry.assertions.map((assertion) => {
+    const arrived = reached.has(assertion.nodeId);
+    if (assertion.kind !== "text")
+      return { passed: arrived === (assertion.kind === "reached"), reached: arrived, actual: null, truncated: false };
+    const fields = nodes.get(assertion.nodeId)?.fields ?? {};
+    const text = String(assertion.field === "title" ? fields.title || title : (fields.message ?? ""));
+    const actual = arrived ? text.slice(0, WORKFLOW_CASE_LIMITS.sampleBytes / 4) : null;
+    return { passed: actual === assertion.expected, reached: arrived, actual, truncated: false };
+  });
+  return {
+    ...result,
+    outcome: assertions.every((assertion) => assertion.passed) ? "passed" : "failed",
+    problem: null,
+    path: [...reached].map((nodeId) => ({
+      nodeId,
+      state: "done" as const,
+      branch: branchOf(nodeId),
+      supplied: fixtures.has(nodeId),
+    })),
+    assertions,
   };
 }
 
@@ -304,6 +353,10 @@ export function mockWorkflows(
     Object.assign(step, { endedAt: stamp(), ...patch });
   };
   const recorded = new Map<string, WorkflowStepSettings>();
+  const testCases = new Map<string, WorkflowCase[]>();
+  const casesOf = (workflowId: string) => testCases.get(workflowId) ?? [];
+  const caseOf = (workflowId: string, caseId: string) =>
+    casesOf(workflowId).find((entry) => entry.id === caseId) ?? null;
   const doneSteps = (workflowId: string) => {
     const latest = new Map<string, WorkflowStep>();
     for (const step of steps.values())
@@ -590,6 +643,7 @@ export function mockWorkflows(
     },
     delete: async (workflowId) => {
       for (const step of steps.values()) if (step.workflowId === workflowId) stopStep(step);
+      testCases.delete(workflowId);
       if (records.delete(workflowId)) emit(workflowId);
     },
     saveGraph: async (input) => {
@@ -768,6 +822,57 @@ export function mockWorkflows(
     },
     stepSettings: async (stepId) =>
       structuredClone(recorded.get(stepOf(stepId).id) ?? { settings: null, sources: null }),
+    cases: async (workflowId) => {
+      record(workflowId);
+      return { cases: structuredClone(casesOf(workflowId)) };
+    },
+    saveCase: async ({ workflowId, caseId, baseRevision, draft }) => {
+      record(workflowId);
+      const current = caseOf(workflowId, caseId);
+      if ((current?.revision ?? null) !== baseRevision) return { kind: "conflict", current: structuredClone(current) };
+      if (!current && casesOf(workflowId).length >= WORKFLOW_CASE_LIMITS.cases)
+        throw new Error(sourceText("error.workflow.caseLimit"));
+      const saved: WorkflowCase = {
+        ...structuredClone(draft),
+        workflowId,
+        id: caseId,
+        revision: (current?.revision ?? 0) + 1,
+        updatedAt: stamp(),
+      };
+      testCases.set(
+        workflowId,
+        current
+          ? casesOf(workflowId).map((entry) => (entry.id === caseId ? saved : entry))
+          : [...casesOf(workflowId), saved],
+      );
+      emit(workflowId);
+      return { kind: "saved", case: structuredClone(saved) };
+    },
+    removeCase: async ({ workflowId, caseId, baseRevision }) => {
+      record(workflowId);
+      const current = caseOf(workflowId, caseId);
+      if (current?.revision !== baseRevision) return { kind: "conflict", current: structuredClone(current) };
+      testCases.set(
+        workflowId,
+        casesOf(workflowId).filter((entry) => entry.id !== caseId),
+      );
+      emit(workflowId);
+      return { kind: "removed" };
+    },
+    evaluateCases: async ({ workflowId, revision, cases }) => {
+      const { detail } = record(workflowId);
+      if (detail.revision !== revision) return { kind: "stale", reason: "graph", revision: detail.revision };
+      const selected = cases.flatMap((ref) => {
+        const entry = caseOf(workflowId, ref.caseId);
+        return entry?.revision === ref.revision ? [entry] : [];
+      });
+      if (selected.length < cases.length) return { kind: "stale", reason: "case", revision };
+      return {
+        kind: "evaluated",
+        revision,
+        results: selected.map((entry) => previewCaseResult(detail.summary.title, detail.graph, entry)),
+      };
+    },
     rotateWebhookSecret: async (input) => {
       const { detail } = record(input.workflowId);
       webhooks.add(`${input.workflowId}/${input.nodeId}`);

@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { OWNER_CALL_TABLES_AFTER_MIGRATION } from "./migrations/0093-owner-calls";
+import { OWNER_CALL_TABLES_AFTER_MIGRATION } from "./migrations/0094-owner-calls";
 import { migrateOpenBotDatabase } from "./openbot-database-schema";
 
-const VERSION = 93;
+const VERSION = 94;
 const databases: DatabaseSync[] = [];
 afterEach(() => {
   for (const db of databases.splice(0)) db.close();

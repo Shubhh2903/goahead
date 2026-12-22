@@ -1057,6 +1057,11 @@ export class TeamStore {
     );
   }
 
+  isOwnerUsername(username: string): boolean {
+    const owner = this.#state ? hostOwner(this.#state) : undefined;
+    return owner !== undefined && owner.username === username.trim().toLowerCase();
+  }
+
   getMember(memberId: string): TeamMemberSummary | null {
     const member = this.#state?.members.find((candidate) => candidate.id === memberId);
     return member ? publicMember(member) : null;
@@ -1343,26 +1348,6 @@ export class TeamStore {
       const state = yield* remoteDecode(() => this.#requireState());
       const tokenHash = hashToken(token);
       state.sessions = state.sessions.filter((candidate) => !safeTextEqual(candidate.tokenHash, tokenHash));
-      yield* this.#persistEffect();
-    },
-    Effect.provide(TeamStoreFiles.layer),
-    Effect.uninterruptible,
-  ).bind(this);
-
-  readonly changePassword = Effect.fn("TeamStore.changePassword")(
-    function* (this: TeamStore, memberId: string, currentPassword: string, nextPassword: string) {
-      yield* remoteDecode(() => validatePassword(nextPassword));
-      const state = yield* remoteDecode(() => this.#requireState());
-      const member = state.members.find((candidate) => candidate.id === memberId);
-      if (!member || !(yield* verifyPasswordEffect(currentPassword, member))) {
-        return yield* new RemoteWorkflowError({
-          cause: new TeamStoreError(sourceText("error.team.currentPasswordIncorrect")),
-        });
-      }
-      const credentials = yield* hashPasswordEffect(nextPassword);
-      yield* remoteDecode(() => this.#requireUnchangedState(state));
-      Object.assign(member, credentials);
-      state.sessions = state.sessions.filter((session) => session.memberId !== memberId);
       yield* this.#persistEffect();
     },
     Effect.provide(TeamStoreFiles.layer),

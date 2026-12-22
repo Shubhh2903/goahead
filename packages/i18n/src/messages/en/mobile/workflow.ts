@@ -233,6 +233,7 @@ export const messages = defineMessages("mobile.workflow", {
   "mobile.workflow.conflict.loadSaved": "Load saved",
   "mobile.workflow.run.title": "Run {number}",
   "mobile.workflow.run.loadFailed": "Could not load the run.",
+  "mobile.workflow.run.askedStep": "Waits for you",
   "mobile.workflow.run.none": "This workflow has no runs.",
   "mobile.workflow.run.showOutput": "Show output",
   "mobile.workflow.run.hideOutput": "Hide output",

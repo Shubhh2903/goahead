@@ -406,6 +406,7 @@ try {
     sidebarLayout: sidebar,
     agentAccess: access,
     appVersion: HOST_VERSION,
+    passwordOwner: true,
   });
   const port = await Effect.runPromise(server.start());
   report.host.port = port;
@@ -443,38 +444,36 @@ try {
 
   const invite = await runCauseEffect(team.createInvite("member"));
   const member = await step(
-    "v1 join: preview, join and login with the released request bodies",
+    "v1 join: preview, and the frozen refusal of a password join and login",
     async () => {
       const previewBody = { ...record(fixture("v1/client-http-request.json"), "fixture"), inviteToken: invite.token };
       const preview = await v1(port, "POST", "/v1/invitations/preview", previewBody);
       assert.equal(preview.status, 200);
-      const joined = await v1(port, "POST", "/v1/join", { inviteToken: invite.token, ...MEMBER });
-      assert.equal(joined.status, 201);
-      const joinedBody = record(joined.body, "join");
-      const joinedMember = record(joinedBody.member, "join member");
-      assert.equal(joinedMember.username, MEMBER.username);
-      assert.equal(joinedMember.role, "member");
+      const refused = await v1(port, "POST", "/v1/join", { inviteToken: invite.token, ...MEMBER });
+      assert.equal(refused.status, 403);
+      assert.deepEqual(refused.body, { error: sourceText("error.team.signInRequired") });
+      const joined = await runCauseEffect(team.acceptInvite(invite.token, MEMBER.username, MEMBER.password));
       const reused = await wire(port, {
         protocol: TEAM_PROTOCOL_V1,
         method: "POST",
-        path: "/v1/join",
-        body: { inviteToken: invite.token, username: "second-user", password: MEMBER.password },
+        path: "/v1/invitations/preview",
+        body: { inviteToken: invite.token },
       });
-      assert.equal(reused.status, 400, `A used invitation joined again: ${reused.status}.`);
+      assert.equal(reused.status, 400, `A used invitation still has a preview: ${reused.status}.`);
       assert.equal(record(reused.body, "reused invitation").error, sourceText("error.team.inviteInvalid"));
       const login = await v1(port, "POST", "/v1/auth/login", MEMBER);
-      assert.equal(login.status, 200);
-      const loginBody = record(login.body, "login");
-      const me = await v1(port, "GET", "/v1/me", undefined, text(loginBody.sessionToken, "session token"));
+      assert.equal(login.status, 403);
+      assert.deepEqual(login.body, refused.body, "The login refusal differs from the join refusal.");
+      const me = await v1(port, "GET", "/v1/me", undefined, joined.sessionToken);
       assert.equal(me.status, 200);
       const meBody = record(me.body, "me");
       const releasedKeys = Object.keys(record(fixture("v1/host-http-response.json"), "fixture")).sort();
       assert.deepEqual(Object.keys(meBody).sort(), releasedKeys, "GET /v1/me changed its released keys.");
-      assert.equal(meBody.id, joinedMember.id);
+      assert.equal(meBody.id, joined.member.id);
       return {
-        id: text(joinedMember.id, "member id"),
-        token: text(loginBody.sessionToken, "session token"),
-        sessionExpiresAt: text(loginBody.sessionExpiresAt, "expiry"),
+        id: joined.member.id,
+        token: joined.sessionToken,
+        sessionExpiresAt: joined.sessionExpiresAt,
         reusedInviteStatus: reused.status,
       };
     },
@@ -1759,6 +1758,11 @@ try {
       assert.equal(listed.status, 200);
       const agents = decodeTeamProtocolV1HttpResponse("GET", "/v1/agents", 200, listed.body);
       assert.ok(Array.isArray(agents) && agents.some((value) => record(value, "agent").id === source.id));
+      const ownerLogin = await call("POST", "/v1/auth/login", marked, OWNER);
+      assert.ok("error" in ownerLogin && ownerLogin.error, "The owner secret opened a session over WebRTC.");
+      assert.equal(ownerLogin.error.status, 403);
+      assert.equal(ownerLogin.error.message, sourceText("error.team.signInRequired"));
+      assert.equal((await v1(port, "POST", "/v1/auth/login", OWNER)).status, 200);
       const queue = await result("GET", `/v1/agents/${source.id}/queue`);
       assert.equal(record(queue.body, "queue").botId, source.id, "A protocol 4 queue lost its `botId` key.");
       const duplicated = await result("POST", `/v1/agents/${duplicate.copyId}/duplicate`, {

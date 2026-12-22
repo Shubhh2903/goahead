@@ -152,6 +152,7 @@ import { createEmailService } from "../src/main/email/email-service";
 import { LibraryFoldersService } from "../src/main/library-folders-service";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { createWorkflowFileExporter } from "../src/main/workflow-file-export";
+import { passwordJoin, passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-team-api-e2e");
 let sunraSignedIn = false;
@@ -813,7 +814,7 @@ async function ok(path: string, token: string, body: unknown): Promise<JsonObjec
 }
 
 async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
+  const response = await passwordSignIn(current().team, credentials);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   return text(record(response.body, "login").sessionToken, "session token");
 }
@@ -984,9 +985,7 @@ try {
       const later = await create("Later");
       const chatter = await create("Chatter");
       const invite = await runCauseEffect(team.createInvite("member"));
-      const joined = await call("POST", TEAM_API_ROUTES.join.server, {
-        body: { inviteToken: invite.token, ...MEMBER },
-      });
+      const joined = await passwordJoin(current().team, { inviteToken: invite.token, ...MEMBER });
       assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
       const memberToken = await login(MEMBER);
       await setLevels(ownerToken, { [closed]: "none", [viewer]: "view", [chatter]: "chat" });

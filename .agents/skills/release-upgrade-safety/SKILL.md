@@ -1,6 +1,6 @@
 ---
 name: release-upgrade-safety
-description: Audit a pending OpenBot release for upgrade and data-loss hazards before the version is bumped or tagged. Use when asked to cut a release, create or bump a version, prepare a tag, or check whether a change is safe to ship to installed users.
+description: Audit a pending GoAhead release for upgrade and data-loss hazards before the version is bumped or tagged. Use when asked to cut a release, create or bump a version, prepare a tag, or check whether a change is safe to ship to installed users.
 ---
 
 # Release upgrade safety
@@ -12,19 +12,23 @@ account Worker's D1 migrations are applied before the Worker that needs them. A 
 past one of these does not fail on your machine; it fails on someone else's, once, permanently.
 
 Audit the diff since the last released tag against the seven gates below, then report a verdict.
-This runs *before* `docs/RELEASING.md`, which stays authoritative for the publish itself.
+This runs *before* `docs/goahead-internal-release.md` (section 7), which stays authoritative for the
+publish itself. GoAhead has no `.github/workflows`: no CI runs, so a check that nobody runs on this
+Mac did not run at all. Where `docs/RELEASING.md` describes a workflow, it describes upstream.
 
 ## What this skill does and does not do
 
 - It audits. It does not run `bun run release:patch`, commit a version bump, or push a tag unless
   you are separately asked to.
 - It never runs `bun run check`, `check:desktop`, `test`, or `build-storybook` — each takes minutes,
-  CI owns them, and the desktop suite flakes under load, so a red result would tell you nothing.
+  and the desktop suite flakes under load, so a red result would tell you nothing. No CI runs them
+  either: list them in the report as checks that did not run.
   Run the narrowest test file named by a gate and lint the changed files. Do not run the repo-wide
-  `bun run lint` or `bun run typecheck`: the pre-commit hook and CI run them.
+  `bun run lint` or `bun run typecheck`: the pre-commit hook checks each commit.
 - **If gate C or D fired, confirm the mobile typecheck passed.** `apps/mobile` depends on
   `@openbot/contracts`, which is exactly what those two gates change. `bun run typecheck` includes
-  `typecheck:mobile`, so the pre-commit hook and the CI Surfaces job cover it.
+  `typecheck:mobile`, and the pre-commit hook runs that project when a staged file can affect it. A
+  commit made without the hook has no such proof.
 - It never runs `bun run dev:seed` or `dev:reset` — both destroy the developer's own profile — and
   never `pkill -f`, which kills other sessions' work mid-write.
 
@@ -101,7 +105,8 @@ a gate can be selected without opening anything:
 - **A. SQLite schema** → [gate-a-sqlite.md](references/gate-a-sqlite.md)
   `src/backend/migrations/`, `src/backend/openbot-database-schema.ts`,
   `src/backend/openbot-database-schema-history.json`, `src/backend/database/`, and the frozen
-  migration check (`scripts/check-frozen-migrations.ts`, `scripts/frozen-migrations.ts`).
+  migration check (`scripts/check-frozen-migrations.ts`, `scripts/frozen-migrations.ts` and its step in
+  `scripts/release-preflight.ts`).
 - **B. On-disk state outside SQLite** → [gate-b-on-disk-state.md](references/gate-b-on-disk-state.md)
   `src/main/index.ts`, `src/backend/workspace-paths.ts`, `src/main/sunshine-moonlight-runtime.ts`,
   `electron-builder.yml`, **any file that decodes a versioned payload**, and **any file that reads
@@ -119,12 +124,12 @@ a gate can be selected without opening anything:
   handler or an `invoke` breaks a live channel without touching the list at all.
 - **E. Account Worker** → [gate-e-account-worker.md](references/gate-e-account-worker.md)
   any change under `apps/auth-api/migrations/`, any non-UI file under `apps/auth-api/src/`, and the
-  five files that decide deploy order: `.github/workflows/ci.yml`, `scripts/deploy-auth-api.ts`,
+  four files that decide deploy order: `scripts/deploy-auth-api.ts`,
   `scripts/auth-api-objects-worker.ts`, `apps/auth-api/package.json`, `apps/auth-api/wrangler.jsonc`.
 - **F. The updater itself** → [gate-f-updater.md](references/gate-f-updater.md)
   `electron-builder.yml`, `src/main/update-service.ts`, `package.json` (including its dependencies),
   and the two files that enforce the gate at release time: `scripts/verify-update-artifacts.ts` and
-  `.github/workflows/release.yml`. Weakening a size limit or a manifest check lives only in those
+  `scripts/release-local.ts`. Weakening a size limit or a manifest check lives only in those
   two, so omitting them makes the weakening read as "not triggered".
 - **G. Reverse states and the changelog** → [gate-g-reverse-states.md](references/gate-g-reverse-states.md)
   always triggered; no path exempts a release.
@@ -183,21 +188,23 @@ Then state the stops explicitly. Any one of these means **the version is not cut
 - a D1 contraction without the two-step release;
 - a changed `appId`, `ElectronTeamID`, or `publish` target.
 
-If every gate passes, say so and hand off: `docs/RELEASING.md` owns the publish — the preflight
-checklist, the compatibility matrix, signing, notarization, the canary update and the size gates.
+If every gate passes, say so and hand off: `docs/goahead-internal-release.md` section 7 owns the
+publish, and `docs/RELEASING.md` has the compatibility matrix and the size gates. Name the two steps
+that must pass before the tag, because no CI runs them:
 
-## Step 4 — no main merges after the version bump
+- `bun run release:preflight`, which runs `check:migrations` against the last release tag and
+  `check:app-minimum-version`;
+- `bun scripts/release-upgrade-e2e.ts macos --previous=<last published tag>` with the built app. A
+  person runs it on the release Mac. This audit does not run it.
 
-After you make the release branch and run `bun run release:patch` (or `release:minor`,
-`release:major`) on it, the release range is fixed. Do not merge, rebase or pull `origin/main` into
-that branch again, and do not use "Update branch" on its pull request. This rule applies also when
-GitHub shows the branch as behind `main` and when CI must run again. Each main merge adds commits
-that no gate audited, and starts the CI of the pull request again.
+## Step 4 — no other commits after the version bump
 
-- When a conflict with `main` blocks the merge of the preparation, stop and ask the developer.
-- Commits that land on `main` before the preparation merges still go into the tag: the repository
-  uses squash merges, and `release.yml` requires the tag commit on `origin/main`. Tell the developer
-  this. Before the tag, audit `git log <audited sha>..<preparation merge sha>` with the gates. Keep
-  their `changelog.d` files for the next release. Do not run `release:patch` again: it bumps the
-  version again.
-- Tag the merge commit of the preparation, not a later `origin/main`.
+GoAhead releases from `master`. After `bun run release:patch` (or `release:minor`, `release:major`)
+and its `release: prepare vX.Y.Z` commit, the release range is fixed. Do not merge or push other work
+to `master` before the tag: each such commit is one that no gate audited.
+
+- `release:preflight` requires HEAD to be the same as `origin/master`, and `release:local` requires
+  the tag on HEAD. A later commit on `master` therefore goes into the release.
+- When a commit lands before the tag, tell the developer. Audit `git log <audited sha>..HEAD` with the
+  gates, then run the preflight and the upgrade run again. Do not run `release:patch` again: it bumps
+  the version again.

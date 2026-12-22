@@ -235,6 +235,7 @@ export function serverSupportsCapability(
       capability === "workspace-directory-v1" ||
       capability === "agent-voices-v1" ||
       capability === "host-update-early-access-v1" ||
+      capability === "decision-inbox-v1" ||
       capability === "dashboard-v1" ||
       capability === "dashboard-refresh-v1" ||
       capability === "dashboard-pages-v1" ||

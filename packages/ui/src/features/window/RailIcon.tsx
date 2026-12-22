@@ -1,4 +1,5 @@
 import { Dynamic } from "@solidjs/web";
+import { Inbox } from "../../content-icons";
 import {
   Activity,
   Bot,
@@ -20,6 +21,7 @@ const pages = {
   agents: Bot,
   dashboard: LayoutDashboard,
   workflows: Workflow,
+  decisions: Inbox,
   tasks: MessageCircle,
   schedule: CalendarDays,
   usage: Activity,

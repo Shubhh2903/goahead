@@ -27,6 +27,7 @@ import { useCSSVariable, useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import type { MobileSession } from "@/features/auth/api/mobile-auth";
 import { mobileUserName } from "@/features/auth/api/mobile-user-name";
+import { useDrawerDecisions } from "@/features/decisions/model/use-drawer-decisions";
 import { useEmailEntry } from "@/features/email/hooks/use-email-access";
 import { emailInboxUnread, useEmailOverview } from "@/features/email/hooks/use-email-overview";
 import { hostedServerCalls } from "@/features/servers/api/hosted-servers";
@@ -79,6 +80,7 @@ import {
   Settings,
   Sparkles,
   Store,
+  UserRoundCheck,
   UsersRound,
   Waypoints,
 } from "@/shared/ui/icons";
@@ -765,6 +767,7 @@ function DrawerServerTools({
   const values = useDrawerServerValues(server, open);
   const serverId = server.id;
   const workflows = useDrawerWorkflows(serverId, open);
+  const decisions = useDrawerDecisions(serverId, open);
   const layout = useDrawerToolLayout();
   const [rowWidth, setRowWidth] = useState<number>();
   const remoteDesktop = useMobileWorkspaceSelector((current) =>
@@ -778,6 +781,7 @@ function DrawerServerTools({
   const emailUnread = emailOverview ? emailInboxUnread(emailOverview) : 0;
   const routes = useMemo(
     (): Record<DrawerToolId, Extract<Href, object>> => ({
+      decisions: { pathname: DRAWER_PAGES.decisions, params: { serverId } },
       tasks: { pathname: DRAWER_PAGES.tasks, params: { serverId } },
       email: { pathname: DRAWER_PAGES.email, params: { serverId } },
       routines: { pathname: DRAWER_PAGES.routines, params: { serverId } },
@@ -793,6 +797,16 @@ function DrawerServerTools({
     [serverId],
   );
   const tools: Record<DrawerToolId, DrawerTool | null> = {
+    decisions:
+      decisions.access === "hidden"
+        ? null
+        : {
+            icon: UserRoundCheck,
+            label: t("mobile.server.decisions.title"),
+            value: decisions.value,
+            accentValue: true,
+            disabled: decisions.access === "disabled",
+          },
     tasks: {
       icon: ListChecks,
       label: t("mobile.app.route.threads"),

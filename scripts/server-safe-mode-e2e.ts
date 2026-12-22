@@ -434,7 +434,11 @@ try {
   await runCauseEffect(store.loadReadOnly());
   assert.equal(store.getIdentity()?.serverId, identity.serverId);
   const server = createServer((request, response) =>
-    handleServerSafeModeRequest(request, response, { reason, authenticate: (token) => store.authenticate(token) }),
+    handleServerSafeModeRequest(request, response, {
+      reason,
+      bytesToFree: null,
+      authenticate: (token) => store.authenticate(token),
+    }),
   );
   server.on("upgrade", (_request, socket) => refuseServerSafeModeUpgrade(socket));
   safeServer = server;

@@ -102,6 +102,7 @@ import { MEDIA_APPROVAL_CHOICE_ROUTES } from "@openbot/contracts/team-protocol/m
 import { MEDIA_APPROVAL_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
 import { MEMORY_REVIEW_ROUTES } from "@openbot/contracts/team-protocol/memory-review-v1";
 import { MESSAGE_PINS_ROUTES } from "@openbot/contracts/team-protocol/message-pins-v1";
+import { MISSION_CONTROL_ROUTES } from "@openbot/contracts/team-protocol/mission-control-v1";
 import { MODEL_STEERING_ROUTES } from "@openbot/contracts/team-protocol/model-steering-v1";
 import { MODEL_VISIBILITY_KEPT_ROUTES } from "@openbot/contracts/team-protocol/model-visibility-kept-v1";
 import { MODEL_VISIBILITY_ROUTES } from "@openbot/contracts/team-protocol/model-visibility-v1";
@@ -128,6 +129,7 @@ import { PUSH_NOTIFICATION_THREADS_ROUTES } from "@openbot/contracts/team-protoc
 import { PUSH_NOTIFICATION_VOICE_CALL_ROUTES } from "@openbot/contracts/team-protocol/push-notification-voice-call-v1";
 import { ANDROID_PUSH_NOTIFICATIONS_ROUTES } from "@openbot/contracts/team-protocol/push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_ROUTES } from "@openbot/contracts/team-protocol/push-notifications-v1";
+import { REPORT_EVIDENCE_ROUTES } from "@openbot/contracts/team-protocol/report-evidence-v1";
 import { ROUTINE_CALENDAR_PAGE_ROUTE } from "@openbot/contracts/team-protocol/routine-calendar-pages-v1";
 import { ROUTINE_CALENDAR_ROUTES } from "@openbot/contracts/team-protocol/routine-calendar-v1";
 import { ROUTINE_CALENDAR_WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/routine-calendar-workflows-v1";
@@ -169,6 +171,7 @@ import { WHATSAPP_READ_ONLY_ROUTES } from "@openbot/contracts/team-protocol/what
 import { WHATSAPP_STATUS_REACTIONS_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
 import { WHATSAPP_WORKING_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-working-message-v1";
 import { WORKFLOW_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/workflow-folders-v1";
+import { WORKFLOW_REGRESSION_CASES_ROUTES } from "@openbot/contracts/team-protocol/workflow-regression-cases-v1";
 import { WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_ROUTES } from "@openbot/contracts/team-protocol/workflows-credit-media-unavailable-v1";
 import { WORKFLOWS_CREDIT_MEDIA_ROUTES } from "@openbot/contracts/team-protocol/workflows-credit-media-v1";
 import { WORKFLOWS_GITHUB_ROUTES } from "@openbot/contracts/team-protocol/workflows-github-v1";
@@ -367,6 +370,11 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   OWNER_CALLS_ROUTES.pending,
   OWNER_CALLS_ROUTES.state,
   OWNER_CALLS_ROUTES.settings,
+  REPORT_EVIDENCE_ROUTES.list,
+  REPORT_EVIDENCE_ROUTES.passage,
+  MISSION_CONTROL_ROUTES.summary,
+  WORKFLOW_REGRESSION_CASES_ROUTES.list,
+  WORKFLOW_REGRESSION_CASES_ROUTES.evaluate,
   WORKFLOWS_ROUTES.list,
   WORKFLOWS_ROUTES.get,
   WORKFLOWS_ROUTES.runs,

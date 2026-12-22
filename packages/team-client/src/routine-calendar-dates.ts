@@ -84,6 +84,22 @@ export function calendarDays(first: CalendarDay, count: number): CalendarDay[] {
   return Array.from({ length: count }, (_, index) => addCalendarDays(first, index));
 }
 
+function calendarDayStart(day: CalendarDay, timeZone: string): Date {
+  const middle = calendarDayDate(day).getTime();
+  let before = middle - 36 * 3_600_000;
+  let from = middle + 24 * 3_600_000;
+  while (from - before > 1) {
+    const between = Math.floor((before + from) / 2);
+    if (calendarDayOf(new Date(between), timeZone) < day) before = between;
+    else from = between;
+  }
+  return new Date(from);
+}
+
+export function calendarDayBounds(day: CalendarDay, timeZone: string): { start: Date; end: Date } {
+  return { start: calendarDayStart(day, timeZone), end: calendarDayStart(addCalendarDays(day, 1), timeZone) };
+}
+
 function zoneOffsetMinutes(instant: Date, timeZone: string): number {
   const clock = wallClock(instant, timeZone);
   const asUtc = Date.UTC(clock.year, clock.month - 1, clock.day, clock.hour, clock.minute);

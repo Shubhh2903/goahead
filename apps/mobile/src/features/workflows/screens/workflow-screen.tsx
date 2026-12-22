@@ -45,7 +45,11 @@ const NO_NODES: readonly WorkflowNode[] = [];
 
 export function WorkflowScreen() {
   const { t, format, errorMessage } = useText();
-  const { serverId, workflowId } = useLocalSearchParams<{ serverId: string; workflowId: string }>();
+  const { serverId, workflowId, stepId } = useLocalSearchParams<{
+    serverId: string;
+    workflowId: string;
+    stepId?: string;
+  }>();
   const detail = useWorkflowDetail(serverId, workflowId);
   const runs = useWorkflowRuns(serverId, workflowId);
   const agents = useMobileWorkspaceSelector((current) => current.agents);
@@ -76,6 +80,8 @@ export function WorkflowScreen() {
   const stepActions = useWorkflowStepActions(serverId, workflowId);
   const byId = new Map(workflow?.graph.nodes.map((node) => [node.id, node]) ?? []);
   const soloSteps = [...latestSteps(runs.data?.soloSteps ?? []).values()].filter((step) => byId.has(step.nodeId));
+  const askedStep = soloSteps.find((step) => step.id === stepId && step.status === "approval");
+  const askedNode = askedStep ? byId.get(askedStep.nodeId) : undefined;
 
   const startAndOpen = async (start: () => Promise<string | null>) => {
     setStarting(true);
@@ -237,6 +243,19 @@ export function WorkflowScreen() {
                     {t("mobile.workflow.detail.waits", { number: latest.run.number })}
                   </Typography.Paragraph>
                 </SettingsRow>
+              </SettingsSection>
+            ) : null}
+            {askedNode ? (
+              <SettingsSection title={t("mobile.workflow.run.askedStep")}>
+                <WorkflowRunStepRow
+                  node={askedNode}
+                  step={askedStep}
+                  agents={serverAgents}
+                  busy={stepActions.busy}
+                  onDecide={stepActions.decide}
+                  onRetry={stepActions.retry}
+                  onStop={stepActions.stop}
+                />
               </SettingsSection>
             ) : null}
             {view === "flow" ? (

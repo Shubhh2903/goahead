@@ -529,10 +529,11 @@ option to `linux`, so it measures the same sizes as CI on each computer.
 ### Frozen migrations
 
 `bun run check:migrations` compares `src/backend/migrations/` with the newest `v*` tag on origin.
-CI checks out one commit and no tags, so the script fetches only that tag commit (`--depth=1`).
+`bun run release:preflight` runs it before a tag, because GoAhead has no CI. When the checkout does
+not have the tag, the script fetches only that tag commit (`--depth=1`).
 `--tag <tag>` compares with another tag. The rules and the fix for a released bug are in
 [src/backend/AGENTS.md](../src/backend/AGENTS.md#frozen-migrations); the rule fixtures are in
-`scripts/check-frozen-migrations.test.ts`. A tag from before the folder (v0.72.0 and earlier) has
+`scripts/check-frozen-migrations.test.ts`. A tag from before the folder (v0.41.0 and earlier) has
 no frozen files, so only the rules on the current folder apply.
 
 ### Plugin cost

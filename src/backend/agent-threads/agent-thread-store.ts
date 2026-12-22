@@ -79,6 +79,12 @@ export interface AgentThreadInput {
 
 const SELECT_THREAD = "SELECT *, COALESCE(legacy_task_id, thread_id) AS task_id FROM projection_agent_threads";
 
+export const OPEN_THREADS_OF_AGENTS = `
+  SELECT thread.*, COALESCE(thread.legacy_task_id, thread.thread_id) AS task_id
+  FROM json_each(?) AS agent
+  CROSS JOIN projection_agent_threads AS thread INDEXED BY agent_threads_open
+    ON thread.agent_id = agent.value AND thread.archived_at IS NULL`;
+
 export function agentThreadCreationKey(threadId: string): string {
   return `agent-thread:${threadId}`;
 }
@@ -218,6 +224,12 @@ export class AgentThreadStore {
         )
         .all(),
     ).map((row) => ({ id: requiredStringColumn(row, "agent_id"), threadId: requiredStringColumn(row, "thread_id") }));
+  }
+
+  openThreads(agentIds: readonly string[]): AgentThreadRecord[] {
+    return databaseRows(
+      cachedStatement(this.#database.connection, OPEN_THREADS_OF_AGENTS).all(JSON.stringify(agentIds)),
+    ).map(decodeThread);
   }
 
   openTaskIds(agentId: string, scope: "all" | "ordinary" | "routine" = "all"): string[] {

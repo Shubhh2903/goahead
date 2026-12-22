@@ -175,6 +175,12 @@ import {
 } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { decodeMessagePinsResponse, MESSAGE_PINS_ROUTES } from "@openbot/contracts/team-protocol/message-pins-v1";
 import {
+  decodeMissionSummary,
+  MISSION_CONTROL_ROUTES,
+  type MissionSummary,
+  type MissionSummaryInput,
+} from "@openbot/contracts/team-protocol/mission-control-v1";
+import {
   decodeOwnerCallStateResponse,
   decodeOwnerCallsPendingResponse,
   OWNER_CALLS_ROUTES,
@@ -185,6 +191,15 @@ import {
   PENDING_APPROVAL_ROUTES,
 } from "@openbot/contracts/team-protocol/pending-approval-v1";
 import { PHONE_FEEDBACK_ROUTES } from "@openbot/contracts/team-protocol/phone-feedback-v1";
+import {
+  decodeReportEvidenceList,
+  decodeReportEvidencePassage,
+  type ListReportEvidenceInput,
+  REPORT_EVIDENCE_ROUTES,
+  type ReadReportPassageInput,
+  type ReportEvidenceList,
+  type ReportEvidencePassage,
+} from "@openbot/contracts/team-protocol/report-evidence-v1";
 import { ROUTINE_CARDS_ROUTES } from "@openbot/contracts/team-protocol/routine-cards-v1";
 import {
   decodeRemovedRoutineCheckScript,
@@ -522,6 +537,34 @@ export const listDecisions = Effect.fn("TeamClient.listDecisions")(function* (
   input: DecisionListInput,
 ): Effect.fn.Return<DecisionPage, TeamRequestError> {
   return yield* teamCall(() => request("POST", DECISION_INBOX_ROUTES.list, decodeDecisionPage, { ...input }));
+});
+
+export const listReportEvidence = Effect.fn("TeamClient.listReportEvidence")(function* (
+  request: TeamApiRequest,
+  input: ListReportEvidenceInput,
+): Effect.fn.Return<ReportEvidenceList, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", REPORT_EVIDENCE_ROUTES.list, decodeReportEvidenceList, { attachmentId: input.attachmentId }),
+  );
+});
+
+export const readReportPassage = Effect.fn("TeamClient.readReportPassage")(function* (
+  request: TeamApiRequest,
+  input: ReadReportPassageInput,
+): Effect.fn.Return<ReportEvidencePassage, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", REPORT_EVIDENCE_ROUTES.passage, decodeReportEvidencePassage, {
+      attachmentId: input.attachmentId,
+      claimId: input.claimId,
+    }),
+  );
+});
+
+export const readMissionSummary = Effect.fn("TeamClient.readMissionSummary")(function* (
+  request: TeamApiRequest,
+  input: MissionSummaryInput,
+): Effect.fn.Return<MissionSummary, TeamRequestError> {
+  return yield* teamCall(() => request("POST", MISSION_CONTROL_ROUTES.summary, decodeMissionSummary, { ...input }));
 });
 
 export const listArchivedAgentTasks = Effect.fn("TeamClient.listArchivedAgentTasks")(function* (

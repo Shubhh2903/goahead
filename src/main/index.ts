@@ -15,7 +15,15 @@ import {
   type ServerSummary,
 } from "@openbot/contracts/ipc";
 import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
-import { createFormat, localeDirection, resolveLocale, translateFor, withHourCycle } from "@openbot/i18n";
+import {
+  type AppTranslate,
+  createFormat,
+  localeDirection,
+  resolveLocale,
+  type TranslatedLocale,
+  translateFor,
+  withHourCycle,
+} from "@openbot/i18n";
 import { localizeSourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { ACCOUNT_LIVE_CHECK_INTERVAL_MS } from "@openbot/team-client/account-live";
@@ -44,6 +52,7 @@ import { version as developmentVersion } from "../../package.json";
 import { localTimezone } from "../backend/agent/routine-tools";
 import { replaceInvalidLinuxSystemLanguages } from "../backend/browser-policy";
 import { isDamagedDatabaseFailure } from "../backend/database/database-check-worker";
+import { type LowDiskSpaceError, lowDiskSpaceFailure } from "../backend/database/upgrade-disk-space";
 import { setDiskRestoreProbe } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { LATEST_SCHEMA_VERSION, NewerDatabaseError } from "../backend/openbot-database-schema";
@@ -130,6 +139,7 @@ import { marketplaceLinkIpcHandlers } from "./ipc/marketplace-link-handlers";
 import { mcpServerIpcHandlers } from "./ipc/mcp-server-handlers";
 import { memoryIpcHandlers } from "./ipc/memory-handlers";
 import { messagingIpcHandlers } from "./ipc/messaging-handlers";
+import { missionControlIpcHandlers } from "./ipc/mission-control-handlers";
 import { nearWalletIpcHandlers } from "./ipc/near-wallet-handlers";
 import { notificationIpcHandlers } from "./ipc/notification-handlers";
 import { onePasswordConnectorIpcHandlers } from "./ipc/onepassword-connector-handlers";
@@ -140,6 +150,7 @@ import { providerAdminIpcHandlers } from "./ipc/provider-admin-handlers";
 import { providerDetectionIpcHandlers } from "./ipc/provider-detection-handlers";
 import { providerIpcHandlers } from "./ipc/provider-handlers";
 import { referralIpcHandlers } from "./ipc/referral-handlers";
+import { reportEvidenceIpcHandlers } from "./ipc/report-evidence-handlers";
 import { setLocalServerAvailable } from "./ipc/route-to-server";
 import { routineFeedIpcHandlers } from "./ipc/routine-feed-handlers";
 import { routineFlowIpcHandlers } from "./ipc/routine-flow-handlers";
@@ -1245,7 +1256,15 @@ function registerIpcHandlers({
     ...sharedTableIpcHandlers({ service, remoteServers }),
     ...routineIpcHandlers({ service, remoteServers, workflows }),
     ...routineFlowIpcHandlers({ routineFlows: routineFlows.runtime }),
-    ...decisionIpcHandlers({ service, workflows, remoteServers }),
+    ...decisionIpcHandlers({
+      service,
+      workflows,
+      remoteServers,
+      takePending: () => takePendingDeepLink("decisions")?.target ?? null,
+      openInMainWindow: (target) => acceptDeepLink({ kind: "decisions", target }),
+    }),
+    ...reportEvidenceIpcHandlers({ service, remoteServers }),
+    ...missionControlIpcHandlers({ service, workflows, remoteServers }),
     ...workflowIpcHandlers({
       workflows,
       builder: service,
@@ -1416,12 +1435,12 @@ function requestDesktopNotificationPermission(
   );
 }
 
-function haltServerStart(reason: StartHaltReason): Omit<StartHaltRecord, "version"> {
+function haltServerStart(reason: StartHaltReason, bytesToFree: number | null = null): Omit<StartHaltRecord, "version"> {
   const appVersion = app.getVersion();
   logger.error(
     `GoAhead ${appVersion} stopped its start loop (${reason}). It starts again after an update or a restart of the server or of the service.`,
   );
-  const record = { reason, appVersion, haltedAt: Date.now() };
+  const record = { reason, appVersion, haltedAt: Date.now(), ...(bytesToFree === null ? {} : { bytesToFree }) };
   writeStartHalt(app.getPath("userData"), record);
   startHaltExitCode = START_LOOP_EXIT_CODE;
   recordExit("start_loop");
@@ -1431,9 +1450,15 @@ function haltServerStart(reason: StartHaltReason): Omit<StartHaltRecord, "versio
 async function enterServerSafeMode(halt: Omit<StartHaltRecord, "version">): Promise<void> {
   if (shutdownStarted) return;
   const markerDirectory = safeModeMarkerDirectory(process.env, process.platform);
+  const { reason, appVersion, haltedAt, bytesToFree = null } = halt;
   try {
     serverSafeMode = await runCauseEffect(
-      startServerSafeMode({ userDataPath: app.getPath("userData"), reason: halt, markerDirectory }),
+      startServerSafeMode({
+        userDataPath: app.getPath("userData"),
+        reason: { reason: reason === "low_disk" ? "start_failed" : reason, appVersion, haltedAt },
+        bytesToFree,
+        markerDirectory,
+      }),
     );
     if (shutdownStarted) await Effect.runPromise(serverSafeMode.stop);
   } catch (error) {
@@ -1468,6 +1493,7 @@ async function recoverFromStartLoop(): Promise<
   const recovery = openStartRecoveryWindow({
     summary,
     previousRelease,
+    lowDisk: null,
     locale,
     translate: translateFor(locale),
     iconPath: appIconPath,
@@ -1479,6 +1505,30 @@ async function recoverFromStartLoop(): Promise<
   openStartRecovery = null;
   logger.info(`Recovery window choice: ${choice}.`);
   return choice === "quit" ? "quit" : recovery;
+}
+
+async function recoverFromLowDisk(
+  lowDisk: LowDiskSpaceError,
+  attempts: StartAttempts,
+  text: { locale: TranslatedLocale; translate: AppTranslate },
+): Promise<void> {
+  const mainWindow = windowHolder.current;
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
+  const recovery = openStartRecoveryWindow({
+    summary: attempts.summary(),
+    previousRelease: null,
+    lowDisk,
+    ...text,
+    iconPath: appIconPath,
+    showWithoutFocus: windowsOpenInBackground(),
+    stopsRenderer: false,
+  });
+  openStartRecovery = recovery;
+  const choice = await recovery.choice;
+  logger.info(`Low disk space window choice: ${choice}.`);
+  if (choice === "retry" && app.isPackaged)
+    relaunchApp(app, [...process.argv.slice(1), ...windowsGpuRelaunchArguments()]);
+  app.quit();
 }
 
 async function presentApplication(): Promise<void> {
@@ -1624,6 +1674,8 @@ function sendDeepLink(window: BrowserWindow, link: RendererDeepLink): boolean {
       return sendToRenderer(window, IPC_ENDPOINTS.marketplace.openListing, link.link);
     case "email":
       return sendToRenderer(window, IPC_ENDPOINTS.emailLinks.open, link.link);
+    case "decisions":
+      return sendToRenderer(window, IPC_ENDPOINTS.decisions.open, link.target);
     case "mcp-install":
       return sendToRenderer(window, IPC_ENDPOINTS.marketplace.openMcpInstall, link.request);
   }
@@ -2516,14 +2568,15 @@ if (!hasSingleInstanceLock) {
       const message = (error instanceof Error ? error.message : String(error)).replace(/[^\P{Cc}\n\t]/gu, "�");
       logger.error("GoAhead failed to start:", toLogValue(error));
       const damagedDatabase = isDamagedDatabaseFailure(error);
-      if (!(error instanceof NewerDatabaseError)) startAttempts?.failed("error", damagedDatabase);
+      const lowDisk = lowDiskSpaceFailure(error);
+      if (!(error instanceof NewerDatabaseError) && !lowDisk) startAttempts?.failed("error", damagedDatabase);
       if (serverStartGuard) {
         const reason = startHaltReason(error);
-        if (reason !== "newer_database" && !startAttempts?.failureLimitReached) {
+        if (reason === "start_failed" && !startAttempts?.failureLimitReached) {
           app.quit();
           return;
         }
-        const halt = haltServerStart(reason);
+        const halt = haltServerStart(reason, lowDisk?.bytesToFree ?? null);
         void teardown
           .runAll()
           .then(() => enterServerSafeMode(halt))
@@ -2544,6 +2597,13 @@ if (!hasSingleInstanceLock) {
             loopVersion: startAttempts?.summary().loopVersion ?? null,
           }).catch((recoveryError) => {
             logger.error("The update over newer data failed:", toLogValue(recoveryError));
+            app.quit();
+          });
+          return;
+        }
+        if (lowDisk && startAttempts) {
+          recoverFromLowDisk(lowDisk, startAttempts, { locale, translate }).catch((recoveryError) => {
+            logger.error("The low disk space window failed:", toLogValue(recoveryError));
             app.quit();
           });
           return;

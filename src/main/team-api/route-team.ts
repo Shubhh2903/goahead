@@ -9,6 +9,7 @@ import { memberAuditName } from "../server-audit-store";
 import type { TeamStore } from "../team-store";
 import type { TeamApiBrowser, TeamApiBrowserView, TeamApiOptions, TeamApiRemoteScreen } from "./dependencies";
 import { HttpError } from "./http-error";
+import { passwordAccessRefused } from "./password-access";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { nullableString, pathIdentifier, readJson, requireAdmin, stringField } from "./request-helpers";
 
@@ -16,7 +17,6 @@ export interface TeamRouteDependencies {
   store: Pick<
     TeamStore,
     | "logout"
-    | "changePassword"
     | "resolveLogo"
     | "listMembers"
     | "updateMember"
@@ -81,18 +81,7 @@ export async function routeTeam(
     return empty(204);
   }
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.auth.password) {
-    const body = await readJson(request);
-    await runCauseEffect(
-      store.changePassword(
-        member.id,
-        stringField(body, "currentPassword", false, 256),
-        stringField(body, "newPassword", false, 256),
-      ),
-    );
-    await (remoteScreen ? runCauseEffect(remoteScreen.revokeMember(member.id)) : undefined);
-    browser?.releaseUserControlHeldBy({ kind: "member", memberId: member.id });
-    refreshPresence();
-    return empty(204);
+    throw passwordAccessRefused();
   }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.me) {
     return json(200, member);

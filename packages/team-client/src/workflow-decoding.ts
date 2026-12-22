@@ -2,6 +2,10 @@ import {
   decodeWorkflowSummary,
   isOpenBotCreditBalance,
   isWorkflowBuilderSession,
+  isWorkflowCaseEvaluation,
+  isWorkflowCaseList,
+  isWorkflowCaseRemoveResult,
+  isWorkflowCaseSaveResult,
   isWorkflowDetail,
   isWorkflowFields,
   isWorkflowFileHostExport,
@@ -174,6 +178,16 @@ export function decodeRemoteWorkflowStepSettings(value: unknown): WorkflowStepSe
             .map(({ from, type, stepId, attachmentId }) => ({ from, type, stepId, attachmentId })),
   };
 }
+export const decodeRemoteWorkflowCases = guardedDecoder(isWorkflowCaseList, "remote workflow cases");
+export const decodeRemoteWorkflowCaseSaved = guardedDecoder(isWorkflowCaseSaveResult, "remote workflow case save");
+export const decodeRemoteWorkflowCaseRemoved = guardedDecoder(
+  isWorkflowCaseRemoveResult,
+  "remote workflow case removal",
+);
+export const decodeRemoteWorkflowCaseEvaluation = guardedDecoder(
+  isWorkflowCaseEvaluation,
+  "remote workflow case evaluation",
+);
 export const decodeRemoteWorkflowSecret = guardedDecoder(isWorkflowWebhookSecret, "remote workflow webhook secret");
 const decodeVersionGraph = guardedDecoder(isWorkflowGraph, "remote workflow version");
 const decodeWorkflowSummaries = guardedListDecoder(isWorkflowSummary, "remote workflow list");

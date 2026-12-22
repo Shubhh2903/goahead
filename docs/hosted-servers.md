@@ -674,13 +674,15 @@ failed started again each 10 seconds, without an end, in earlier releases. Now m
 
 - at the first failure when the database is from a newer GoAhead (`newer_database`): a restart
   cannot help;
+- at the first failure when the disk has too little free space to upgrade the database (`low_disk`). The
+  check runs before the first write, and a disk that fills during the upgrade gives the same reason;
 - for all other failures, at the third failed start in a row of the same version (`start_failed`).
   A failed migration rolls back and counts as a failed start, because its cause can be temporary
-  (a full disk, a lock). A start that fails with an error stops the loop at once; after a crash,
+  (a lock). A start that fails with an error stops the loop at once; after a crash,
   the next start stops it. This is the count of the desktop recovery window (`start-attempts.ts`).
 
 Main then writes `openbot-start-halt-v1.json` in its user data folder. The file has the reason
-word, the app version and a time only. The journal shows the reason. Then main runs its safe mode
+word, the app version and a time, and the bytes to free for `low_disk`, only. The journal shows the reason. Then main runs its safe mode
 (`src/main/server-safe-mode.ts`): it keeps a minimal Team API up, so each member's app shows why
 the server does not start and which version it runs. The safe mode opens no database and changes
 no user data. It writes the empty file `/run/openbot/server-safe-mode` while it runs. See

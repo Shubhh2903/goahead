@@ -24,6 +24,7 @@ import type {
   CreditTransferRequest,
 } from "./credits";
 import type { CustomServerCheckoutRequest, CustomServerCheckoutResult } from "./custom-server-plans";
+import type { DecisionInboxTarget } from "./decision-inbox";
 import type { EmailLink } from "./email-links";
 import type {
   ExtensionSignInAnswer,
@@ -906,6 +907,15 @@ import type {
   SetWorkflowBuilderRuntimeInput,
   WorkflowBuilderSession,
 } from "./ipc-workflow-builder";
+import type {
+  EvaluateWorkflowCasesInput,
+  RemoveWorkflowCaseInput,
+  SaveWorkflowCaseInput,
+  WorkflowCaseEvaluation,
+  WorkflowCaseList,
+  WorkflowCaseRemoveResult,
+  WorkflowCaseSaveResult,
+} from "./ipc-workflow-cases";
 import type { WorkflowFileSaveResult } from "./ipc-workflow-file";
 import type { WorkflowFolderAction, WorkflowFoldersSnapshot } from "./ipc-workflow-folders";
 import type {
@@ -974,8 +984,15 @@ import type {
   FollowUpSnapshot,
   FollowUpStatus,
 } from "./team-protocol/follow-ups-v1";
+import type { MissionSummary, MissionSummaryInput } from "./team-protocol/mission-control-v1";
 import type { AssistanceChange, AssistanceSnapshot } from "./team-protocol/proactive-assistance-v1";
 import type { ProviderAccountsReload } from "./team-protocol/provider-accounts-events-v1";
+import type {
+  ListReportEvidenceInput,
+  ReadReportPassageInput,
+  ReportEvidenceList,
+  ReportEvidencePassage,
+} from "./team-protocol/report-evidence-v1";
 import type { T3CodeRuntime } from "./team-protocol/t3-code-v1";
 import type { WorkflowSpotInput } from "./team-protocol/workflow-presence-v1";
 
@@ -1301,6 +1318,18 @@ export const IPC_ENDPOINTS = {
   },
   decisions: {
     list: scopedRequest<DecisionListInput, DecisionPage | null, "required">()("decisions:list"),
+    takePending: request<undefined, DecisionInboxTarget | null>()("decisions:take-pending"),
+    openInMainWindow: request<DecisionInboxTarget, void>()("decisions:open-in-main-window"),
+    open: event<DecisionInboxTarget>()("decisions:open"),
+  },
+  reportEvidence: {
+    list: scopedRequest<ListReportEvidenceInput, ReportEvidenceList | null, "required">()("report-evidence:list"),
+    passage: scopedRequest<ReadReportPassageInput, ReportEvidencePassage | null, "required">()(
+      "report-evidence:passage",
+    ),
+  },
+  missionControl: {
+    summary: scopedRequest<MissionSummaryInput, MissionSummary | null, "required">()("mission-control:summary"),
   },
   backgroundProcesses: {
     list: scopedQuery<BackgroundProcess[] | null, "required">()("background-processes:list"),
@@ -2306,6 +2335,10 @@ export const IPC_ENDPOINTS = {
     runs: scopedRequest<WorkflowRunsInput, WorkflowRunPage>()("workflows:runs"),
     run: scopedRequest<string, WorkflowRunDetail>()("workflows:run"),
     stepSettings: scopedRequest<string, WorkflowStepSettings>()("workflows:step-settings"),
+    cases: scopedRequest<string, WorkflowCaseList>()("workflows:cases"),
+    saveCase: scopedRequest<SaveWorkflowCaseInput, WorkflowCaseSaveResult>()("workflows:save-case"),
+    removeCase: scopedRequest<RemoveWorkflowCaseInput, WorkflowCaseRemoveResult>()("workflows:remove-case"),
+    evaluateCases: scopedRequest<EvaluateWorkflowCasesInput, WorkflowCaseEvaluation>()("workflows:evaluate-cases"),
     rotateWebhookSecret: scopedRequest<WorkflowTriggerInput, WorkflowWebhookSecret>()(
       "workflows:rotate-webhook-secret",
     ),
@@ -2782,6 +2815,8 @@ export const IPC_GROUP_PATHS = {
   computerUse: "computerUse",
   macAutomation: "macAutomation",
   decisions: "decisions",
+  reportEvidence: "reportEvidence",
+  missionControl: "missionControl",
   backgroundProcesses: "backgroundProcesses",
   terminal: "terminal",
   ownerCalls: "ownerCalls",

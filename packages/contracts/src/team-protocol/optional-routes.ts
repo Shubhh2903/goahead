@@ -139,6 +139,7 @@ import { MEMORY_REVIEW_CODECS } from "./memory-review-v1";
 import { MESSAGE_DELETE_CODECS } from "./message-delete-v1";
 import { MESSAGE_PINS_CODECS } from "./message-pins-v1";
 import { MESSAGING_STATUS_CODECS } from "./messaging-status-v1";
+import { MISSION_CONTROL_CODECS } from "./mission-control-v1";
 import { MODEL_STEERING_CODECS } from "./model-steering-v1";
 import { MODEL_VISIBILITY_KEPT_CODECS } from "./model-visibility-kept-v1";
 import { MODEL_VISIBILITY_CODECS } from "./model-visibility-v1";
@@ -182,6 +183,7 @@ import { PUSH_NOTIFICATION_VOICE_CALL_CODECS } from "./push-notification-voice-c
 import { ANDROID_PUSH_NOTIFICATIONS_CODECS } from "./push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_CODECS } from "./push-notifications-v1";
 import { REMOTE_CHAT_CONTENT_CODECS } from "./remote-chat-content-v1";
+import { REPORT_EVIDENCE_CODECS } from "./report-evidence-v1";
 import { teamRoutePathname } from "./route-pathname";
 import { ROUTINE_CALENDAR_PAGE_CODECS } from "./routine-calendar-pages-v1";
 import { ROUTINE_CALENDAR_CODECS } from "./routine-calendar-v1";
@@ -198,6 +200,7 @@ import { ROUTINE_RUN_COMMAND_CODECS } from "./routine-run-command-v1";
 import { ROUTINE_RUN_PLACE_CODECS } from "./routine-run-place-v1";
 import { ROUTINES_ONCE_CODECS } from "./routines-once-v1";
 import { SERVER_AUDIT_CODECS } from "./server-audit-v1";
+import { SERVER_LOW_DISK_CODECS } from "./server-low-disk-v1";
 import { SERVER_RECAP_CODECS } from "./server-recap-v1";
 import { SERVER_SAFE_MODE_CODECS } from "./server-safe-mode-v1";
 import { SHARED_TABLES_CODECS } from "./shared-tables-v1";
@@ -240,6 +243,7 @@ import { WHATSAPP_STATUS_REACTIONS_CODECS } from "./whatsapp-status-reactions-v1
 import { WHATSAPP_WORKING_MESSAGE_CODECS } from "./whatsapp-working-message-v1";
 import { WORKFLOW_BUILDER_CODECS } from "./workflow-builder-v1";
 import { WORKFLOW_FOLDERS_CODECS } from "./workflow-folders-v1";
+import { WORKFLOW_REGRESSION_CASES_CODECS } from "./workflow-regression-cases-v1";
 import { WORKFLOWS_CONCURRENCY_CODECS } from "./workflows-concurrency-v1";
 import { WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CODECS } from "./workflows-credit-media-unavailable-v1";
 import { WORKFLOWS_CREDIT_MEDIA_CODECS } from "./workflows-credit-media-v1";
@@ -292,6 +296,8 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...HOST_AGENT_LIMIT_CODECS,
   ...ATTENTION_QUEUE_CODECS,
   ...DECISION_INBOX_CODECS,
+  ...REPORT_EVIDENCE_CODECS,
+  ...MISSION_CONTROL_CODECS,
   ...FOLLOW_UP_CODECS,
   ...ASSISTANCE_CODECS,
   ...HOST_PERSONALITY_CODECS,
@@ -317,6 +323,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...HOST_RELEASE_CODECS,
   ...HOST_RESTART_CODECS,
   ...SERVER_SAFE_MODE_CODECS,
+  ...SERVER_LOW_DISK_CODECS,
   ...HOST_APPEARANCE_CODECS,
   ...HOST_MEMBER_UPDATE_CODECS,
   ...CONTEXT_RESET_CODECS,
@@ -486,6 +493,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...WORKFLOWS_CREDIT_MEDIA_CODECS,
   ...WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CODECS,
   ...WORKFLOWS_STEP_SETTINGS_CODECS,
+  ...WORKFLOW_REGRESSION_CASES_CODECS,
   ...WORKFLOWS_PAUSE_CODECS,
   ...WORKFLOWS_CONCURRENCY_CODECS,
   ...WORKFLOW_BUILDER_CODECS,

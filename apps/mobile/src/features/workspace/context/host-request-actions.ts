@@ -180,6 +180,7 @@ import {
   DASHBOARD_REFRESH_CAPABILITY,
   DASHBOARD_ROUTES,
 } from "@openbot/contracts/team-protocol/dashboard-v1";
+import { DECISION_INBOX_CAPABILITY } from "@openbot/contracts/team-protocol/decision-inbox-v1";
 import { EMAIL_DRAFTS_CAPABILITY } from "@openbot/contracts/team-protocol/email-drafts-v1";
 import {
   EMAIL_BCC_CAPABILITY,
@@ -546,6 +547,7 @@ import {
   listAgentThreadUnread,
   listArchivedAgentTasks,
   listAttentionQueue,
+  listDecisions,
   listMessagePins,
   loadInstanceTransferSummary,
   markAgentThreadRead,
@@ -583,6 +585,7 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 import { Effect } from "effect";
 import * as Crypto from "expo-crypto";
+import { readDecisionList } from "@/features/decisions/model/decision-list";
 import { createEmailHost } from "@/features/email/api/email-host";
 import { createProviderAdmin } from "@/features/servers/model/provider-admin";
 import { savedAgentAvatar, saveUploadedAvatar } from "@/features/workspace/model/agent-avatar-cache";
@@ -675,6 +678,7 @@ type HostRequestActions = Pick<
   | "followUps"
   | "loadArchivedRoutineTask"
   | "loadAttentionQueue"
+  | "loadDecisions"
   | "loadAgentTaskConversation"
   | "loadOlderAgentTaskMessages"
   | "startAgentTask"
@@ -1004,6 +1008,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canUseAssistance: (serverId) => has(serverId, ASSISTANCE_CAPABILITY),
     canUseFollowUps: (serverId) => has(serverId, FOLLOW_UPS_CAPABILITY),
     canUseAttentionQueue: (serverId) => has(serverId, ATTENTION_QUEUE_CAPABILITY),
+    canListDecisions: (serverId) => has(serverId, DECISION_INBOX_CAPABILITY),
     canRunQueuedMessageAsTask: (serverId) =>
       has(serverId, AGENT_QUEUE_TASK_CAPABILITY) && has(serverId, AGENT_TASKS_CAPABILITY),
     canEditThreads: (serverId) => has(serverId, AGENT_THREADS_CAPABILITY),
@@ -2038,6 +2043,15 @@ export function createHostRequestActions({
     loadAttentionQueue: async (serverId) =>
       runTeamRequest(
         listAttentionQueue(capabilityApi(serverId, ATTENTION_QUEUE_CAPABILITY, "mobile.agent.attention.unsupported")),
+      ),
+    loadDecisions: async (serverId) =>
+      readDecisionList((input) =>
+        runTeamRequest(
+          listDecisions(
+            capabilityApi(serverId, DECISION_INBOX_CAPABILITY, "mobile.server.decisions.unsupported"),
+            input,
+          ),
+        ),
       ),
     loadAgentTaskConversation: async (input, serverId, openingChat = false) =>
       runTeamRequest(

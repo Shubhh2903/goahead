@@ -27,7 +27,7 @@ of something remote — which is what makes the first section below non-negotiab
 
 Each migration is one file in `migrations/`: `<4-digit version>-<name>.ts`, which exports
 `migration` with the same `version` and `name`. `migrations/registry.ts` lists them in order.
-`bun run check:migrations` (CI job Check) compares the folder with the newest `v*` release tag:
+`bun run check:migrations` (`release:preflight` runs it) compares the folder with the newest `v*` release tag:
 
 - A file that the tag has must not change, move or go away. `registry.ts` and the `migration.ts`
   type are the only exceptions. This includes helpers in a migration file and `runtime-values.ts`.
@@ -64,8 +64,10 @@ a new install's, and that a second start changes nothing.
 
 - The released schemas come from the release tags, not from this build:
   `released-schemas/releases.json`. A release that does not change the schema does not change the
-  file. After a release that does, the `Check` job of CI fails (`--check`) until you run
-  `bun scripts/released-schema-fixtures.ts`. Do not edit the file by hand.
+  file, such as v0.42.1 after v0.42.0. The list starts at v0.31.0, the first GoAhead release: older tags
+  are OpenBot releases with another app identity. After a release that changes the schema, fetch the
+  tags and run `bun scripts/released-schema-fixtures.ts`; `release:preflight` fails (`--check`) until
+  you do. Do not edit the file by hand.
 - A migration that changes, moves or deletes rows adds a function for its version to `ROW_CHANGES` in
   `migration-harness.ts`. The function makes the same change on the rows that the test read before the
   upgrade. A row that only a new value can trigger (an active session, a repeated event) goes in
@@ -101,6 +103,12 @@ whole table. When you change a delete of activity rows, run `bun scripts/thread-
   it. Prefer `ADD COLUMN` with no default or a constant default, a new table, or a partial index.
 - A `VACUUM` (`vacuumAfterCommit`) needs about two times the file size of free disk: a temporary copy,
   then the WAL. Use it only after a migration deletes a large part of the file.
+- Before the first migration of an existing database, `database/upgrade-disk-space.ts` compares the free
+  space of the volume with 256 MB plus a share of the file. The shares come from
+  `migration-large-db-e2e.ts`: 3 below version 13 and 2.2 below version 44 (`VACUUM`), and 0.15 below
+  version 78 (the search index, which fills after start). Migrations 75 to 92 use about 1 MB at each size. When
+  almost all of the file is chat messages, the search index can use 1.6 times the file. A migration that
+  needs more space changes `MEASURED_DATABASE_SHARES`. Then run `bun run test:upgrade-low-disk`.
 - A migration that changes a large table, or rewrites or deletes many of its rows, runs
   `bun scripts/migration-large-db-e2e.ts --from=<last shipped version>` and puts the time, peak disk
   and peak memory of its step in the PR. The default is 1.5 GB; `--full` makes 17 GB, which is for CI or

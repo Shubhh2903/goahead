@@ -440,6 +440,7 @@ import {
 } from "@openbot/contracts/team-protocol/routine-thread-turn-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@openbot/contracts/team-protocol/server-audit-v1";
+import { SERVER_LOW_DISK_CAPABILITY } from "@openbot/contracts/team-protocol/server-low-disk-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/server-safe-mode-v1";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@openbot/contracts/team-protocol/setting-link-markers-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
@@ -536,6 +537,7 @@ import {
   type WorkflowSpotInput,
   workflowSpotControl,
 } from "@openbot/contracts/team-protocol/workflow-presence-v1";
+import { WORKFLOW_REGRESSION_CASES_CAPABILITY } from "@openbot/contracts/team-protocol/workflow-regression-cases-v1";
 import { WORKFLOWS_CONCURRENCY_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-concurrency-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-only-process-limit-v1";
 import { isFixedSourceText, sourceText } from "@openbot/i18n/source";
@@ -576,6 +578,7 @@ import type {
 } from "./team-api/dependencies";
 import { seesEveryMailbox, singleMailboxSync } from "./team-api/email-single-mailbox";
 import { HttpError } from "./team-api/http-error";
+import { isDirectLoopbackRequest, passwordAccessRefused } from "./team-api/password-access";
 import {
   hiddenAgentView,
   hiddenProviderAgentIds,
@@ -719,6 +722,7 @@ import { routeMemoryReview } from "./team-api/route-memory-review";
 import { routeMessageDelete } from "./team-api/route-message-delete";
 import { routeMessagePins } from "./team-api/route-message-pins";
 import { routeMessagingStatus } from "./team-api/route-messaging-status";
+import { routeMissionControl } from "./team-api/route-mission-control";
 import { routeModelVisibility } from "./team-api/route-model-visibility";
 import { routeNearWallet } from "./team-api/route-near-wallet";
 import { routeNotificationRules, visibleNotificationRules } from "./team-api/route-notification-rules";
@@ -752,6 +756,7 @@ import { routeProviders } from "./team-api/route-providers";
 import { routePushNotifications } from "./team-api/route-push-notifications";
 import { routeRemoteChatContent } from "./team-api/route-remote-chat-content";
 import { routeRemoteScreen } from "./team-api/route-remote-screen";
+import { routeReportEvidence } from "./team-api/route-report-evidence";
 import { routeRoutineCalendar, routeRoutineCalendarWorkflows } from "./team-api/route-routine-calendar";
 import { routeRoutineCheckScripts } from "./team-api/route-routine-check-scripts";
 import { routeRoutineEndTimes } from "./team-api/route-routine-end-times";
@@ -792,6 +797,7 @@ import { routeWhatsAppReadOnly } from "./team-api/route-whatsapp-read-only";
 import { routeWhatsAppStatusReactions } from "./team-api/route-whatsapp-status-reactions";
 import { routeWhatsAppWorkingMessage } from "./team-api/route-whatsapp-working-message";
 import { routeWorkflowBuilder } from "./team-api/route-workflow-builder";
+import { routeWorkflowCases } from "./team-api/route-workflow-cases";
 import { routeWorkflowFolders } from "./team-api/route-workflow-folders";
 import { routeWorkflows } from "./team-api/route-workflows";
 import { routeWorkspaceDirectory } from "./team-api/route-workspace-directory";
@@ -1763,17 +1769,8 @@ export class TeamApiServer {
       }
       if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.server) {
         const body = await readJson(request);
-        const username = stringField(body, "username", false, 64);
-        this.#assertRateLimit(request, username);
-        const result = await runCauseEffect(
-          this.#options.store.acceptInvite(
-            stringField(body, "inviteToken", false, INPUT_LIMITS.identifier),
-            username,
-            stringField(body, "password", false, 256),
-          ),
-        );
-        this.#clearRateLimit(request, username);
-        return this.#json(response, 201, result);
+        this.#assertRateLimit(request, stringField(body, "username", false, 64));
+        throw passwordAccessRefused();
       }
       if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.account) {
         const body = await readJson(request);
@@ -1795,6 +1792,7 @@ export class TeamApiServer {
         const body = await readJson(request);
         const username = stringField(body, "username", false, 64);
         this.#assertRateLimit(request, username);
+        if (!this.#acceptsOwnerSecret(request, username)) throw passwordAccessRefused();
         const result = await runCauseEffect(
           this.#options.store.login(username, stringField(body, "password", false, 256)),
         );
@@ -2168,6 +2166,17 @@ export class TeamApiServer {
         )) === "handled"
       )
         return;
+      if ((await routeReportEvidence(context, this.#options.agents, hidden)) === "handled") return;
+      if (
+        (await routeMissionControl(context, {
+          agents: this.#options.agents,
+          workflows: this.#options.workflows,
+          channels: this.#options.channels,
+          hiddenAgentIds: hidden,
+          serverId: this.#options.store.getIdentity()?.serverId,
+        })) === "handled"
+      )
+        return;
       if ((await routePhoneFeedback(context, this.#options.agents)) === "handled") return;
       if ((await routeMessagePins(context, this.#options.agents, this.#options.agentTasks, hidden)) === "handled")
         return;
@@ -2255,6 +2264,8 @@ export class TeamApiServer {
       if ((await routeRoutineFlows(context, this.#options.routineFlows, this.#options.agents, hidden)) === "handled")
         return;
       if ((await routeWorkflows(context, this.#options.workflows, this.#options.agents, hidden)) === "handled") return;
+      if ((await routeWorkflowCases(context, this.#options.workflows, this.#options.agents, hidden)) === "handled")
+        return;
       if ((await routeWorkflowBuilder(context, this.#options.workflowBuilder)) === "handled") return;
       if (
         (await routeWorkflowFolders(
@@ -2403,6 +2414,15 @@ export class TeamApiServer {
     const identity = this.#options.store.getIdentity();
     if (!identity || !this.#options.redeemCentralTicket) return null;
     return runCauseEffect(this.#options.redeemCentralTicket(accountTicket, identity.serverId));
+  }
+
+  #acceptsOwnerSecret(request: IncomingMessage, username: string): boolean {
+    return (
+      this.#options.passwordOwner === true &&
+      this.#port !== null &&
+      isDirectLoopbackRequest(request, this.#port) &&
+      this.#options.store.isOwnerUsername(username)
+    );
   }
 
   #rateLimitKey(request: IncomingMessage, subject: string): string {
@@ -4252,7 +4272,7 @@ export class TeamApiServer {
         if (capability === STORAGE_CHANNEL_CAPABILITY)
           return this.#options.storage !== undefined && this.#options.channels !== undefined;
         if (capability === MACHINE_RESOURCES_CAPABILITY) return this.#options.machine !== undefined;
-        if (capability === SERVER_SAFE_MODE_CAPABILITY) return false;
+        if (capability === SERVER_SAFE_MODE_CAPABILITY || capability === SERVER_LOW_DISK_CAPABILITY) return false;
         if (capability === BACKGROUND_PROCESSES_CAPABILITY) return this.#options.backgroundProcesses !== undefined;
         if (capability === ROUTINES_ONCE_CAPABILITY) return true;
         if (capability === HOSTED_SITES_CAPABILITY) return this.#options.hostedSites !== undefined;
@@ -4454,6 +4474,7 @@ export class TeamApiServer {
         if (capability === WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY) return this.#options.workflows !== undefined;
         if (capability === WORKFLOWS_MEDIA_SERVICE_ACCOUNT_CAPABILITY) return this.#options.workflows !== undefined;
         if (capability === WORKFLOWS_STEP_SETTINGS_CAPABILITY) return this.#options.workflows !== undefined;
+        if (capability === WORKFLOW_REGRESSION_CASES_CAPABILITY) return this.#options.workflows !== undefined;
         if (capability === WORKFLOWS_PAUSE_CAPABILITY) return this.#options.workflows !== undefined;
         if (capability === WORKFLOWS_CONCURRENCY_CAPABILITY) return this.#options.workflows !== undefined;
         if (capability === WORKFLOW_BUILDER_CAPABILITY)

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
   agentProviderName,
@@ -144,7 +144,6 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   readonly #historyReaders = new Map<AgentClient, number>();
   readonly #importChildren = new WeakSet<AgentClient>();
   readonly #requests = new Map<RequestId, { child: AgentClient; id: RequestId }>();
-  #nextRequestId = 0;
   readonly #lastModels = new Map<string, ModelEntry[]>();
   readonly #startReads = new Map<string, StartModelsRead>();
   readonly #lateModels = new Set<string>();
@@ -649,8 +648,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
         this.emit("notification", withRoutedThreadId(explained, route));
       });
       created.on("request", (request) => {
-        this.#nextRequestId += 1;
-        const id = `${agentId}:${this.#nextRequestId}`;
+        const id = randomUUID();
         this.#requests.set(id, { child: created, id: request.id });
         this.emit("request", withRoutedThreadId({ ...request, id }, route));
       });

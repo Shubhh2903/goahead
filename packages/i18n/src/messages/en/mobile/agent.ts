@@ -643,9 +643,10 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.list.waiting.state.approval": "Waiting for your approval",
   "mobile.agent.list.waiting.state.takeover": "Waiting for you in the browser",
   "mobile.agent.attention.unsupported":
-    "This server cannot list what needs you. Update the server to the newest version.",
-  "mobile.agent.attention.label": "Needs you: {total}",
-  "mobile.agent.attention.loadFailed": "Could not load what needs you.",
+    "This server cannot list the chats to check. Update the server to the newest version.",
+  "mobile.agent.attention.title": "Chats to check",
+  "mobile.agent.attention.label": "Chats to check: {total}",
+  "mobile.agent.attention.loadFailed": "Could not load the chats to check.",
   "mobile.agent.attention.offline": "Saved copy. Connect to the server to act on these.",
   "mobile.agent.attention.state.reply": "New reply in a thread",
   "mobile.agent.attention.archived": "Thread archived",

@@ -38,7 +38,7 @@ export interface WorkflowViewer {
   hiddenAgentIds: ReadonlySet<string>;
 }
 
-function workflowAgentsVisible(
+export function workflowAgentsVisible(
   viewer: WorkflowViewer,
   agentIds: readonly string[],
   known: ReadonlySet<string>,

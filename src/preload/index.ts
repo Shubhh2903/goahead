@@ -1,3 +1,4 @@
+import { decisionInboxTarget } from "@openbot/contracts/decision-inbox";
 import {
   decodeExtensionSignInAnswer,
   decodeExtensionSignInDenial,
@@ -162,6 +163,11 @@ import { decodeMcpManagementState } from "@openbot/contracts/openbot-mcp";
 import { decodeAcceptedOwnerTransfer, decodeOwnerTransfer } from "@openbot/contracts/owner-transfer";
 import { decodeChannelCompactAvailability } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
 import { decodeOptionalDecisionPage } from "@openbot/contracts/team-protocol/decision-inbox-v1";
+import { decodeOptionalMissionSummary } from "@openbot/contracts/team-protocol/mission-control-v1";
+import {
+  decodeOptionalReportEvidenceList,
+  decodeOptionalReportEvidencePassage,
+} from "@openbot/contracts/team-protocol/report-evidence-v1";
 import { composerFilePreview } from "@openbot/ui/features/conversation/composer-file-preview";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
@@ -535,6 +541,10 @@ import { decodeLocalUsageDashboard } from "./usage-decoding";
 import { decodeVaultCodes, decodeVaultImportResult, decodeVaultSecret, decodeVaultState } from "./vault-decoding";
 import {
   decodeWorkflowBuilderSession,
+  decodeWorkflowCaseEvaluation,
+  decodeWorkflowCaseRemoved,
+  decodeWorkflowCaseSaved,
+  decodeWorkflowCases,
   decodeWorkflowDetail,
   decodeWorkflowFileSaveResult,
   decodeWorkflowFoldersSnapshotFromMain,
@@ -1133,6 +1143,16 @@ const openbotApi: OpenBotDesktopApi = {
   }),
   decisions: bridgeGroup(IPC_ENDPOINTS.decisions, {
     list: decodeOptionalDecisionPage,
+    takePending: decisionInboxTarget,
+    openInMainWindow: decodeVoid,
+    open: dropInvalid(decisionInboxTarget),
+  }),
+  reportEvidence: bridgeGroup(IPC_ENDPOINTS.reportEvidence, {
+    list: decodeOptionalReportEvidenceList,
+    passage: decodeOptionalReportEvidencePassage,
+  }),
+  missionControl: bridgeGroup(IPC_ENDPOINTS.missionControl, {
+    summary: decodeOptionalMissionSummary,
   }),
   backgroundProcesses: bridgeGroup(IPC_ENDPOINTS.backgroundProcesses, {
     list: decodeBackgroundProcesses,
@@ -1206,6 +1226,10 @@ const openbotApi: OpenBotDesktopApi = {
     removeQueued: decodeWorkflowQueueRemoved,
     clearQueue: decodeWorkflowQueueCleared,
     stepSettings: decodeWorkflowStepSettings,
+    cases: decodeWorkflowCases,
+    saveCase: decodeWorkflowCaseSaved,
+    removeCase: decodeWorkflowCaseRemoved,
+    evaluateCases: decodeWorkflowCaseEvaluation,
     rotateWebhookSecret: decodeWorkflowWebhookSecret,
     githubCatalog: decodeWorkflowGitHubCatalog,
     githubOptions: decodeWorkflowGitHubOptions,

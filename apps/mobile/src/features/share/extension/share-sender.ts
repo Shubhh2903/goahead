@@ -13,10 +13,13 @@ import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
-import { TEAM_MESSAGE_CLIENT_ID_CAPABILITY } from "@openbot/contracts/team-protocol/current";
+import {
+  readTeamHostCompatibility,
+  TEAM_MESSAGE_CLIENT_ID_CAPABILITY,
+  TEAM_WEB_CLIENT_PROTOCOL,
+} from "@openbot/contracts/team-protocol/current";
+import { SERVER_SAFE_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/server-safe-mode-v1";
 import type { TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
-import { TEAM_PROTOCOL_V3 } from "@openbot/contracts/team-protocol/v3";
-import { decodeTeamProtocolSupportV9 } from "@openbot/contracts/team-protocol/v9";
 import { runTeamEffect } from "@openbot/team-client";
 import { verifyEd25519Base64Url } from "@openbot/team-client/ed25519";
 import { RemoteTeamDirectoryClient } from "@openbot/team-client/remote-directory";
@@ -246,7 +249,11 @@ async function send(request: ShareSendRequest): Promise<void> {
       onTeamEvent: async () => undefined,
     },
   };
-  const peer = createRemoteTeamPeer(actions, { waitForHost: request.hosted, clientKind: "phone" });
+  const peer = createRemoteTeamPeer(actions, {
+    clientProtocol: TEAM_WEB_CLIENT_PROTOCOL,
+    waitForHost: request.hosted,
+    clientKind: "phone",
+  });
   let commands = 0;
   const teamRequest = async (
     stage: string,
@@ -279,12 +286,18 @@ async function send(request: ShareSendRequest): Promise<void> {
           if (!connected.ok) {
             throw new ShareStageError("connect", connected.error ?? "No connection.", connected.reference ?? null);
           }
-          const compatibility = decodeTeamProtocolSupportV9(
-            await teamRequest("compatibility", { method: "GET", path: TEAM_API_ROUTES.compatibility }),
+          const { support: compatibility, negotiated } = await readTeamHostCompatibility(
+            () => teamRequest("compatibility", { method: "GET", path: TEAM_API_ROUTES.compatibility }),
+            TEAM_WEB_CLIENT_PROTOCOL,
           );
-          const { minimum, maximum } = compatibility.protocol;
-          if (minimum > TEAM_PROTOCOL_V3 || maximum < TEAM_PROTOCOL_V3) {
-            throw new ShareStageError("compatibility", "The server needs another GoAhead version.");
+          if (negotiated.update === "client_update_required") {
+            throw new ShareStageError("compatibility", "Update GoAhead on this phone to use this server.");
+          }
+          if (negotiated.update === "host_update_required") {
+            throw new ShareStageError("compatibility", "The server needs a newer GoAhead version.");
+          }
+          if (compatibility.capabilities.includes(SERVER_SAFE_MODE_CAPABILITY)) {
+            throw new ShareStageError("compatibility", "The server is in safe mode.");
           }
           if (request.channelId && !compatibility.capabilities.includes(CHANNEL_CHATS_CAPABILITY)) {
             throw new ShareStageError("compatibility", "The server does not have channels.");

@@ -162,14 +162,13 @@ untouched — they already spell the agent `agent` on both sides.
 | `apps/auth-api/src/routes/v1/`, `v2/` | the response shapes installed desktop builds keep reading forever |
 | `apps/auth-api/src/server/` | the handlers behind those routes |
 | `apps/auth-api/test/*-migration.test.ts` | `email-challenge-delivery-migration`, `marketplace-migration`, `mobile-auth-migration` |
-| `.github/workflows/ci.yml` | the CI deploy path: "Apply production D1 migrations" before the Worker deploy, one job |
-| `scripts/deploy-auth-api.ts` | the manual deploy path: remote D1 migrations, build, then `wrangler deploy` |
+| `scripts/deploy-auth-api.ts` | the only deploy path: remote D1 migrations, build, then `wrangler deploy` |
 | `scripts/auth-api-objects-worker.ts` | the objects Worker: its config, the `transferred_classes` migration tag, the bindings of the main Worker, and its deploy before the main Worker |
 | `apps/auth-api/package.json` | `deploy` and `deploy:test` — the entrypoints into that script |
-| `apps/auth-api/wrangler.jsonc` | the D1 binding and environments both paths deploy against |
+| `apps/auth-api/wrangler.jsonc` | the D1 binding and environments that the path deploys against |
 
-Two deploy paths, both ordered migrations-then-deploy. Neither one covers the other, and the
-deploy-race reasoning in gate E only holds while *both* keep that order.
+One deploy path, ordered migrations-then-deploy. The deploy-race reasoning in gate E only holds while
+it keeps that order. GoAhead has no CI deploy.
 
 `auth:*` channels in `packages/contracts/src/ipc-endpoints.ts` are the desktop side of this contract.
 
@@ -177,7 +176,7 @@ deploy-race reasoning in gate E only holds while *both* keep that order.
 
 | Path | Fields that matter |
 | --- | --- |
-| `electron-builder.yml` | `appId` (`app.openbot.desktop`), `artifactName`, `electronUpdaterCompatibility`, `publish` owner/repo, `mac.extendInfo.ElectronTeamID` (`ZTRDTUL87R`), `extraResources` |
+| `electron-builder.yml` | `appId` (`com.multicodegenius.goahead`), `artifactName`, `electronUpdaterCompatibility`, `publish` owner/repo, `mac.extendInfo.ElectronTeamID` (`S29HD2MDR4`), `extraResources` |
 | `src/main/update-service.ts` | the four `UpdateAdapter` behaviours, documented on the type |
 | `scripts/verify-update-artifacts.ts` | 700 MiB update artifact, 750 MiB DMG, manifest, blockmap, no voice model |
-| `.github/workflows/release.yml` | macOS ZIP must be under 800,000,000 bytes **and** smaller than the `v0.1.21` ZIP |
+| `scripts/release-local.ts` | macOS ZIP must be under 800,000,000 bytes **and** smaller than the `v0.1.21` ZIP |

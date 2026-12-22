@@ -62,6 +62,27 @@ export interface WorkflowApprovalWait {
   agentIds: string[];
 }
 
+export type WorkflowRunState = Exclude<WorkflowRunStatus, "stopped">;
+
+export interface WorkflowRunActivity {
+  id: string;
+  workflowId: string;
+  number: number;
+  state: WorkflowRunState;
+  startedAt: string;
+  endedAt: string | null;
+}
+
+export interface WorkflowRunActivityInput {
+  workflowIds: readonly string[];
+  endedFrom: string;
+  endedBefore: string;
+  mayRead(graph: WorkflowGraph, stepAgentIds: readonly string[]): boolean;
+}
+
+export const RUNS_READ_PER_WORKFLOW = 100;
+const ENDED_RUNS_SHOWN = 200;
+
 const OPEN_STEP_STATUSES = ["running", "approval"] as const satisfies readonly WorkflowStepStatus[];
 export function isOpenStep(step: Pick<WorkflowStep, "status">): boolean {
   return isOneOf(OPEN_STEP_STATUSES, step.status);
@@ -72,6 +93,29 @@ export function isOpenRun(run: Pick<WorkflowRun, "status">): boolean {
 }
 const OPEN_STEP_STATUS_SQL = sqlTextList(OPEN_STEP_STATUSES);
 const OPEN_RUN_STATUS_SQL = sqlTextList(OPEN_RUN_STATUSES);
+
+const RUN_ACTIVITY_COLUMNS = "run.run_id, run.workflow_id, run.number, run.status, run.started_at, run.ended_at";
+
+export const OPEN_RUN_ACTIVITY = `
+  SELECT ${RUN_ACTIVITY_COLUMNS} FROM json_each(?) AS wanted
+  CROSS JOIN workflow_runs AS run
+    ON run.workflow_id = wanted.value AND run.status IN (${OPEN_RUN_STATUS_SQL})
+  ORDER BY run.started_at DESC, run.run_id`;
+
+export const ENDED_RUN_ACTIVITY = `
+  SELECT ${RUN_ACTIVITY_COLUMNS} FROM json_each(?) AS wanted
+  CROSS JOIN workflow_runs AS run ON run.rowid IN (
+    SELECT recent.rowid FROM workflow_runs AS recent WHERE recent.workflow_id = wanted.value
+    ORDER BY recent.started_at DESC, recent.run_id LIMIT ?)
+  WHERE run.status IN ('done', 'failed') AND run.ended_at >= ? AND run.ended_at < ?
+  ORDER BY run.ended_at DESC, run.run_id`;
+
+export const OLDER_RUN_EXISTS = `
+  SELECT 1 FROM json_each(?) AS wanted
+  WHERE EXISTS (
+    SELECT 1 FROM workflow_runs AS older WHERE older.workflow_id = wanted.value
+    ORDER BY older.started_at DESC, older.run_id LIMIT 1 OFFSET ?)
+  LIMIT 1`;
 
 function sqlTextList(values: readonly string[]): string {
   return values.map((value) => `'${value}'`).join(", ");
@@ -356,6 +400,35 @@ export class WorkflowRunStore {
         .prepare(`${STEP_SELECT} WHERE status IN (${OPEN_STEP_STATUS_SQL}) ORDER BY created_at, step_id`)
         .all(),
     ).map(toStep);
+  }
+
+  runActivity(input: WorkflowRunActivityInput): { runs: WorkflowRunActivity[]; recentOnly: boolean } {
+    const db = this.#database.connection;
+    const workflowIds = JSON.stringify(input.workflowIds);
+    const readable = (row: DynamicRecord) => {
+      const runId = requiredStringColumn(row, "run_id");
+      const stored = databaseRow(db.prepare("SELECT graph_json FROM workflow_runs WHERE run_id = ?").get(runId));
+      const graph = stored ? runGraph(stored) : null;
+      if (!graph) return false;
+      const stepAgentIds = databaseRows(
+        db.prepare("SELECT DISTINCT agent_id FROM workflow_steps WHERE run_id = ? AND agent_id IS NOT NULL").all(runId),
+      ).map((step) => requiredStringColumn(step, "agent_id"));
+      return input.mayRead(graph, stepAgentIds);
+    };
+    const runs = databaseRows(db.prepare(OPEN_RUN_ACTIVITY).all(workflowIds)).filter(readable).map(toRunActivity);
+    let recentOnly = db.prepare(OLDER_RUN_EXISTS).get(workflowIds, RUNS_READ_PER_WORKFLOW) !== undefined;
+    const shown = { done: 0, failed: 0 };
+    for (const row of databaseRows(
+      db.prepare(ENDED_RUN_ACTIVITY).all(workflowIds, RUNS_READ_PER_WORKFLOW, input.endedFrom, input.endedBefore),
+    )) {
+      const status = checkedColumn(row, "status", ["done", "failed"] as const);
+      if (shown[status] >= ENDED_RUNS_SHOWN) recentOnly = true;
+      else if (readable(row)) {
+        shown[status] += 1;
+        runs.push(toRunActivity(row));
+      }
+    }
+    return { runs, recentOnly };
   }
 
   approvalWaits(): WorkflowApprovalWait[] {
@@ -733,6 +806,17 @@ function toRun(row: DynamicRecord, graph: WorkflowGraph): StoredWorkflowRun {
     scheduledFor: optionalStringColumn(row, "scheduled_for"),
     payload: optionalStringColumn(row, "payload"),
     graph,
+  };
+}
+
+function toRunActivity(row: DynamicRecord): WorkflowRunActivity {
+  return {
+    id: requiredStringColumn(row, "run_id"),
+    workflowId: requiredStringColumn(row, "workflow_id"),
+    number: requiredNumberColumn(row, "number"),
+    state: checkedColumn(row, "status", [...OPEN_RUN_STATUSES, "failed", "done"] as const),
+    startedAt: requiredStringColumn(row, "started_at"),
+    endedAt: optionalStringColumn(row, "ended_at"),
   };
 }
 

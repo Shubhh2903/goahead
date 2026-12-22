@@ -37,10 +37,11 @@ import { Square } from "@/shared/ui/icons";
 
 export function WorkflowRunScreen() {
   const { t, format, errorMessage } = useText();
-  const { serverId, workflowId, runId } = useLocalSearchParams<{
+  const { serverId, workflowId, runId, stepId } = useLocalSearchParams<{
     serverId: string;
     workflowId: string;
     runId?: string;
+    stepId?: string;
   }>();
   const detail = useWorkflowDetail(serverId, workflowId);
   const { run: runDetail, loading, error, refetch } = useWorkflowRun(serverId, workflowId, runId);
@@ -69,7 +70,9 @@ export function WorkflowRunScreen() {
   const runOrder = rows.flatMap((row) => (row.type === "step" ? [row.id] : []));
   const attention = (status: WorkflowStep["status"]) =>
     runOrder.find((id) => latest.get(id)?.status === status) ?? null;
-  const selectedId = chosen ?? attention("approval") ?? attention("failed") ?? attention("running");
+  const askedStep = [...latest.values()].find((step) => step.id === stepId && step.status === "approval");
+  const askedNode = askedStep ? byId.get(askedStep.nodeId) : undefined;
+  const selectedId = chosen ?? askedNode?.id ?? attention("approval") ?? attention("failed") ?? attention("running");
   const selectedNode = selectedId ? byId.get(selectedId) : undefined;
   const removed = [...latest.values()].filter((step) => !known.has(step.nodeId));
   const canStop = run ? isActiveRun(run.status) && run.status !== "stopping" : false;
@@ -160,6 +163,19 @@ export function WorkflowRunScreen() {
                 >
                   <Typography.Paragraph numberOfLines={2}>{githubItemLabel(githubItem)}</Typography.Paragraph>
                 </SettingsRow>
+              </SettingsSection>
+            ) : null}
+            {view !== "flow" && askedNode ? (
+              <SettingsSection title={t("mobile.workflow.run.askedStep")}>
+                <WorkflowRunStepRow
+                  node={askedNode}
+                  step={askedStep}
+                  agents={serverAgents}
+                  busy={busy}
+                  onDecide={steps.decide}
+                  onRetry={retry}
+                  onStop={steps.stop}
+                />
               </SettingsSection>
             ) : null}
             {view === "flow" && graph ? (

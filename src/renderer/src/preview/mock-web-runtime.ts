@@ -77,6 +77,8 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
       }),
     conversationAround: (agentId, messageId, limit = 50) =>
       agent.readConversationPage({ agentId, limit, anchor: { type: "around", messageId } }),
+    listReportEvidence: (attachmentId) => mock.api.reportEvidence.list({ attachmentId }, "local"),
+    readReportPassage: (attachmentId, claimId) => mock.api.reportEvidence.passage({ attachmentId, claimId }, "local"),
     markRead: (agentId, throughMessageId) => agent.markConversationRead({ agentId, throughMessageId }),
     markUnreadFrom: (agentId, fromMessageId) => agent.markConversationUnread({ agentId, fromMessageId }),
     conversationReads: () => agent.listConversationReads(),

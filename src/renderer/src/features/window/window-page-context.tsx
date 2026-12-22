@@ -10,9 +10,11 @@ import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { useUsage } from "../usage/usage-context";
+import type { WorkflowStepRequest } from "../workflows/workflows-controller";
 
 export type WindowPage =
   | "agents"
+  | "decisions"
   | "tasks"
   | "schedule"
   | "workflows"
@@ -223,6 +225,11 @@ const context = createSimpleContext({
         showAgents();
         if (!listShown) layout.setNarrowPane("workspace");
       },
+      openDecisions(source: HTMLElement | null) {
+        leavePricing();
+        const serverId = activeServerId();
+        if (serverId) usage.openDecisions(serverId, source);
+      },
       openTasks(source: HTMLElement | null) {
         leavePricing();
         const serverId = activeServerId();
@@ -233,10 +240,13 @@ const context = createSimpleContext({
         const serverId = activeServerId();
         if (serverId) usage.openSchedule(serverId, source);
       },
-      openWorkflows(source: HTMLElement | null, workflow?: { serverId: string; workflowId: string }) {
+      openWorkflows(
+        source: HTMLElement | null,
+        workflow?: { serverId: string; workflowId: string; step?: WorkflowStepRequest },
+      ) {
         leavePricing();
         const serverId = workflow?.serverId ?? activeServerId();
-        if (serverId) usage.openWorkflows(serverId, source, workflow?.workflowId);
+        if (serverId) usage.openWorkflows(serverId, source, workflow?.workflowId, workflow?.step);
       },
       openUsage(source: HTMLElement | null) {
         leavePricing();

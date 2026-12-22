@@ -176,6 +176,7 @@ export function storyWorkflowHost(workflows: readonly StoryWorkflow[]): Workflow
     agentFilesSupported: () => true,
     answersSupported: () => true,
     stepSettingsSupported: () => true,
+    casesSupported: () => true,
     pauseSupported: () => true,
     concurrencySupported: () => true,
     portableSupported: () => true,

@@ -997,6 +997,20 @@ see answers `missing`, and a step of an agent that the member cannot see answers
 in the graph, and no secret is in them. The answer has its own route so that the frozen
 `workflows-v1` step stays as it is. The capability goes to protocol 10 peers.
 
+`workflow-regression-cases-v1` keeps test cases for a workflow and checks them in memory. A case has example
+trigger fields, example answers for its agent, model and condition steps, and one or more assertions about
+a notification output: reached, skipped, or an exact title or body. Its routes are `POST
+/v1/workflows/cases/list`, `save`, `remove` and `evaluate`. Only the owner and admins can use them, because a
+case can hold business text that the graph does not show. The host checks the role and the visibility of the
+workflow on each request. `save` and `remove` name the case revision that they change and answer `conflict`
+with the stored case when it differs. `evaluate` names the graph revision and each case revision and answers
+`stale` when one differs. `src/backend/workflows/workflow-case-evaluator.ts` uses the walker and the text
+functions of a real run (`workflow-walk.ts`, `workflow-step-text.ts`). It calls no provider or connector, sends
+no notification and makes no run or version. A case is `incomplete`, with a reason, when it has an unsupported
+step, a loop, a removed step or a missing answer. Cases are in the `workflow_cases` table only: a workflow
+file, a copy, a version, a run and a server transfer do not contain them. The capability goes to protocol 10
+peers.
+
 `workflows-pause-v1` pauses and resumes a workflow. `POST /v1/workflows/pause { workflowId, paused }`
 answers the workflow summary. A paused summary has `paused: true`; a running workflow has no
 `paused` key, so a `workflows-v1` peer decodes the summary as before. A paused workflow starts no
@@ -1727,9 +1741,10 @@ Releases before `large-agent-lists-v1` decode at most 100 agents in a list. Whil
 with 426 `client_update_required`, and closes its event socket with 1008: at the capability
 declaration, or at the next event for a socket that was open before. `/v1/compatibility`, an attachment
 upload (`POST /v1/attachments`), an attachment delete and a message to an agent stay open: their answers
-have no agent list, and the mobile share extension (protocol 9) uses only these to send to an agent.
-A share to a channel uses `/v1/channels/commands`, so such a host refuses it; the extension then offers
-to open the app, which sends it. The
+have no agent list, and the mobile share extension of a release that speaks only protocol 9 uses only these to send to
+an agent. A share to a channel uses `/v1/channels/commands`, so such a host refuses it from that release;
+the extension then offers to open the app, which sends it. A share extension that speaks protocol 10
+declares `large-agent-lists-v1`, so the host accepts both. The
 desktop shows its compatibility screen; the web client, mobile and the browser extension show the error
 text. The developer decided on 2026-11-30 to refuse these clients only on a host with more than 100
 agents; a host with 100 or fewer agents serves them as before.
@@ -2656,6 +2671,21 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   child's `OPENBOT_LOCAL_SERVER_WORKING` line, reason `agent-turn`). After an unexpected exit, the desktop starts the child again
   after 5 seconds, at most 3 times in 10 minutes. The owner password is registered for redaction
   and is never logged.
+- **Password sign-in.** `POST /v1/auth/login` accepts only this owner password, and only in a child
+  process (`passwordOwner`) from a direct loopback connection. `isDirectLoopbackRequest`
+  (`src/main/team-api/password-access.ts`) refuses a request that the WebRTC host peer forwards
+  (the peer sets `X-OpenBot-WebRTC-Session` on each request), a web page (`Origin`), a proxy
+  (`X-Forwarded-For`, `Forwarded`) and another `Host` name. Another process of the same computer that
+  has the password can still sign in. The development client does not use the route: `HostService.createDevelopmentConnection`
+  makes its session in the host process. People join and sign in with an account ticket
+  (`/v1/join/account`, `/v1/auth/account`, or the account service over WebRTC). Every other call to
+  `/v1/auth/login`, and each `/v1/join` and `/v1/auth/password`, gets the same 403 with the text
+  "GoAhead sign-in is required." and no `code`, because the released error decoders accept only
+  known codes. Refused joins and logins count for the rate limit. The routes and their frozen request
+  shapes stay. The host keeps stored members, hashes and sessions. A member who has only a password
+  has no email, so an account invitation makes a new member and does not connect it to the old one.
+  An old owner with no account gets the first account that signs in on the host
+  (`TeamStore.activateAccount`). `bun run test:password-sign-in` checks this.
 - **Provider sign-ins.** A server made since #15846 has the folder `provider-homes` in its user
   data. At each start, `LocalServers` gives the child its own `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and
   `GROK_HOME` there, so its default provider account is its own: a sign-in or a sign-out on one

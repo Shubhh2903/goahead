@@ -489,7 +489,8 @@ and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers 
 gate, so a client can always read the update instruction. A protocol 10 compatibility answer has the
 two lists, and a client expands it (`decodeTeamProtocolSupportExpanded`). The desktop client and the
 web client speak 10. The mobile workspace speaks 10 too, for `server-safe-mode-v1`, and keeps 9 for
-a host of protocols 1-9. The mobile share extension stays on 9. The
+a host of protocols 1-9. The mobile share extension accepts the same range (`TEAM_WEB_CLIENT_PROTOCOL`,
+3 to 10) and negotiates the same way. The
 `agent-event-scope` message has no length limit and always sends the full list.
 
 All WebRTC frames of protocols 1 to 10 use one framing (`webrtc-framing.ts`; the names keep the
@@ -533,14 +534,18 @@ the team file without a write, so members sign in with their sessions and the We
 (`TeamWebRtcHostGateway`) works as before. It answers:
 
 - `/v1/compatibility`, above the gate: protocol 10 only. A client of protocols 1-9 reads that it must
-  update. A protocol 10 client reads the optional capability `server-safe-mode-v1` and no other.
+  update. A protocol 10 client reads the optional capability `server-safe-mode-v1`, and `server-low-disk-v1`
+  when the disk is the reason.
 - `GET /v1/server/safe-mode`, for each signed-in member of any role: the reason word
   (`newer_database` or `start_failed`), the app version and the time. No path, no error text, no
   secret.
+- `GET /v1/server/safe-mode/low-disk`, with the optional capability `server-low-disk-v1`, only when the
+  server stopped because its disk has too little space for a database upgrade. It has the bytes to free,
+  the app version and the time. For an older client, the reason word is then `start_failed`.
 - Each other request: 426 `client_update_required` below protocol 10, else 503 `server_safe_mode`.
   The events socket gets 503.
 
-The normal `TeamApiServer` never serves `server-safe-mode-v1`. A client that reads it reads the
+The normal `TeamApiServer` never serves `server-safe-mode-v1` or `server-low-disk-v1`. A client that reads it reads the
 reason once and shows it with a translated sentence: the desktop as the `server_safe_mode` issue on
 `RemoteCompatibilityScreen`, the web client on its incompatible-host screen, and mobile as the
 connection error. There is no action: a newer release fixes it, through the normal update path of
@@ -760,6 +765,40 @@ The host checks access before it counts. An item has identifiers and times only:
 path or mail. Approvals for the person at the host computer are never in it. If one source fails, its counts
 are `null` and `complete` is false. A cursor belongs to one member, server and filter. If the list changed,
 the host returns the first page with `restarted`. `src/backend/decision-inbox.ts` makes the page.
+
+There is no separate event for this list. A client reads the list again after an event that
+`mayChangeDecisions` accepts, after a reconnect and when the app comes to the foreground. These events
+already obey agent access. `workflows-changed` goes to each member with `workflows-v1`. It has the workflow
+ID and, for a member who can see the agent that made the change, the agent ID. It does not say that a
+decision exists. A client joins a burst of events into one read.
+
+The desktop and the web client use the same controller, `src/renderer/src/features/decisions/decisions-controller.ts`,
+with a port for each (`decisions-port.ts` and `web-client/web-decisions.ts`). It keeps the list in memory only, for one
+server and one account, and clears it on disconnect, access loss and sign-out. `decision-review.ts` opens the source of
+a request. If the source is gone, it goes back to the list; it never opens a different chat or run.
+
+The optional `report-evidence-v1` capability (protocol 10 only) adds `POST /v1/report-evidence/list` and
+`POST /v1/report-evidence/passage`. A client sends a report attachment ID and an opaque claim ID, never a path. The
+host checks the access to the agent that made the report first. The list returns the claims that the agent registered
+and the origin chat or thread. It is empty for a report with no evidence and for a report that the member may not
+read. The passage read opens the current source file and returns `passage-found`, `source-changed`, `unverified` or
+`unavailable`. `passage-found` says that the file bytes are the same and the passage is on its lines; it does not say
+that the claim is true. A deleted, missing or restricted source always gives `unavailable`, with no file name.
+`src/backend/report-evidence.ts` makes and reads the anchors. They are in `.openbot-report-evidence.json` beside the
+stored report copy, with positions and digests and no source text. File reads and folder lists refuse that file.
+
+The optional `mission-control-v1` capability (protocol 10 only) adds `POST /v1/mission-control/summary`,
+a read of the activity of one server. The client sends an IANA `timeZone` and, for a page, `section`,
+`cursor` and `limit` (25 at most). Without `section`, the reply has five rows of each section. The day goes
+from local midnight to the next local midnight, end exclusive, on the host clock. `activeAgents` counts each
+agent once. Queued tasks are not active and closed tasks are not results. A routine result shows the time
+that the routine was scheduled for, not the time that it ended. A task result shows the last update of the task
+and is not limited to the day. If a source fails, `failedSources` names it, its sections have
+`complete: false` and its counts are `null`. A section that the client has no capability for is absent.
+`recentOnly` says that the section can miss older runs of the day: the host reads the newest 100 runs of a
+workflow and the newest 200 runs of a routine. The host checks access on each request. A cursor belongs to
+one member, server, section, time zone and day. The reply has titles, identifiers, states and times only.
+Decisions and the calendar stay separate reads. `src/backend/mission-control.ts` makes the summary.
 
 The optional `routine-calendar-pages-v1` capability (protocol 10 only) adds
 `POST /v1/routine-calendar/page`. The client sends `from`, `to`, `kind`, an optional IANA `timeZone`

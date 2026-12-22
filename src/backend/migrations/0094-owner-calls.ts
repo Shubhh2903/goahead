@@ -36,7 +36,7 @@ export const OWNER_CALL_TABLES_AFTER_MIGRATION: Record<string, never[]> = {
 };
 
 export const migration: OpenBotMigration = {
-  version: 93,
+  version: 94,
   name: "owner-calls",
   up: (db) => db.exec(OWNER_CALLS_SCHEMA_SQL),
 };

@@ -237,6 +237,9 @@ type TeamApiAgentMethods = Pick<
   | "pendingPrompts"
   | "attentionQueue"
   | "pendingDecisions"
+  | "listReportEvidence"
+  | "readReportPassage"
+  | "missionReads"
   | "respondToPrompt"
   | "respondToApproval"
   | "respondToMediaApproval"
@@ -517,8 +520,13 @@ export type TeamApiWorkflows = Pick<
   | "removeQueued"
   | "clearQueue"
   | "stepSettings"
+  | "cases"
+  | "saveCase"
+  | "removeCase"
+  | "evaluateCases"
   | "workflowOf"
   | "approvalWaits"
+  | "runActivity"
   | "githubHistory"
   | "githubLastEvent"
   | "keepPicture"
@@ -816,6 +824,7 @@ export type TeamApiAgentAccess = Pick<AgentAccessStore, "copyAgent" | "get" | "l
 export type TeamApiServerAudit = Pick<ServerAuditStore, "read">;
 
 export interface TeamApiOptions {
+  passwordOwner?: boolean | undefined;
   onMemberUse?: ((memberId: string, client: TeamClientUseKind | undefined) => void) | undefined;
   onClientMessage?: ((client: TeamClientUseKind) => void) | undefined;
   events?: HostEventsApi | undefined;

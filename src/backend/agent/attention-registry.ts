@@ -2388,6 +2388,7 @@ export class AttentionRegistry {
               ? browserTakeoverError(error.message)
               : browserTakeoverError(),
           );
+          this.#emit({ type: "browser-takeover-resolved", requestId, agentId });
           this.#emitRuntimeSnapshot();
         }
       }

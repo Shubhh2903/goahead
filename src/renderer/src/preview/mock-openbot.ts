@@ -321,6 +321,7 @@ import { createMockHostedServers } from "./mock-hosted-servers";
 import { createMockLicense } from "./mock-license";
 import { createMockLinkAccount } from "./mock-link-account";
 import { createMockMessaging } from "./mock-messaging";
+import { mockMissionControl } from "./mock-mission-control";
 import { createMockNearWallet } from "./mock-near-wallet";
 import { createMockNotificationRules } from "./mock-notification-rules";
 import { createMockOnePasswordConnector } from "./mock-onepassword-connector";
@@ -328,6 +329,7 @@ import { mockOwnerCalls } from "./mock-owner-calls";
 import { createMockPasswordManagers } from "./mock-password-managers";
 import { createMockProviderRuntimes, type MockProviderRuntimeOptions } from "./mock-provider-runtimes";
 import { createMockReferral } from "./mock-referral";
+import { mockReportEvidenceList, mockReportPassage } from "./mock-report-evidence";
 import { mockRoutineCalendar } from "./mock-routine-calendar";
 import { createMockRoutineFeed } from "./mock-routine-feed";
 import { mockRoutineFlows } from "./mock-routine-flows";
@@ -1799,7 +1801,21 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         complete: true,
         observedAt: new Date().toISOString(),
       }),
+      takePending: async () => null,
+      openInMainWindow: async () => undefined,
+      onOpen: (listener) => {
+        void listener;
+        return () => undefined;
+      },
     },
+    reportEvidence: {
+      list: async ({ attachmentId }) => mockReportEvidenceList(attachmentId, agents[0]?.id ?? ""),
+      passage: async (input) => mockReportPassage(input),
+    },
+    missionControl: mockMissionControl(
+      () => agents.map((agent) => agent.id),
+      (agentId) => taskList(agentId).tasks,
+    ),
     backgroundProcesses: {
       list: async () => clone(backgroundProcesses),
       stop: async (id) => {

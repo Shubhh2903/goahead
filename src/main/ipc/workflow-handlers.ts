@@ -24,6 +24,10 @@ import {
 } from "@openbot/contracts/team-protocol/workflow-folders-v1";
 import { decodeWorkflowSpotInput, type WorkflowSpotInput } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import {
+  WORKFLOW_REGRESSION_CASES_CAPABILITY,
+  WORKFLOW_REGRESSION_CASES_ROUTES,
+} from "@openbot/contracts/team-protocol/workflow-regression-cases-v1";
+import {
   WORKFLOWS_CONCURRENCY_CAPABILITY,
   WORKFLOWS_CONCURRENCY_ROUTES,
 } from "@openbot/contracts/team-protocol/workflows-concurrency-v1";
@@ -85,6 +89,10 @@ import {
   decodeRemoteMediaServiceAccounts,
   decodeRemoteMediaServiceCredits,
   decodeRemoteWorkflowBuilderSession,
+  decodeRemoteWorkflowCaseEvaluation,
+  decodeRemoteWorkflowCaseRemoved,
+  decodeRemoteWorkflowCaseSaved,
+  decodeRemoteWorkflowCases,
   decodeRemoteWorkflowDetail,
   decodeRemoteWorkflowFileExport,
   decodeRemoteWorkflowGitHubCatalog,
@@ -134,11 +142,14 @@ import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 import {
   parseCreateWorkflow,
   parseDecideWorkflowStep,
+  parseEvaluateWorkflowCases,
+  parseRemoveWorkflowCase,
   parseRemoveWorkflowQueued,
   parseRenameWorkflow,
   parseRetryWorkflowStep,
   parseRunWorkflowQueued,
   parseRunWorkflowStep,
+  parseSaveWorkflowCase,
   parseSaveWorkflowGraph,
   parseSetWorkflowConcurrency,
   parseSetWorkflowPaused,
@@ -171,6 +182,7 @@ interface WorkflowRemoteServers {
       | typeof WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_CAPABILITY
       | typeof WORKFLOWS_MEDIA_SERVICE_ACCOUNT_CAPABILITY
       | typeof WORKFLOWS_STEP_SETTINGS_CAPABILITY
+      | typeof WORKFLOW_REGRESSION_CASES_CAPABILITY
       | typeof WORKFLOWS_PAUSE_CAPABILITY
       | typeof WORKFLOWS_CONCURRENCY_CAPABILITY
       | typeof WORKFLOWS_PORTABLE_CAPABILITY
@@ -242,6 +254,11 @@ export function workflowIpcHandlers({
     body: unknown,
   ): Promise<T> {
     if (!remoteServers.supportsCapability(serverId, WORKFLOWS_CONCURRENCY_CAPABILITY))
+      throw new Error(sourceText("error.workflow.serverTooOld"));
+    return remote(serverId, path, decoder, body);
+  }
+  function remoteCases<T>(serverId: string, path: string, decoder: ResponseDecoder<T>, body: unknown): Promise<T> {
+    if (!remoteServers.supportsCapability(serverId, WORKFLOW_REGRESSION_CASES_CAPABILITY))
       throw new Error(sourceText("error.workflow.serverTooOld"));
     return remote(serverId, path, decoder, body);
   }
@@ -439,6 +456,26 @@ export function workflowIpcHandlers({
             throw new Error(sourceText("error.workflow.serverTooOld"));
           return remote(serverId, WORKFLOWS_STEP_SETTINGS_ROUTES.read, decodeRemoteWorkflowStepSettings, { stepId });
         },
+      }),
+      cases: scopedHandler(parseWorkflowId, {
+        local: (workflowId) => runCauseEffect(workflows.cases(workflowId)),
+        remote: (workflowId, serverId) =>
+          remoteCases(serverId, WORKFLOW_REGRESSION_CASES_ROUTES.list, decodeRemoteWorkflowCases, { workflowId }),
+      }),
+      saveCase: scopedHandler(parseSaveWorkflowCase, {
+        local: (input) => runCauseEffect(workflows.saveCase(input)),
+        remote: (input, serverId) =>
+          remoteCases(serverId, WORKFLOW_REGRESSION_CASES_ROUTES.save, decodeRemoteWorkflowCaseSaved, input),
+      }),
+      removeCase: scopedHandler(parseRemoveWorkflowCase, {
+        local: (input) => runCauseEffect(workflows.removeCase(input)),
+        remote: (input, serverId) =>
+          remoteCases(serverId, WORKFLOW_REGRESSION_CASES_ROUTES.remove, decodeRemoteWorkflowCaseRemoved, input),
+      }),
+      evaluateCases: scopedHandler(parseEvaluateWorkflowCases, {
+        local: (input) => runCauseEffect(workflows.evaluateCases(input)),
+        remote: (input, serverId) =>
+          remoteCases(serverId, WORKFLOW_REGRESSION_CASES_ROUTES.evaluate, decodeRemoteWorkflowCaseEvaluation, input),
       }),
       rotateWebhookSecret: scopedHandler(parseWorkflowTrigger, {
         local: (input) => runCauseEffect(events.rotateWorkflowSecret(input)),

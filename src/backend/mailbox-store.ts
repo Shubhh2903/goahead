@@ -45,6 +45,7 @@ import {
   AttachmentFiles,
   type ExportedAttachmentFile,
   type GeneratedAttachmentSource,
+  reportEvidenceSidecarPath,
   type StoredAttachment,
   type StoredDraft,
   type StoredGeneratedAttachment,
@@ -218,6 +219,11 @@ export interface TaskWork {
   queuedMessages: Array<{ deliveryId: string; text: string; createdAt: string }>;
   queue: QueueDelivery[];
   active: boolean;
+}
+
+export interface TaskActivity {
+  active: boolean;
+  queued: boolean;
 }
 
 function waitsForPlanContinuation(delivery: StoredDelivery): boolean {
@@ -1512,6 +1518,22 @@ export class MailboxStore {
         return [];
       return [{ deliveryId: delivery.id, text: message.text, createdAt: message.createdAt }];
     });
+  }
+
+  taskActivity(agentId: string): Map<string, TaskActivity> {
+    const activity = new Map<string, TaskActivity>();
+    const open = this.#openDeliveriesOf(agentId);
+    if (open.length === 0) return activity;
+    const messages = this.#messagesById();
+    for (const delivery of open) {
+      const taskId = this.#taskIdOf(delivery, messages);
+      if (!taskId || waitsForPlanContinuation(delivery)) continue;
+      const known = activity.get(taskId) ?? { active: false, queued: false };
+      if (delivery.status === "queued") known.queued = true;
+      else known.active = true;
+      activity.set(taskId, known);
+    }
+    return activity;
   }
 
   taskWork(agentId: string): Map<string, TaskWork> {
@@ -4449,6 +4471,19 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
+  generatedReport = Effect.fn("MailboxStore.generatedReport")(function* (
+    this: MailboxStore,
+    id: string,
+  ): Effect.fn.Return<{ path: string; sha256: string; agentId: string; threadId: string } | null, StoredStateFailure> {
+    const attachment = this.#state.generatedAttachments.find(
+      (candidate) => candidate.id === id && !candidate.deletedAt,
+    );
+    if (!attachment?.ownerAgentId || !attachment.ownerThreadId) return null;
+    const { ownerAgentId: agentId, ownerThreadId: threadId, sha256 } = attachment;
+    const resolved = yield* this.#files.resolveTransfer(attachment).pipe(toStoredStateFailure);
+    return resolved ? { path: resolved.path, sha256, agentId, threadId } : null;
+  }).bind(this);
+
   #storedFile(id: string, includeDeleted = false): IndexedFile | undefined {
     const matches = (file: IndexedFile) => includeDeleted || !file.attachment.deletedAt;
     this.#keptMessageFiles = extendKeptIndex(
@@ -4530,7 +4565,9 @@ export class MailboxStore {
       const deletions: string[] = [];
       for (const path of new Set(targets.map((target) => target.path))) {
         const managed = inUse.has(path) ? null : managedPaths.get(path);
-        if (managed) deletions.push(managed);
+        if (!managed) continue;
+        deletions.push(managed);
+        if (this.#files.generatedRootForPath(path)) deletions.push(reportEvidenceSidecarPath(managed));
       }
       try {
         this.#persist("mailbox.file-deleted", `mailbox:file-deleted:${randomUUID()}`, deletions);
