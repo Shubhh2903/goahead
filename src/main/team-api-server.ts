@@ -573,6 +573,7 @@ import type {
 } from "./team-api/dependencies";
 import { seesEveryMailbox, singleMailboxSync } from "./team-api/email-single-mailbox";
 import { HttpError } from "./team-api/http-error";
+import { isDirectLoopbackRequest, passwordAccessRefused } from "./team-api/password-access";
 import {
   hiddenAgentView,
   hiddenProviderAgentIds,
@@ -1697,17 +1698,8 @@ export class TeamApiServer {
       }
       if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.server) {
         const body = await readJson(request);
-        const username = stringField(body, "username", false, 64);
-        this.#assertRateLimit(request, username);
-        const result = await runCauseEffect(
-          this.#options.store.acceptInvite(
-            stringField(body, "inviteToken", false, INPUT_LIMITS.identifier),
-            username,
-            stringField(body, "password", false, 256),
-          ),
-        );
-        this.#clearRateLimit(request, username);
-        return this.#json(response, 201, result);
+        this.#assertRateLimit(request, stringField(body, "username", false, 64));
+        throw passwordAccessRefused();
       }
       if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.account) {
         const body = await readJson(request);
@@ -1729,6 +1721,7 @@ export class TeamApiServer {
         const body = await readJson(request);
         const username = stringField(body, "username", false, 64);
         this.#assertRateLimit(request, username);
+        if (!this.#acceptsOwnerSecret(request, username)) throw passwordAccessRefused();
         const result = await runCauseEffect(
           this.#options.store.login(username, stringField(body, "password", false, 256)),
         );
@@ -2318,6 +2311,15 @@ export class TeamApiServer {
     const identity = this.#options.store.getIdentity();
     if (!identity || !this.#options.redeemCentralTicket) return null;
     return runCauseEffect(this.#options.redeemCentralTicket(accountTicket, identity.serverId));
+  }
+
+  #acceptsOwnerSecret(request: IncomingMessage, username: string): boolean {
+    return (
+      this.#options.passwordOwner === true &&
+      this.#port !== null &&
+      isDirectLoopbackRequest(request, this.#port) &&
+      this.#options.store.isOwnerUsername(username)
+    );
   }
 
   #rateLimitKey(request: IncomingMessage, subject: string): string {

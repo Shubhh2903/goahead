@@ -65,6 +65,7 @@ import { decodeCentralAuthUser } from "../src/main/central-auth-records";
 import type { TeamApiAgentAccess, TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { TeamApiServer } from "../src/main/team-api-server";
 import { TeamStore } from "../src/main/team-store";
+import { passwordSignIn } from "./password-fixtures";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mobile-server-sync-e2e");
@@ -476,7 +477,7 @@ async function call(
 }
 
 async function login(): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: OWNER });
+  const response = await passwordSignIn(team, OWNER);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   return text(record(response.body, "login").sessionToken, "session token");
 }

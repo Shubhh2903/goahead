@@ -55,6 +55,7 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../src/backend/storage-usage";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { passwordJoin, passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-access-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -374,7 +375,7 @@ function auditLines(log: ServerAuditLog): string[] {
 }
 
 async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
+  const response = await passwordSignIn(current().team, credentials);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   return text(record(response.body, "login").sessionToken, "session token");
 }
@@ -516,9 +517,7 @@ try {
       const ops = await create("Ops");
       const general = await create("General");
       const invite = await runCauseEffect(team.createInvite("member"));
-      const joined = await call("POST", TEAM_API_ROUTES.join.server, {
-        body: { inviteToken: invite.token, ...MEMBER },
-      });
+      const joined = await passwordJoin(current().team, { inviteToken: invite.token, ...MEMBER });
       assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
       const memberId = team.listMembers().find((member) => member.username === MEMBER.username)?.id;
       assert.ok(memberId, "The member is not in the team.");

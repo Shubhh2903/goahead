@@ -15,7 +15,6 @@ import {
 } from "@openbot/contracts/ipc";
 import { mcpAccountFragment } from "@openbot/contracts/mcp-accounts";
 import { MCP_SIGN_IN_RETURN_CLIENTS, MCP_SIGN_IN_RETURN_URLS } from "@openbot/contracts/mcp-sign-in-return";
-import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
 import {
   MCP_MEMBER_ACCESS_CAPABILITY,
@@ -50,6 +49,7 @@ import { McpServerStore } from "../src/backend/mcp-server-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { TeamApiBrowser, TeamApiMcpSignIns, TeamApiSignInRelay } from "../src/main/team-api/dependencies";
+import { passwordJoin, passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/mcp-member-access-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -330,7 +330,7 @@ async function call(
 }
 
 async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
+  const response = await passwordSignIn(current().team, credentials);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   const body = response.body;
   assert.ok(typeof body === "object" && body !== null && "sessionToken" in body);
@@ -396,7 +396,7 @@ try {
   const ownerToken = await login(OWNER);
   const memberToken = await step("setup: an owner and a member sign in", async () => {
     const invite = await runCauseEffect(current().team.createInvite("member"));
-    const joined = await call("POST", TEAM_API_ROUTES.join.server, { body: { inviteToken: invite.token, ...MEMBER } });
+    const joined = await passwordJoin(current().team, { inviteToken: invite.token, ...MEMBER });
     assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
     return login(MEMBER);
   });

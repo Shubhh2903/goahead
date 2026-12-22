@@ -4278,6 +4278,7 @@ try {
   fakeAgents.followUps = followUps;
   server = new TeamApiServer({
     appVersion: APP_VERSION,
+    passwordOwner: true,
     email: hostEmailService,
     agentCount: () => hostAgentCount,
     onMemberUse: (memberId, client) => reportMemberUse(memberId, client),
@@ -5169,20 +5170,23 @@ try {
   const adminInvite = await runCauseEffect(store.createInvite("admin"));
   const memberInvite = await runCauseEffect(store.createInvite("member"));
   const ADA_PASSWORD = "ada-password-e2e-1";
-  const adaJoin = await call("POST", TEAM_API_ROUTES.join.server, {
+  const wireJoin = await call("POST", TEAM_API_ROUTES.join.server, {
     json: { inviteToken: adminInvite.token, username: "ada", password: ADA_PASSWORD },
   });
-  const adaToken = field(adaJoin.body, "sessionToken");
-  const adaId = field(adaJoin.body, "member", "id");
   check(
-    "join with an admin invitation gives 201 and an admin session",
-    adaJoin.status === 201 && typeof adaToken === "string" && field(adaJoin.body, "member", "role") === "admin",
-    { status: adaJoin.status, role: field(adaJoin.body, "member", "role") },
+    "a join with a password is refused and keeps the invitation",
+    errorIs(wireJoin, 403, sourceText("error.team.signInRequired")) &&
+      store.listMembers().length === 1 &&
+      store.listInvites().every((invite) => invite.usedAt === null),
+    summary(wireJoin),
   );
-  assert.ok(typeof adaToken === "string" && typeof adaId === "string", "ada did not join.");
+  const adaJoin = await runCauseEffect(store.acceptInvite(adminInvite.token, "ada", ADA_PASSWORD));
+  const adaToken = adaJoin.sessionToken;
+  const adaId = adaJoin.member.id;
+  assert.equal(adaJoin.member.role, "admin");
 
-  const reuse = await call("POST", TEAM_API_ROUTES.join.server, {
-    json: { inviteToken: adminInvite.token, username: "ada2", password: ADA_PASSWORD },
+  const reuse = await call("POST", TEAM_API_ROUTES.join.account, {
+    json: { inviteToken: adminInvite.token, accountTicket: "ticket-bob" },
   });
   check(
     "a used invitation is refused with inviteInvalid",
@@ -5263,8 +5267,8 @@ try {
   }
 
   const seatInvite = await runCauseEffect(store.createInvite("member"));
-  const fourth = await call("POST", TEAM_API_ROUTES.join.server, {
-    json: { inviteToken: seatInvite.token, username: "carol", password: "carol-password-e2e" },
+  const fourth = await call("POST", TEAM_API_ROUTES.join.account, {
+    json: { inviteToken: seatInvite.token, accountTicket: "ticket-stranger" },
   });
   check(
     "a fourth member is refused with memberLimit",
@@ -5290,14 +5294,33 @@ try {
         field(blocked.body, "sessionToken") === undefined,
       { results, blocked: summary(blocked) },
     );
-    const otherUser = await call("POST", TEAM_API_ROUTES.auth.login, {
+    const refused = sourceText("error.team.signInRequired");
+    const knownMember = await call("POST", TEAM_API_ROUTES.auth.login, {
       json: { username: "ada", password: ADA_PASSWORD },
     });
+    const wrongPassword = await call("POST", TEAM_API_ROUTES.auth.login, {
+      json: { username: "ada", password: "not-the-ada-password" },
+    });
+    const unknownMember = await call("POST", TEAM_API_ROUTES.auth.login, {
+      json: { username: "nobody", password: ADA_PASSWORD },
+    });
     check(
-      "the limit of one user name does not block another user name",
-      otherUser.status === 200 && typeof field(otherUser.body, "sessionToken") === "string",
-      { status: otherUser.status },
+      "a person with a password, a wrong password and an unknown person get the same refusal",
+      [knownMember, wrongPassword, unknownMember].every((reply) => errorIs(reply, 403, refused)) &&
+        new Set([knownMember.text, wrongPassword.text, unknownMember.text]).size === 1,
+      [knownMember, wrongPassword, unknownMember].map(summary),
     );
+    const passwordChange = await call("POST", TEAM_API_ROUTES.auth.password, {
+      token: adaToken,
+      json: { currentPassword: ADA_PASSWORD, newPassword: "another-ada-password" },
+    });
+    const afterPasswordChange = await call("GET", TEAM_API_ROUTES.me, { token: adaToken });
+    check(
+      "a password change is refused and the session stays",
+      errorIs(passwordChange, 403, refused) && afterPasswordChange.status === 200,
+      { change: summary(passwordChange), me: afterPasswordChange.status },
+    );
+    const { sessionToken: adaSecond } = await runCauseEffect(store.login("ada", ADA_PASSWORD));
     clock += 15 * 60 * 1_000 + 1;
     const afterWindow = await call("POST", TEAM_API_ROUTES.auth.login, {
       json: { username: "owner", password: OWNER_PASSWORD },
@@ -5308,8 +5331,6 @@ try {
       { status: afterWindow.status },
     );
 
-    const adaSecond = field(otherUser.body, "sessionToken");
-    assert.ok(typeof adaSecond === "string", "ada has no second session.");
     const adaSecondSession = store.authenticateSession(adaSecond)?.sessionId;
     const logout = await call("POST", TEAM_API_ROUTES.auth.logout, { token: adaSecond, json: {} });
     const afterLogout = await call("GET", TEAM_API_ROUTES.me, { token: adaSecond });
@@ -26042,15 +26063,7 @@ try {
         text(resultOverDrop) === "after the drop",
       [hostSawBobDrop, keptOverDrop, bobBack.events, summary(answeredOverDrop), resultOverDrop],
     );
-    const adaChrome = field(
-      (
-        await call("POST", TEAM_API_ROUTES.auth.login, {
-          json: { username: "ada", password: ADA_PASSWORD },
-        })
-      ).body,
-      "sessionToken",
-    );
-    assert.ok(typeof adaChrome === "string", "ada has no Chrome session.");
+    const { sessionToken: adaChrome } = await runCauseEffect(store.login("ada", ADA_PASSWORD));
     const adaChromeSocket = await openChromeSocket(adaChrome, [CLIENT_BROWSER_CAPABILITY]);
     const adaShared = await call("POST", CLIENT_BROWSER_ROUTES.presence, {
       token: adaChrome,

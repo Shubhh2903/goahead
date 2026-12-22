@@ -33,6 +33,7 @@ import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { WorkflowsHandle } from "../src/backend/workflows/workflows";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { completeLines } from "./complete-lines";
+import { passwordJoin, passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-builder-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -364,7 +365,7 @@ function asTask(body: unknown): AgentTask {
 }
 
 async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
+  const response = await passwordSignIn(team, credentials);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   assert.ok(isDynamicRecord(response.body) && typeof response.body.sessionToken === "string", "No session token.");
   return response.body.sessionToken;
@@ -484,9 +485,7 @@ try {
 
   const ids = await step("setup: an owner, a member, one agent and two workflows", async () => {
     const invite = await runCauseEffect(team.createInvite("member"));
-    const joined = await call("POST", TEAM_API_ROUTES.join.server, {
-      body: { inviteToken: invite.token, ...MEMBER },
-    });
+    const joined = await passwordJoin(team, { inviteToken: invite.token, ...MEMBER });
     assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
     const helper = await runCauseEffect(
       agents.createAgentProfile({ name: "Helper", description: "Helper", avatarSeed: "helper", avatarHue: null }),

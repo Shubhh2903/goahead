@@ -34,6 +34,7 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/turn-started-at-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -127,6 +128,7 @@ const teamBrowser: TeamApiBrowser = {
 };
 
 interface Host {
+  team: InstanceType<typeof TeamStore>;
   database: OpenBotDatabase;
   agents: AgentService;
   mailbox: MailboxStore;
@@ -161,7 +163,7 @@ async function startHost(): Promise<Host> {
     appVersion: HOST_VERSION,
   });
   const port = await Effect.runPromise(server.start());
-  return { database, agents, mailbox, server, port };
+  return { team, database, agents, mailbox, server, port };
 }
 
 async function stopHost(): Promise<void> {
@@ -202,7 +204,7 @@ async function call(
 }
 
 async function login(): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: OWNER });
+  const response = await passwordSignIn(current().team, OWNER);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   assert.ok(isDynamicRecord(response.body) && typeof response.body.sessionToken === "string");
   return response.body.sessionToken;

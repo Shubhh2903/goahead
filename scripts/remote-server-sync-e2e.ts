@@ -23,7 +23,7 @@ import {
   type SidebarPinsSnapshot,
   type WorkflowSummary,
 } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
   TEAM_APP_VERSION_HEADER,
@@ -394,11 +394,6 @@ async function wire<Result>(
   const text = await response.text();
   assert.ok(response.ok, `${path} failed: ${text}`);
   return decode(text ? JSON.parse(text) : null);
-}
-
-function decodeSessionToken(value: unknown): string {
-  assert.ok(isDynamicRecord(value) && isString(value.sessionToken), "The login returned no session.");
-  return value.sessionToken;
 }
 
 function recordSync(manager: Manager): SyncServerMessage[] {
@@ -945,7 +940,7 @@ try {
       });
       hostPort = await Effect.runPromise(server.start());
       const proxyPort = await listen();
-      const token = await wire("/v1/auth/login", { method: "POST", body: OWNER }, decodeSessionToken);
+      const { sessionToken: token } = await runCauseEffect(team.login(OWNER.username, OWNER.password));
       const manager = await joinedManager("remote-servers.json", proxyPort, token);
       const received = recordSync(manager);
       const forwarders = createRendererForwarders({

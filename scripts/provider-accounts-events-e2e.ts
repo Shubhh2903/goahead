@@ -56,6 +56,7 @@ import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { ProviderAccountsHost } from "../src/main/provider-accounts-host";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { createAccountReloads } from "../src/renderer/src/features/agents/host-account-reloads";
+import { passwordJoin, passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-accounts-events-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -559,12 +560,9 @@ function lastParts(client: EventClient): ProviderAccountsReload | null {
 let clients: EventClient[] = [];
 
 try {
-  const ownerToken = sessionToken(await call(TEAM_API_ROUTES.auth.login, OWNER), "Owner sign-in");
+  const ownerToken = sessionToken(await passwordSignIn(team, OWNER), "Owner sign-in");
   const invite = await runCauseEffect(team.createInvite("member"));
-  const memberToken = sessionToken(
-    await call(TEAM_API_ROUTES.join.server, { inviteToken: invite.token, ...MEMBER }),
-    "Member join",
-  );
+  const memberToken = sessionToken(await passwordJoin(team, { inviteToken: invite.token, ...MEMBER }), "Member join");
   const older = await openEvents("admin-older", ownerToken, []);
   const member = await openEvents("member-current", memberToken, [PROVIDER_ACCOUNTS_EVENTS_CAPABILITY]);
   clients = [older, member];

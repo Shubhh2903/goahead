@@ -32,6 +32,7 @@ import { WorkflowStore } from "../src/backend/workflows/workflow-store";
 import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-triggers";
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { passwordJoin, passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-concurrency-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -328,7 +329,7 @@ async function refused(path: string, token: string, body: unknown, status: numbe
 }
 
 async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call(TEAM_API_ROUTES.auth.login, { body: credentials });
+  const response = await passwordSignIn(current().team, credentials);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   return text(record(response.body, "login").sessionToken, "session token");
 }
@@ -432,7 +433,7 @@ try {
     const chatter = await create("Chatter");
     const closed = await create("Closed");
     const invite = await runCauseEffect(team.createInvite("member"));
-    const joined = await call(TEAM_API_ROUTES.join.server, { body: { inviteToken: invite.token, ...MEMBER } });
+    const joined = await passwordJoin(current().team, { inviteToken: invite.token, ...MEMBER });
     assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
     const member = await login(MEMBER);
     await setLevels(owner, { [viewer]: "view", [chatter]: "chat", [closed]: "none" });

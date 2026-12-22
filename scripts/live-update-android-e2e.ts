@@ -40,6 +40,7 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { LiveActivityPushService } from "../src/main/live-activity-push";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/live-update-android-e2e");
 const APP_VERSION = "0.0.0-e2e";
@@ -339,7 +340,7 @@ try {
         ports.push(await Effect.runPromise(server.start()));
       }
       const [port = 0, iosOnlyPort = 0] = ports;
-      const login = await wire(port, { method: "POST", path: "/v1/auth/login", body: OWNER });
+      const login = await passwordSignIn(team, OWNER);
       assert.equal(login.status, 200, `Login failed: ${JSON.stringify(login.body)}`);
       assert.ok(isDynamicRecord(login.body) && typeof login.body.sessionToken === "string");
       return { port, iosOnlyPort, token: login.body.sessionToken };
