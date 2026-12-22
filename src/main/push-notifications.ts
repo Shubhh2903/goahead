@@ -12,6 +12,7 @@ import {
 import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
 import {
   type AndroidNotificationRelayPush,
+  NOTIFICATION_LIFETIME_SECONDS,
   NOTIFICATION_SEALED_LIMIT,
   type NotificationRelayPush,
   type NotificationSound,
@@ -19,6 +20,7 @@ import {
 import { TEAM_CHANNEL_ATTENTION_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/notification-rules-v1";
+import { OWNER_CALLS_CAPABILITY } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/push-notification-threads-v1";
 import { PUSH_NOTIFICATION_VOICE_CALL_QUIET_MS } from "@openbot/contracts/team-protocol/push-notification-voice-call-v1";
 import { PUSH_NOTIFICATION_WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/push-notification-workflows-v1";
@@ -664,6 +666,32 @@ export class PushNotificationService {
     }
   });
 
+  ownerCallRing(call: { ownerMemberId: string; agentId: string; threadId: string; expiresAt: string }): void {
+    const now = this.#now();
+    for (const registration of this.#registrations.values()) {
+      const { stored } = registration;
+      if (stored.memberId !== call.ownerMemberId || !registration.capabilities.has(OWNER_CALLS_CAPABILITY)) continue;
+      if (stored.platform !== "android" && stored.value.token === null) continue;
+      if (!stored.value.away && registration.connected) continue;
+      if (stored.value.mutedUntil !== null && stored.value.mutedUntil * 1_000 > now) continue;
+      if (!this.#options.memberActive(stored.memberId)) continue;
+      const translate = translateFor(resolveLocale("system", stored.value.locale));
+      const body = translate("notification.ownerCall.body");
+      const content: PushNotificationContent = {
+        serverId: stored.value.serverId,
+        agentId: call.agentId,
+        threadId: call.threadId,
+        kind: "call",
+        title: translate("notification.ownerCall.title"),
+        body,
+      };
+      const expiresAt = Math.floor(Date.parse(call.expiresAt) / 1_000);
+      Effect.runFork(
+        this.#send(registration, content, body, expiresAt).pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
+      );
+    }
+  }
+
   #reaches(
     registration: Registration,
     received: PushNotice,
@@ -735,6 +763,7 @@ export class PushNotificationService {
     registration: Registration,
     content: PushNotificationContent,
     shortBody: string,
+    expiresAt?: number,
   ) {
     const { stored, keys } = registration;
     const seal = (notice: PushNotificationContent) => {
@@ -747,7 +776,7 @@ export class PushNotificationService {
     if (sealed.length > NOTIFICATION_SEALED_LIMIT) {
       sealed = seal({ ...destination, title: title.slice(0, 64), body: shortBody });
     }
-    const request = relayRequest(stored, sealed, Math.floor(this.#now() / 1_000));
+    const request = relayRequest(stored, sealed, Math.floor(this.#now() / 1_000), expiresAt);
     if (!request) return;
     for (let attempt = 0; ; attempt += 1) {
       const result = yield* Effect.result(this.#options.send(request));
@@ -892,16 +921,24 @@ function relayRequest(
   stored: StoredPushRegistration,
   sealed: string,
   timestamp: number,
+  expiresAt?: number,
 ): NotificationRelayRequest | null {
   const { sessionId, value } = stored;
   const sound = soundOf(value);
+  const expiry =
+    expiresAt === undefined
+      ? {}
+      : { expiresAt: Math.min(Math.max(expiresAt, timestamp), timestamp + NOTIFICATION_LIFETIME_SECONDS) };
   if (stored.platform === "android") {
-    return { platform: "android", push: { token: stored.value.token, sessionId, sealed, sound, timestamp } };
+    return { platform: "android", push: { token: stored.value.token, sessionId, sealed, sound, timestamp, ...expiry } };
   }
   const { token, environment, locale } = stored.value;
   if (token === null) return null;
   const fallbackBody = mobileTranslateFor(resolveLocale("system", locale))("mobile.app.notification.unreadable");
-  return { platform: "ios", push: { token, environment, sessionId, sealed, sound, timestamp, fallbackBody } };
+  return {
+    platform: "ios",
+    push: { token, environment, sessionId, sealed, sound, timestamp, fallbackBody, ...expiry },
+  };
 }
 
 function heldEventUnseen(

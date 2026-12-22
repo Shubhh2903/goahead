@@ -248,6 +248,7 @@ import {
 } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/onepassword-connector-v1";
 import { OPENBOT_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
+import { OWNER_CALLS_CAPABILITY } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@openbot/contracts/team-protocol/password-managers-v1";
 import { ASSISTANCE_CAPABILITY } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { PROVIDER_ACCOUNT_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-models-v1";
@@ -530,12 +531,17 @@ import {
   applyInstanceTransfer,
   archiveAgentMemory,
   branchAgentThread,
+  changeOwnerCallSettings,
+  claimOwnerCall,
   clearAgentContext,
+  confirmOwnerCall,
+  declineOwnerCall,
   deleteAgentThread,
   discardAgentImport,
   discardAttachmentDraft,
   discardInstanceTransfer,
   downloadInstanceTransfer,
+  endOwnerCall,
   instanceTransferSizeRefusal,
   listAgentTasks,
   listAgentThreadBranches,
@@ -548,6 +554,10 @@ import {
   listReportEvidence,
   loadInstanceTransferSummary,
   markAgentThreadRead,
+  ownerCallSettings,
+  ownerCallState,
+  ownerCallVoiceTurn,
+  pendingOwnerCalls,
   prepareVoiceAgent,
   readAgentMemories,
   readAgentMemorySelection,
@@ -568,10 +578,13 @@ import {
   stageInstanceTransferInParts,
   startAgentTask,
   startLiveVoice,
+  startOwnerCallVoice,
   stopLiveVoice,
+  stopOwnerCallVoice,
   stopRoutineRun,
   type TeamApiRequest,
   TeamRequestError,
+  testOwnerCallRing,
   uploadAttachmentDraft,
 } from "@openbot/team-client/team-api-requests";
 import type { QueryClient } from "@tanstack/react-query";
@@ -744,6 +757,18 @@ type HostRequestActions = Pick<
   | "startLiveVoice"
   | "prepareVoiceAgent"
   | "stopLiveVoice"
+  | "loadOwnerCalls"
+  | "loadOwnerCall"
+  | "claimOwnerCall"
+  | "declineOwnerCall"
+  | "endOwnerCall"
+  | "confirmOwnerCall"
+  | "loadOwnerCallSettings"
+  | "saveOwnerCallSettings"
+  | "testOwnerCallRing"
+  | "startOwnerCallVoice"
+  | "stopOwnerCallVoice"
+  | "ownerCallVoiceTurn"
   | "compactContext"
   | "deleteAgentHistory"
   | "loadAgentSessionSettings"
@@ -1180,6 +1205,8 @@ export function createHostRequestActions({
       input,
       upcomingRunLimit,
     );
+  const ownerCallsApi = (serverId: string) =>
+    capabilityApi(serverId, OWNER_CALLS_CAPABILITY, "mobile.chat.ownerCall.unsupported");
   const routineResultsAdmin = (serverId: string) =>
     capabilityApi(serverId, ROUTINE_RESULTS_CAPABILITY, "mobile.agent.record.resultDestinationUnsupported");
   const checkScriptsAdmin = (serverId: string) =>
@@ -2447,6 +2474,19 @@ export function createHostRequestActions({
       if (has(serverId, VOICE_AGENT_PREPARE_CAPABILITY))
         await runTeamRequest(prepareVoiceAgent(teamApi(serverId), agentId));
     },
+    loadOwnerCalls: async (serverId) => runTeamRequest(pendingOwnerCalls(ownerCallsApi(serverId))),
+    loadOwnerCall: async (callId, serverId) => runTeamRequest(ownerCallState(ownerCallsApi(serverId), callId)),
+    claimOwnerCall: async (callId, serverId) => runTeamRequest(claimOwnerCall(ownerCallsApi(serverId), callId)),
+    declineOwnerCall: async (callId, serverId) => runTeamRequest(declineOwnerCall(ownerCallsApi(serverId), callId)),
+    endOwnerCall: async (callId, serverId) => runTeamRequest(endOwnerCall(ownerCallsApi(serverId), callId)),
+    confirmOwnerCall: async (input, serverId) => runTeamRequest(confirmOwnerCall(ownerCallsApi(serverId), input)),
+    loadOwnerCallSettings: async (serverId) => runTeamRequest(ownerCallSettings(ownerCallsApi(serverId))),
+    saveOwnerCallSettings: async (settings, serverId) =>
+      runTeamRequest(changeOwnerCallSettings(ownerCallsApi(serverId), settings)),
+    testOwnerCallRing: async (serverId) => runTeamRequest(testOwnerCallRing(ownerCallsApi(serverId))),
+    startOwnerCallVoice: async (input, serverId) => runTeamRequest(startOwnerCallVoice(ownerCallsApi(serverId), input)),
+    stopOwnerCallVoice: async (input, serverId) => runTeamRequest(stopOwnerCallVoice(ownerCallsApi(serverId), input)),
+    ownerCallVoiceTurn: async (input, serverId) => runTeamRequest(ownerCallVoiceTurn(ownerCallsApi(serverId), input)),
     startLiveVoice: async (input, serverId) =>
       runTeamRequest(
         startLiveVoice(capabilityApi(serverId, LIVE_VOICE_CAPABILITY, "mobile.chat.liveVoice.gptUnsupported"), input),

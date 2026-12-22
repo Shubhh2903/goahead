@@ -143,6 +143,7 @@ import { missionControlIpcHandlers } from "./ipc/mission-control-handlers";
 import { nearWalletIpcHandlers } from "./ipc/near-wallet-handlers";
 import { notificationIpcHandlers } from "./ipc/notification-handlers";
 import { onePasswordConnectorIpcHandlers } from "./ipc/onepassword-connector-handlers";
+import { ownerCallIpcHandlers } from "./ipc/owner-call-handlers";
 import { passwordManagersIpcHandlers } from "./ipc/password-managers-handlers";
 import { pluginIpcHandlers } from "./ipc/plugin-handlers";
 import { providerAdminIpcHandlers } from "./ipc/provider-admin-handlers";
@@ -183,6 +184,7 @@ import {
   setAboveAppsXWayland,
   takeXWaylandRestartMarker,
 } from "./linux-wayland-output";
+import { liveVoiceOf } from "./live-voice-choice";
 import { openLocalServerControl, takeLocalServerChildEnvironment } from "./local-server-child";
 import { hideMacDockWithoutWindow, setDockIcon } from "./mac-dock";
 import { MacHapticFeedback } from "./mac-haptic-feedback";
@@ -621,6 +623,8 @@ const {
   forwardVoiceStreamTranscript,
   forwardVoiceLiveEvent,
   forwardGeminiLiveEvent,
+  forwardOwnerCallChange,
+  forwardOwnerCallVoice,
   forwardSpeechModelStatus,
   forwardVoiceServerSettings,
   forwardProviderRuntimeStatus,
@@ -1103,6 +1107,18 @@ function registerIpcHandlers({
         const window = windowHolder.current;
         return window && !window.isDestroyed() ? window.webContents.id : null;
       },
+    }),
+    ...ownerCallIpcHandlers({
+      ownerCalls: service.ownerCalls,
+      ownerMemberId: () => (teamStore.configured ? teamStore.getOwnerMemberId() : null),
+      remoteServers,
+      forwardChange: forwardOwnerCallChange,
+      voice: service.ownerCallVoice,
+      liveVoice: () => {
+        const settings = speech.getSettings();
+        return { enabled: settings.codexLive, voice: liveVoiceOf(settings) };
+      },
+      forwardVoice: forwardOwnerCallVoice,
     }),
     ...providerIpcHandlers({
       service,

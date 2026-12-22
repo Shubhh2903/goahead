@@ -302,6 +302,7 @@ export interface ThreadLifecycleOptions {
   skillRevision?: () => boolean;
   sectionTeammates?: (agentId: string) => SectionTeammates | null;
   channelThread?: (threadId: string) => boolean;
+  ownerCalls?: (agentId: string) => boolean;
   mcpTaskThread?: (threadId: string) => boolean;
   branchThread?: (threadId: string) => boolean;
   importedHistory?: (threadId: string) => boolean;
@@ -340,6 +341,7 @@ export class ThreadLifecycle {
   readonly #skillRevision: () => boolean;
   readonly #sectionTeammates: (agentId: string) => SectionTeammates | null;
   readonly #channelThread: (threadId: string) => boolean;
+  readonly #ownerCalls: (agentId: string) => boolean;
   readonly #mcpTaskThread: (threadId: string) => boolean;
   readonly #branchThread: (threadId: string) => boolean;
   readonly #importedHistory: (threadId: string) => boolean;
@@ -391,6 +393,7 @@ export class ThreadLifecycle {
     this.#skillRevision = options.skillRevision ?? (() => false);
     this.#sectionTeammates = options.sectionTeammates ?? (() => null);
     this.#channelThread = options.channelThread ?? (() => false);
+    this.#ownerCalls = options.ownerCalls ?? (() => false);
     this.#mcpTaskThread = options.mcpTaskThread ?? (() => false);
     this.#branchThread = options.branchThread ?? (() => false);
     this.#importedHistory = options.importedHistory ?? (() => false);
@@ -1620,6 +1623,7 @@ export class ThreadLifecycle {
       sharedInstructions: this.#sharedInstructions(),
       memoryReview: this.#memoryReview(),
       skillRevision: this.#skillRevision(),
+      ownerCalls: this.#ownerCalls(agent.id),
       memoryLimit: this.#memories.limit(),
       storedMemoryCount: this.#memories.listFor(agent.id).length,
       memoriesInTurns: memoryEnabled && client.turnContext === true,

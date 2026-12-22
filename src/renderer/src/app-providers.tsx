@@ -39,6 +39,7 @@ import { DecisionsProvider } from "./features/decisions/decisions-context";
 import { DynamicIslandBridge } from "./features/dynamic-island/dynamic-island-bridge";
 import { DynamicIslandProvider } from "./features/dynamic-island/dynamic-island-context";
 import { MessagingThreadsProvider } from "./features/messaging-threads/messaging-threads-context";
+import { MissionControlProvider } from "./features/mission-control/mission-context";
 import { SetupProvider } from "./features/onboarding/onboarding-context";
 import { RemoteDesktopProvider } from "./features/remote-desktop/remote-desktop-context";
 import { ServerScopeProvider } from "./features/servers/server-scope";
@@ -192,7 +193,9 @@ function ScopedProviders(props: ParentProps<ScopedConversationProps>): JSX.Eleme
                                             <DynamicIslandBridge />
                                             <ServerBrowserWindowBridge />
                                           </Show>
-                                          <WrappedProvider>{props.children}</WrappedProvider>
+                                          <WrappedProvider>
+                                            <MissionControlProvider>{props.children}</MissionControlProvider>
+                                          </WrappedProvider>
                                         </ServerScopeProvider>
                                       </AgentActionsProvider>
                                     </ServerSelectionProvider>

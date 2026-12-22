@@ -179,6 +179,8 @@ interface HostServiceOptions {
   backgroundProcesses?: ForwardedApiOptions["backgroundProcesses"];
   liveVoice?: ForwardedApiOptions["liveVoice"];
   geminiLive?: ForwardedApiOptions["geminiLive"];
+  ownerCalls?: ForwardedApiOptions["ownerCalls"];
+  ownerCallVoice?: ForwardedApiOptions["ownerCallVoice"];
   voiceTranscription?: ForwardedApiOptions["voiceTranscription"];
   clientBrowser?: ForwardedApiOptions["clientBrowser"];
   clientComputer?: ForwardedApiOptions["clientComputer"];
@@ -573,6 +575,8 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.backgroundProcesses === undefined ? {} : { backgroundProcesses: options.backgroundProcesses }),
       ...(options.liveVoice === undefined ? {} : { liveVoice: options.liveVoice }),
       ...(options.geminiLive === undefined ? {} : { geminiLive: options.geminiLive }),
+      ...(options.ownerCalls === undefined ? {} : { ownerCalls: options.ownerCalls }),
+      ...(options.ownerCallVoice === undefined ? {} : { ownerCallVoice: options.ownerCallVoice }),
       ...(options.voiceTranscription === undefined ? {} : { voiceTranscription: options.voiceTranscription }),
       ...(options.clientBrowser === undefined ? {} : { clientBrowser: options.clientBrowser }),
       ...(options.clientComputer === undefined ? {} : { clientComputer: options.clientComputer }),

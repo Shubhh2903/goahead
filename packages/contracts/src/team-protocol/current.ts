@@ -237,6 +237,7 @@ import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "./onepassword-connector-v1";
 import { OPENBOT_CREDITS_EVENTS_CAPABILITY } from "./openbot-credits-events-v1";
 import { OPENBOT_MCP_CAPABILITY } from "./openbot-mcp-v1";
 import { OUTLOOK_MCP_CAPABILITY } from "./outlook-mcp-v1";
+import { OWNER_CALLS_CAPABILITY } from "./owner-calls-v1";
 import { OWNER_TRANSFER_CAPABILITY } from "./owner-transfer-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "./password-managers-v1";
 import { PENDING_APPROVAL_CAPABILITY } from "./pending-approval-v1";
@@ -1202,6 +1203,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [MISSION_CONTROL_CAPABILITY, V10],
   [WORKFLOW_REGRESSION_CASES_CAPABILITY, V10],
   [SERVER_LOW_DISK_CAPABILITY, V10],
+  [OWNER_CALLS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 /**

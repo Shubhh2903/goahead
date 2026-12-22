@@ -112,6 +112,11 @@ import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/onepassword-connector-v1";
 import { OPENBOT_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
 import { OUTLOOK_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/outlook-mcp-v1";
+import {
+  OWNER_CALL_EVENT,
+  OWNER_CALL_VOICE_EVENT,
+  OWNER_CALLS_CAPABILITY,
+} from "@openbot/contracts/team-protocol/owner-calls-v1";
 import { OWNER_TRANSFER_CAPABILITY } from "@openbot/contracts/team-protocol/owner-transfer-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@openbot/contracts/team-protocol/password-managers-v1";
 import { PENDING_APPROVAL_CAPABILITY } from "@openbot/contracts/team-protocol/pending-approval-v1";
@@ -173,6 +178,8 @@ import { VAULT_V2_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v2";
 import { VAULT_V3_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v3";
 import { WEBHOOK_AGENT_SECRET_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WHATSAPP_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
+import { WORKFLOW_REGRESSION_CASES_CAPABILITY } from "@openbot/contracts/team-protocol/workflow-regression-cases-v1";
+import { WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-v1";
 import { sourceText } from "@openbot/i18n/source";
 import {
   type ConnectionPath,
@@ -365,6 +372,8 @@ import {
 } from "@/features/workspace/model/drawer-snapshot";
 import { publishLiveVoiceEvent } from "@/features/workspace/model/live-voice-events";
 import { LiveWorkspaceStore } from "@/features/workspace/model/live-workspace-store";
+import { publishOwnerCallChange } from "@/features/workspace/model/owner-call-events";
+import { publishOwnerCallVoiceEvent } from "@/features/workspace/model/owner-call-voice-events";
 import {
   dropApproval,
   InactiveRequestError,
@@ -909,6 +918,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           queryKeys.decisions(queryScope, serverId),
           queryKeys.reportEvidence(queryScope, serverId),
           queryKeys.missionControl(queryScope, serverId),
+          queryKeys.workflowCases(queryScope, serverId),
           queryKeys.serverMembers(queryScope, serverId),
           queryKeys.agentVoices(queryScope, serverId),
           queryKeys.serverInvites(queryScope, serverId),
@@ -2376,6 +2386,14 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         return;
       }
       publishEmailEvent(serverId, event);
+      if (event.type === OWNER_CALL_EVENT) {
+        publishOwnerCallChange(serverId, event.change);
+        return;
+      }
+      if (event.type === OWNER_CALL_VOICE_EVENT) {
+        publishOwnerCallVoiceEvent(serverId, event.voice);
+        return;
+      }
       applyLiveActivityEvent(serverId, event);
       liveState.update("approvalRequests", (current) => {
         const previous = current[serverId] ?? [];
@@ -2617,8 +2635,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const changed = previous
           ? [...new Set([...previous.keys(), ...next.keys()])].filter((id) => previous.get(id) !== next.get(id))
           : [...next.keys()];
-        for (const workflowId of changed)
+        for (const workflowId of changed) {
           void queryClient.invalidateQueries({ queryKey: queryKeys.workflow(queryScope, serverId, workflowId) });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.workflowCases(queryScope, serverId, workflowId) });
+        }
       },
       queue: (serverId, agentId, snapshot) => {
         if (!kept(serverId)) return;
@@ -3629,8 +3649,14 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           administers(serverId, LOCAL_SERVERS_CAPABILITY),
         canRestartServerItself: (serverId) => administers(serverId, HOST_RESTART_CAPABILITY),
         canManageServerTimezone: (serverId) => administers(serverId, HOST_TIMEZONE_CAPABILITY),
+        canTestWorkflows: (serverId) =>
+          administers(serverId, WORKFLOW_REGRESSION_CASES_CAPABILITY) &&
+          hasCapability(capabilities, serverId, WORKFLOWS_CAPABILITY),
         canManageServerTurnLimits: (serverId) => administers(serverId, HOST_TURN_LIMITS_CAPABILITY),
         canManageServerAgentLimit: (serverId) => administers(serverId, HOST_AGENT_LIMIT_CAPABILITY),
+        canUseOwnerCalls: (serverId) =>
+          servers.find((candidate) => candidate.id === serverId)?.role === "owner" &&
+          administers(serverId, OWNER_CALLS_CAPABILITY),
         canManageServerVoiceModel: (serverId) => administers(serverId, HOST_VOICE_MODEL_CAPABILITY),
         canManageServerSignalHome: (serverId) => administers(serverId, HOST_SIGNAL_HOME_CAPABILITY),
         servesServerSignalHome: (serverId) => {

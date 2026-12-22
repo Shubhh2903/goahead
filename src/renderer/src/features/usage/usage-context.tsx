@@ -7,11 +7,13 @@ import { desktopCrmHost } from "../crm/crm-port";
 import { serverHasEmail } from "../email/email-access";
 import { createEmailEnabled } from "../email/email-enabled";
 import { desktopEmailHost } from "../email/email-port";
+import type { ScheduleRoutineRequest } from "../schedule/schedule-port";
 import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
-import type { WorkflowStepRequest } from "../workflows/workflows-controller";
+import type { WorkflowTargetRequest } from "../workflows/workflows-controller";
 
 type HostPaneView =
+  | "mission-control"
   | "usage"
   | "schedule"
   | "decisions"
@@ -44,8 +46,9 @@ const context = createSimpleContext({
     const [workflowRequest, setWorkflowRequest] = createSignal<{
       serverId: string;
       workflowId: string;
-      step?: WorkflowStepRequest | undefined;
+      step?: WorkflowTargetRequest | undefined;
     }>();
+    const [scheduleRequest, setScheduleRequest] = createSignal<{ serverId: string; routine: ScheduleRoutineRequest }>();
     const [crmConnectorsRequest, setCrmConnectorsRequest] = createSignal<string>();
     const { activeServer, activeServerId } = useServers();
     const crmServerId = createMemo(() => {
@@ -85,12 +88,17 @@ const context = createSimpleContext({
       open("usage", serverId, source, agentId);
     }
 
-    function openSchedule(serverId: string, source: HTMLElement | null) {
+    function openSchedule(serverId: string, source: HTMLElement | null, routine?: ScheduleRoutineRequest) {
+      setScheduleRequest(routine && { serverId, routine });
       open("schedule", serverId, source);
     }
 
     function openTasks(serverId: string, source: HTMLElement | null) {
       open("tasks", serverId, source);
+    }
+
+    function openMissionControl(serverId: string, source: HTMLElement | null) {
+      open("mission-control", serverId, source);
     }
 
     function openDecisions(serverId: string, source: HTMLElement | null) {
@@ -101,7 +109,7 @@ const context = createSimpleContext({
       serverId: string,
       source: HTMLElement | null,
       workflowId?: string,
-      step?: WorkflowStepRequest,
+      step?: WorkflowTargetRequest,
     ) {
       setWorkflowRequest(workflowId === undefined ? undefined : { serverId, workflowId, step });
       open("workflows", serverId, source);
@@ -138,6 +146,7 @@ const context = createSimpleContext({
     function clear() {
       if (pageWindow) return;
       setWorkflowRequest(undefined);
+      setScheduleRequest(undefined);
       setCrmConnectorsRequest(undefined);
       setState((draft) => {
         draft.serverId = null;
@@ -149,6 +158,9 @@ const context = createSimpleContext({
       state,
       openUsage,
       openSchedule,
+      scheduleRequest,
+      takeScheduleRequest: () => setScheduleRequest(undefined),
+      openMissionControl,
       openDecisions,
       openTasks,
       openWorkflows,

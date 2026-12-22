@@ -15,6 +15,7 @@ import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-
 import { useBrowserLandscape } from "@/features/browser/components/use-browser-landscape";
 import { AudioWaveformHost } from "@/features/chat/components/audio-waveform-host";
 import { MermaidRendererHost } from "@/features/chat/components/mermaid-renderer-host";
+import { OwnerCallVoiceHost } from "@/features/chat/components/owner-call-voice-host";
 import { OutboxProvider } from "@/features/chat/context/outbox-context";
 import { QueuedMessagesProvider } from "@/features/chat/context/queued-messages-context";
 import {
@@ -22,6 +23,8 @@ import {
   requestComposerFocus,
   requestComposerText,
 } from "@/features/chat/model/composer-requests";
+import { setOwnerCallThreadOpener } from "@/features/chat/model/owner-call-navigation";
+import { useOwnerCallRinger } from "@/features/chat/model/use-owner-call-ringer";
 import { setLiveActivityNavigator } from "@/features/live-activity/model/live-activity-link";
 import { HomeOnboardingProvider, useHomeOnboarding } from "@/features/onboarding/context/home-onboarding-context";
 import type { NotificationTarget, WorkflowTarget } from "@/features/push-notifications/push-notifications-native.types";
@@ -104,6 +107,8 @@ const WORKSPACE_PAGES = new Set([
   "server-workflows/versions",
   "server-workflows/version",
   "server-workflows/github-events",
+  "server-workflows/cases",
+  "server-workflows/case",
   "workflow-editor",
   "server-usage/index",
   "server-library",
@@ -473,6 +478,11 @@ function AuthenticatedStack() {
     [closeDrawer],
   );
   useNotificationTaps(openTarget, onScreen, openWorkflow, openFollowUps);
+  useEffect(() => {
+    setOwnerCallThreadOpener(openTarget);
+    return () => setOwnerCallThreadOpener(null);
+  }, [openTarget]);
+  useOwnerCallRinger();
 
   return (
     <>
@@ -613,6 +623,9 @@ function AuthenticatedStack() {
         <Stack.Screen name="server-workflows/versions" options={largeTitlePage} />
         <Stack.Screen name="server-workflows/version" options={largeTitlePage} />
         <Stack.Screen name="server-workflows/github-events" options={largeTitlePage} />
+        <Stack.Screen name="server-workflows/cases" options={largeTitlePage} />
+        <Stack.Screen name="server-workflows/case" options={largeTitlePage} />
+        <Stack.Screen name="workflow-case-form" options={formSheet([0.85])} />
         <Stack.Screen
           name="workflow-editor"
           options={{
@@ -634,6 +647,7 @@ function AuthenticatedStack() {
         <Stack.Screen name="queued-messages" options={formSheet([0.85])} />
         <Stack.Screen name="channel-waits" options={formSheet([0.85])} />
         <Stack.Screen name="vault-request" options={formSheet([0.85])} />
+        <Stack.Screen name="owner-call" options={formSheet([0.85])} />
         <Stack.Screen name="extension-sign-in" options={formSheet([0.85])} />
         <Stack.Screen name="turn-thinking" options={formSheet([0.85])} />
         <Stack.Screen name="subagent" options={formSheet([0.85])} />
@@ -684,6 +698,7 @@ export default function AuthenticatedLayout() {
               <MermaidRendererHost />
               <AudioWaveformHost />
               <VoiceCallHost />
+              <OwnerCallVoiceHost />
             </QueuedMessagesProvider>
           </AppDrawerShell>
         </OutboxProvider>

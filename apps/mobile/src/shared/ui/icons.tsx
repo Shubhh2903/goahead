@@ -249,6 +249,7 @@ export const Pause = /*#__PURE__*/ createIcon(shapes.Pause);
 export const PenLine = /*#__PURE__*/ createIcon(shapes.PencilLine);
 export const Pencil = /*#__PURE__*/ createIcon(shapes.Pencil);
 export const Phone = /*#__PURE__*/ createIcon(mobileIconShapes.Phone);
+export const PhoneCall = /*#__PURE__*/ createIcon(shapes.PhoneCall);
 export const Pin = /*#__PURE__*/ createIcon(shapes.Pin);
 export const PinOff = /*#__PURE__*/ createIcon(shapes.PinOff);
 export const Play = /*#__PURE__*/ createIcon(shapes.Play);

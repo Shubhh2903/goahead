@@ -197,6 +197,8 @@ export class TeamStore {
     { member: TeamMemberSummary; sessionId: string; createdAt: string; sessionExpiresAt: string }
   >();
   #writeChain: Deferred.Deferred<void> | null = null;
+  readonly #ownerListeners = new Set<() => void>();
+  #ownerKey: string | null | undefined = undefined;
   #unreadableFile = false;
   #readOnly = false;
   #defaultServerDeleted = false;
@@ -292,6 +294,7 @@ export class TeamStore {
           : this.#file.hosts.find((host) => ownerAccountId(host) === activeAccountId)) ?? null;
       if (migrated) yield* this.#persistFileEffect();
       if (this.#state) yield* this.#pruneEffect();
+      this.#noticeOwner();
     },
     Effect.provide(TeamStoreFiles.layer),
     Effect.uninterruptible,
@@ -345,6 +348,28 @@ export class TeamStore {
 
   unbindActiveHost(): void {
     this.#state = null;
+    this.#noticeOwner();
+  }
+
+  onOwnerChange(listener: () => void): () => void {
+    this.#ownerListeners.add(listener);
+    return () => {
+      this.#ownerListeners.delete(listener);
+    };
+  }
+
+  getOwnerKey(): string | null {
+    const owner = this.#state ? hostOwner(this.#state) : undefined;
+    return owner ? JSON.stringify([this.#state?.serverId, owner.id, owner.accountId ?? null]) : null;
+  }
+
+  #noticeOwner(): void {
+    const key = this.getOwnerKey();
+    if (key === this.#ownerKey) return;
+    const known = this.#ownerKey !== undefined;
+    this.#ownerKey = key;
+    if (!known) return;
+    for (const listener of this.#ownerListeners) listener();
   }
 
   readonly deactivate = Effect.fn("TeamStore.deactivate")(
@@ -1558,6 +1583,7 @@ export class TeamStore {
       if (this.#defaultServerDeleted)
         return yield* new RemoteWorkflowError({ cause: new TeamStoreError(sourceText("error.team.serverNotActive")) });
       yield* operation;
+      this.#noticeOwner();
     }).pipe(
       Effect.ensuring(
         Effect.gen({ self: this }, function* () {

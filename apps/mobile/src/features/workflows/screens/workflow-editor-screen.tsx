@@ -202,7 +202,11 @@ function AddRow({ list, index, label }: { list: FlowList; index: number; label: 
 
 export function WorkflowEditorScreen() {
   const { t, errorMessage } = useText();
-  const { serverId, workflowId } = useLocalSearchParams<{ serverId: string; workflowId?: string }>();
+  const { serverId, workflowId, stepNodeId } = useLocalSearchParams<{
+    serverId: string;
+    workflowId?: string;
+    stepNodeId?: string;
+  }>();
   const queryClient = useQueryClient();
   const queryScope = useQueryScope();
   const danger = String(useCSSVariable("--openbot-danger-text"));
@@ -359,6 +363,7 @@ export function WorkflowEditorScreen() {
   const outline = draft.mode === "outline" ? draft.outline : null;
   const trigger = draft.graph.nodes.find((node) => node.kind === "trigger");
   const problemNode = firstProblem?.nodeId ? byId.get(firstProblem.nodeId) : undefined;
+  const shownNode = stepNodeId ? byId.get(stepNodeId) : undefined;
   const problemShown = Boolean(firstProblem?.nodeId) || changed;
 
   return (
@@ -397,6 +402,19 @@ export function WorkflowEditorScreen() {
         </SettingsSection>
       ) : null}
       {draft.mode === "read-only" ? <SettingsNote>{t("mobile.workflow.detail.newerApp")}</SettingsNote> : null}
+      {stepNodeId ? (
+        <SettingsSection title={t("mobile.workflow.cases.shownStep")}>
+          {shownNode ? (
+            stepRow(shownNode)
+          ) : (
+            <SettingsRow disclosure={false}>
+              <Typography.Paragraph className="text-text-secondary">
+                {t("mobile.workflow.step.gone")}
+              </Typography.Paragraph>
+            </SettingsRow>
+          )}
+        </SettingsSection>
+      ) : null}
       {trigger && view !== "flow" ? (
         <SettingsSection title={t("mobile.workflow.detail.trigger")}>{stepRow(trigger)}</SettingsSection>
       ) : null}

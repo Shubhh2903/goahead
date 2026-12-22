@@ -66,6 +66,7 @@ export function serverSupportsCapability(
       capability === "mcp-access-v1" ||
       capability === "openbot-mcp-v1" ||
       capability === "live-voice-v1" ||
+      capability === "owner-calls-v1" ||
       capability === "sign-in-relay-v1" ||
       capability === "provider-sign-in-relay-v2" ||
       capability === "connectors-v1" ||
@@ -235,6 +236,7 @@ export function serverSupportsCapability(
       capability === "agent-voices-v1" ||
       capability === "host-update-early-access-v1" ||
       capability === "decision-inbox-v1" ||
+      capability === "mission-control-v1" ||
       capability === "dashboard-v1" ||
       capability === "dashboard-refresh-v1" ||
       capability === "dashboard-pages-v1" ||

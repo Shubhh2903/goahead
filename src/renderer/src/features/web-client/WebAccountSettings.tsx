@@ -52,6 +52,7 @@ import { setCompactMessageActions, useCompactMessageActions } from "../../compac
 import { playSoundChoice, readTaskSound, setTaskSound } from "../../completion-sound";
 import { webReportsEnabled } from "../../error-reports";
 import { useLayout } from "../../layout";
+import { setMissionStart, useMissionStart } from "../../mission-start-preference";
 import { currentDevicePlatform, setSendShortcutMode, useSendShortcutMode } from "../../send-shortcut-preference";
 import { setTextStyle, useTextStyle } from "../../text-style-preference";
 import { setVoiceTalkKey, useVoiceTalkKey } from "../conversation/voice-talk-key";
@@ -145,6 +146,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
   const layout = useLayout();
   const showAgentSteps = useShowAgentSteps();
   const showAcpNotes = useShowAcpNotes();
+  const missionStart = useMissionStart();
   const compactMessageActions = useCompactMessageActions();
   const bubbleStyle = useChatBubbleStyle();
   const chatBackground = useWebChatBackground();
@@ -334,6 +336,12 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                   />
                 </ItemActions>
               </Item>
+              <SwitchField
+                checked={missionStart()}
+                onChange={setMissionStart}
+                label={t("missionControl.start.title")}
+                description={t("missionControl.start.description")}
+              />
               <SwitchField
                 checked={showAgentSteps()}
                 onChange={(checked) => setShowAgentSteps(checked)}

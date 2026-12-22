@@ -318,7 +318,7 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 
 function openService(dataPath = userData, vaultItems: VaultItems | null = null) {
   const database = new OpenBotDatabase(dataPath);
-  const store = new AgentStore(dataPath, home, database);
+  const store = new AgentStore(dataPath, home, database, undefined, undefined, () => 500);
   const mailbox = new MailboxStore(dataPath, store.sharedRoot, store.database);
   const service = new AgentService({
     store,

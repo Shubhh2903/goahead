@@ -62,6 +62,7 @@ import { webhookFailureCode } from "../../webhook-failure-code";
 import { createGitHubConnector } from "../connectors/github-connector";
 import { unavailableGitHubConnectorPort } from "../connectors/github-connector-port";
 import { workflowCache as cache, type StoredWorkflow } from "./workflow-cache";
+import { createWorkflowCases } from "./workflow-cases-controller";
 import type { WorkflowHost } from "./workflows-port";
 
 const CACHED_WORKFLOWS = 20;
@@ -109,9 +110,17 @@ export interface WorkflowStepRequest {
   missing: () => void;
 }
 
+export interface WorkflowRunRequest {
+  stepId: null;
+  runId: string;
+  missing: () => void;
+}
+
+export type WorkflowTargetRequest = WorkflowStepRequest | WorkflowRunRequest;
+
 export interface WorkflowRequest {
   workflowId: () => string | undefined;
-  step?: (() => WorkflowStepRequest | undefined) | undefined;
+  step?: (() => WorkflowTargetRequest | undefined) | undefined;
   taken: () => void;
 }
 
@@ -554,20 +563,27 @@ export function createWorkflowsController(
     return found && { nodeId: found.nodeId, run: detail.run.number };
   };
 
-  const openStep = async (workflowId: string, step: WorkflowStepRequest) => {
+  const requestedRun = async (workflowId: string, step: WorkflowRunRequest) => {
+    const { run } = await host.workflows.run(step.runId);
+    return run.workflowId === workflowId ? { nodeId: null, run: run.number } : undefined;
+  };
+
+  const openStep = async (workflowId: string, step: WorkflowTargetRequest) => {
     const request = ++stepRequests;
     const superseded = () => disposed || request !== stepRequests || current !== workflowId;
-    const found = await waitingStep(workflowId, step).catch(() => undefined);
+    const target = step.stepId === null ? requestedRun(workflowId, step) : waitingStep(workflowId, step);
+    const found = await target.catch(() => undefined);
     if (superseded()) return;
     if (found && step.runId === null) limit = INPUT_LIMITS.workflowRunsPage;
     if (found && step.runId !== null) heldRun = { workflowId, runId: step.runId };
     const detail = found && (await read(workflowId));
     if (superseded()) return;
-    if (!found || !detail?.graph.nodes.some((node) => node.id === found.nodeId)) {
+    const nodeId = found?.nodeId ?? null;
+    if (!found || !detail || (nodeId !== null && !detail.graph.nodes.some((node) => node.id === nodeId))) {
       step.missing();
       return;
     }
-    setStepFocus({ key: request, workflowId, stepId: step.stepId, nodeId: found.nodeId, run: found.run });
+    setStepFocus({ key: request, workflowId, stepId: step.stepId, nodeId, run: found.run });
   };
 
   const loadAfterWrites = (task: () => Promise<unknown>) => {
@@ -688,6 +704,15 @@ export function createWorkflowsController(
     if (!edit) return;
     const queuedOn = { from: bases.get(edit.workflowId), seen: foreignCount(edit.workflowId) };
     write(() => save(edit, queuedOn));
+  };
+
+  const savedBase = async (workflowId: string): Promise<WorkflowBase | undefined> => {
+    do {
+      flush();
+      await writes;
+      if (disposed || current !== workflowId || (pending !== undefined && failedSaves > 0)) return undefined;
+    } while (pending !== undefined);
+    return bases.get(workflowId);
   };
 
   const open = (workflowId: string) => {
@@ -885,6 +910,15 @@ export function createWorkflowsController(
     refreshTimer ??= setTimeout(flushRefresh, REFRESH_DELAY_MS);
   };
 
+  const cases = createWorkflowCases({
+    host,
+    workflow: () => stored()?.detail,
+    savedBase,
+    reload: (workflowId) => {
+      if (workflowId === current) read(workflowId).catch(report);
+    },
+  });
+
   const [spots, setSpots] = createSignal<Readonly<Record<string, WorkflowSpot>>>({});
   const openWorkflowId = createMemo(() => stored()?.detail.summary.id);
   const spotSeenAt = new Map<string, number>();
@@ -980,6 +1014,7 @@ export function createWorkflowsController(
   onSettled(() => {
     const stop = host.onChanged((workflowId, agentId) => {
       refresh(workflowId, agentId);
+      cases.changed(workflowId);
       if (workflowId === null) resendSpot();
     });
     const stopFolders = host.onFoldersChanged(readFolders);
@@ -1001,6 +1036,7 @@ export function createWorkflowsController(
       if (refreshTimer !== undefined) clearTimeout(refreshTimer);
       flush();
       keepPendingDeletes();
+      cases.dispose();
       disposed = true;
     };
   });
@@ -1414,6 +1450,9 @@ export function createWorkflowsController(
       if (!host.concurrencySupported()) return undefined;
       return (input: { workflowId: string; limit: number; offset?: number; query?: string }) =>
         host.workflows.queue(input);
+    },
+    get cases() {
+      return cases.view();
     },
     get onExport() {
       if (!host.portableSupported()) return undefined;

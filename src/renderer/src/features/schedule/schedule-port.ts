@@ -8,6 +8,17 @@ import type {
 
 export type ScheduleChange = "calendar" | "workflows";
 
+export interface ScheduleRoutineRequest {
+  routineId: string;
+  at: string;
+  missing: () => void;
+}
+
+export interface ScheduleRequest {
+  routine: () => ScheduleRoutineRequest | undefined;
+  taken: () => void;
+}
+
 export interface ScheduleSource {
   calendar(input: RoutineCalendarInput, serverId: string): Promise<RoutineCalendar>;
   workflows(input: RoutineCalendarInput, serverId: string): Promise<RoutineCalendarWorkflow[]>;

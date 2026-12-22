@@ -369,7 +369,7 @@ try {
     eventType: "conversation.snapshot-updated",
   });
   stabilityDb.connection.exec(
-    "INSERT INTO thread_message_search(thread_message_search) VALUES ('delete-all'); DELETE FROM thread_message_search_map; DELETE FROM thread_message_search_state;",
+    "INSERT INTO thread_message_search(thread_message_search) VALUES ('delete-all'); DELETE FROM thread_message_search_map; DELETE FROM thread_message_search_pending; DELETE FROM thread_message_search_state;",
   );
   assert.equal(stabilityDb.searchConversationMessages("postgresql cluster").total, 1);
   assert.equal(stabilityDb.backfillMessageSearchBatch(1), 1);

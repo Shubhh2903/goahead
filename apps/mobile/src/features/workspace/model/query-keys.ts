@@ -168,6 +168,7 @@ export const queryKeys = {
     callId,
     modelId,
   ],
+  ownerCallSettings: (scope: QueryScope, serverId: string) => ["owner-call-settings", ...scope, serverId],
   serverVoiceModel: (scope: QueryScope, serverId: string) => ["server-voice-model", ...scope, serverId],
   serverSignalHome: (scope: QueryScope, serverId: string) => ["server-signal-home", ...scope, serverId],
   localServers: (scope: QueryScope, serverId: string) => ["local-servers", ...scope, serverId],
@@ -361,6 +362,16 @@ export const queryKeys = {
     workflowId: string,
     ...part: [] | ["detail"] | ["runs"] | ["history"] | ["run", runId: string] | ["versions"] | ["github-history"]
   ) => [...queryKeys.serverWorkflows(scope, serverId), "workflow", workflowId, ...part],
+  workflowCases: (
+    ...prefix:
+      | []
+      | [scope: QueryScope, serverId: string]
+      | [scope: QueryScope, serverId: string, workflowId: string]
+      | [scope: QueryScope, serverId: string, workflowId: string, part: "list" | "check"]
+  ) => {
+    const [scope = [], ...ids] = prefix;
+    return ["workflow-cases", ...scope, ...ids];
+  },
   workflowVersionGraph: (scope: QueryScope, serverId: string, workflowId: string, versionId: string) => [
     ...queryKeys.serverWorkflows(scope, serverId),
     "version-graph",

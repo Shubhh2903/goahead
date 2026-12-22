@@ -138,6 +138,7 @@ import {
   NOTIFICATION_RULES_CAPABILITY,
   NOTIFICATION_RULES_ROUTES,
 } from "@openbot/contracts/team-protocol/notification-rules-v1";
+import type { OwnerCallEvent, OwnerCallVoiceWireEvent } from "@openbot/contracts/team-protocol/owner-calls-v1";
 import { PROVIDER_MODEL_SOURCE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-model-source-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import type { SyncClientMessage } from "@openbot/contracts/team-protocol/sync-v1";
@@ -266,6 +267,8 @@ interface RemoteServerEvents {
   clientComputerCommand: [serverId: string, event: ClientComputerEvent];
   syncChanged: [serverId: string, name: string];
   remoteChatContent: [serverId: string, enabled: boolean];
+  ownerCall: [serverId: string, event: OwnerCallEvent];
+  ownerCallVoice: [serverId: string, event: OwnerCallVoiceWireEvent];
   attachmentDownload: [progress: AttachmentDownloadProgress];
   attachmentImportProgress: [progress: AttachmentImportProgress];
 }
@@ -582,6 +585,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       onLiveVoice: (serverId, event) => this.emit("liveVoice", serverId, event),
       onGeminiLive: (serverId, event) => this.emit("geminiLive", serverId, event),
       onClientComputerCommand: (serverId, event) => this.emit("clientComputerCommand", serverId, event),
+      onOwnerCall: (serverId, event) => this.emit("ownerCall", serverId, event),
+      onOwnerCallVoice: (serverId, event) => this.emit("ownerCallVoice", serverId, event),
       onOffline: (serverId) => this.#presence.markOffline(serverId),
       onChanged: () => this.#emitChanged(),
       onEventsOpen: (serverId) => this.#syncOnline(serverId),
@@ -3291,6 +3296,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     else if (event.type === "machine-alert") this.emit("machineAlert", serverId, event);
     else if (event.type === "live-voice") this.emit("liveVoice", serverId, event);
     else if (event.type === "gemini-live-voice") this.emit("geminiLive", serverId, event);
+    else if (event.type === "owner-call") this.emit("ownerCall", serverId, event);
+    else if (event.type === "owner-call-voice") this.emit("ownerCallVoice", serverId, event);
     else if (event.type === "client-browser-command") return;
     else if (event.type === "client-computer-command") this.emit("clientComputerCommand", serverId, event);
     else this.#background(this.#owned(this.#refresh.forward(serverId, event)));

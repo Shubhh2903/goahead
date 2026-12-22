@@ -548,7 +548,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             : 1;
         const openRunCount = (workflowId: string) =>
           runs.openRuns().filter((candidate) => candidate.workflowId === workflowId).length;
-        const runItemText = (run: StoredWorkflowRun): string | undefined => {
+        const runItemText = (run: Pick<StoredWorkflowRun, "id" | "source" | "payload">): string | undefined => {
           const gh = github.runItem(run.id);
           if (gh) return compactLabel(`#${gh.number} ${gh.title}`);
           return itemFromPayload(run.source, run.payload);
@@ -2812,8 +2812,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             detailOf(input.workflowId);
             const page = runs.page(input.workflowId, input.before, input.limit, shownStep);
             const enrichedRuns = page.runs.map((entry) => {
-              const stored = runs.run(entry.run.id);
-              const item = stored ? runItemText(stored) : undefined;
+              const item = runItemText({ ...entry.run, payload: runs.payload(entry.run.id) });
               return item ? { ...entry, run: { ...entry.run, item } } : entry;
             });
             if (input.before !== undefined) return { ...page, runs: enrichedRuns };

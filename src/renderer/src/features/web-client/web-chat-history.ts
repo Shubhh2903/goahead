@@ -30,6 +30,7 @@ export function createWebChatHistory(options: {
   let pushNext: ((entry: WebChatHistoryEntry) => boolean) | null = null;
   let popped: WebChatHistoryEntry | null = null;
   let restored = entryFromState(window.history.state);
+  const startedWithChat = restored !== null;
   const overrides = useShortcutOverrides();
   for (const command of ["back", "forward"] as const) {
     createShortcut(command, () => window.history[command](), { enabled: () => overrides()[command] !== undefined });
@@ -100,6 +101,7 @@ export function createWebChatHistory(options: {
   onCleanup(() => window.removeEventListener("popstate", onPopState));
 
   return {
+    startedWithChat,
     userOpens(entry: WebChatHistoryEntry): void {
       if (sameEntry(entry, untrack(options.current))) return;
       pushNext = (next) => sameEntry(next, entry);

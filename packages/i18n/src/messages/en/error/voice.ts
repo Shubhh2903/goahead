@@ -66,6 +66,16 @@ export const messages = defineMessages("error.voice", {
   "error.voice.geminiLive.badAnswer": "Google sent an answer that GoAhead cannot read. Try again.",
   "error.voice.geminiLive.connectionLost":
     "Gemini live voice lost its connection. Unmute the microphone to start it again.",
+  "error.voice.ownerCall.notLive": "This call is no longer live on this device.",
+  "error.voice.ownerCall.answeredInChat": "The question was already answered in the chat. Nothing more is needed.",
+  "error.voice.ownerCall.deliveryFailed":
+    "GoAhead saved your decision, but could not give it to the task. The decision is in the chat.",
+  "error.voice.ownerCall.noDecision": "Tell me your decision first.",
+  "error.voice.ownerCall.confirmFirst": "Say yes to confirm the decision that I read back.",
+  "error.voice.ownerCall.channel":
+    "This question is in a channel. Read the text on the call card and confirm it there.",
+  "error.voice.ownerCall.busy": "Wait. I am still working on your last answer.",
+  "error.voice.ownerCall.answerFailed": "The agent could not answer. Try again, or reply in chat.",
   "error.voice.server.routeOff": "The voice server is not set up for this. Check Settings → Voice.",
   "error.voice.server.keyRefused": "{host} refused the API key.",
   "error.voice.server.invalidAnswer": "{host} did not send an OpenAI-compatible answer.",

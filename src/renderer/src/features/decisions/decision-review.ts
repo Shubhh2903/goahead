@@ -1,9 +1,5 @@
 import type { AgentTask } from "@openbot/contracts/ipc";
-import type {
-  AttentionDecisionItem,
-  DecisionItem,
-  WorkflowDecisionItem,
-} from "@openbot/contracts/team-protocol/decision-inbox-v1";
+import type { AttentionDecisionItem, WorkflowDecisionItem } from "@openbot/contracts/team-protocol/decision-inbox-v1";
 import { toast } from "@openbot/ui";
 import type { AgentProfile } from "@openbot/ui/data";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
@@ -12,7 +8,8 @@ import { currentText, useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, flush, untrack } from "solid-js";
 import { createScopeGuard } from "../../scope-lifetime";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
-import type { WorkflowStepRequest } from "../workflows/workflows-controller";
+import type { ScheduleRoutineRequest } from "../schedule/schedule-port";
+import type { WorkflowTargetRequest } from "../workflows/workflows-controller";
 import { type DecisionsController, decisionKey } from "./decisions-controller";
 
 export const DECISION_LIST_PLACE = "decisions";
@@ -41,9 +38,22 @@ export interface DecisionNavigation {
   showsAgent: (agentId: string) => boolean;
   openChannel: (channelId: string) => void;
   openTakeover?: ((agentId: string, requestId: string | number) => void) | undefined;
-  openWorkflow: (workflowId: string, step: WorkflowStepRequest) => void;
+  openWorkflow: (workflowId: string, step: WorkflowTargetRequest) => void;
+  openRoutine: (routine: ScheduleRoutineRequest) => void;
   openList: () => void;
 }
+
+interface ThreadSource {
+  agentId: string;
+  threadId: string;
+}
+
+export type SourceTarget =
+  | ({ kind: "thread" } & ThreadSource)
+  | { kind: "workflow"; workflowId: string; runId: string }
+  | { kind: "routine"; routineId: string; at: string };
+
+type MissingText = "decisions.review.gone" | "decisions.review.missing" | "missionControl.open.missing";
 
 type OpenResult = "opened" | "missing" | "left";
 
@@ -109,7 +119,7 @@ export function createDecisionReview(options: { decisions: DecisionsController; 
     decisions.state.items.map((item) => (item.kind === "workflow" ? workflowRow(item) : attentionRow(item))),
   );
 
-  async function openThread(item: AttentionDecisionItem, isCurrent: () => boolean): Promise<OpenResult> {
+  async function openThread(item: ThreadSource, isCurrent: () => boolean): Promise<OpenResult> {
     const channelId = await navigation.findChannel(item.threadId);
     if (!isCurrent()) return "left";
     if (channelId) {
@@ -128,16 +138,21 @@ export function createDecisionReview(options: { decisions: DecisionsController; 
     return isCurrent() ? "opened" : "left";
   }
 
-  async function openAttention(item: AttentionDecisionItem, isCurrent: () => boolean): Promise<OpenResult> {
+  async function openChat(item: ThreadSource, isCurrent: () => boolean): Promise<OpenResult> {
     const agent = untrack(() => navigation.agent(item.agentId));
     if (!agent) return "missing";
     if (agent.threadId !== item.threadId) return openThread(item, isCurrent);
-    if (!navigation.selectAgent(item.agentId, MAIN_THREAD_ID)) return "missing";
-    if (item.kind === "browser") navigation.openTakeover?.(item.agentId, item.requestId);
-    return "opened";
+    return navigation.selectAgent(item.agentId, MAIN_THREAD_ID) ? "opened" : "missing";
   }
 
-  function notFound(origin: DecisionOrigin, message: "decisions.review.gone" | "decisions.review.missing"): void {
+  async function openAttention(item: AttentionDecisionItem, isCurrent: () => boolean): Promise<OpenResult> {
+    const main = untrack(() => navigation.agent(item.agentId))?.threadId === item.threadId;
+    const result = await openChat(item, isCurrent);
+    if (result === "opened" && main && item.kind === "browser") navigation.openTakeover?.(item.agentId, item.requestId);
+    return result;
+  }
+
+  function notFound(origin: DecisionOrigin, message: MissingText): void {
     setActive(null);
     if (untrack(place) !== DECISION_LIST_PLACE) origin.open();
     decisions.refresh();
@@ -155,17 +170,43 @@ export function createDecisionReview(options: { decisions: DecisionsController; 
     return "opened";
   }
 
-  async function open(item: DecisionItem, origin: DecisionOrigin, isCurrent: () => boolean): Promise<void> {
+  async function openFrom(
+    origin: DecisionOrigin,
+    isCurrent: () => boolean,
+    missing: MissingText,
+    run: () => OpenResult | Promise<OpenResult>,
+  ): Promise<void> {
     setActive({ place: null, origin });
-    const result =
-      item.kind === "workflow" ? openWorkflow(item, origin, isCurrent) : await openAttention(item, isCurrent);
+    const result = await run();
     if (!isCurrent()) return;
     if (result === "missing") {
-      notFound(origin, "decisions.review.missing");
+      notFound(origin, missing);
       return;
     }
     flush();
     setActive(result === "opened" ? { place: untrack(place), origin } : null);
+  }
+
+  function openTarget(target: SourceTarget, origin: DecisionOrigin, isCurrent: () => boolean) {
+    if (target.kind === "thread") return openChat(target, isCurrent);
+    const missing = () => {
+      if (isCurrent()) notFound(origin, "missionControl.open.missing");
+    };
+    if (target.kind === "workflow")
+      navigation.openWorkflow(target.workflowId, { stepId: null, runId: target.runId, missing });
+    else navigation.openRoutine({ routineId: target.routineId, at: target.at, missing });
+    return "opened";
+  }
+
+  async function openSource(target: SourceTarget, origin: DecisionOrigin): Promise<void> {
+    const ticket = ++tickets;
+    const isCurrent = () => scopeIsCurrent() && ticket === tickets;
+    setChecking(null);
+    await openFrom(origin, isCurrent, "missionControl.open.missing", () => openTarget(target, origin, isCurrent)).catch(
+      () => {
+        if (isCurrent()) notFound(origin, "missionControl.open.missing");
+      },
+    );
   }
 
   async function review(key: string, origin: DecisionOrigin = listOrigin()): Promise<void> {
@@ -180,13 +221,19 @@ export function createDecisionReview(options: { decisions: DecisionsController; 
     setChecking(null);
     if (check === "closed" || untrack(place) !== from) return;
     if (check === "gone") toast.info(currentText().t("decisions.review.gone"));
-    else await open(item, origin, isCurrent);
+    else
+      await openFrom(origin, isCurrent, "decisions.review.missing", () =>
+        item.kind === "workflow" ? openWorkflow(item, origin, isCurrent) : openAttention(item, isCurrent),
+      );
   }
 
   return {
     rows,
     checking,
     review,
+    openSource,
+    threadName: (agentId: string, threadId: string): string =>
+      navigation.agent(agentId)?.threadId === threadId ? t("decisions.place.mainChat") : threadTitle(agentId, threadId),
     back: (): { name: string; back: () => void } | null => {
       const review = active();
       return review && review.place !== null ? { name: review.origin.name, back: review.origin.open } : null;

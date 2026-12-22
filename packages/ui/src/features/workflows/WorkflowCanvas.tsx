@@ -109,6 +109,7 @@ import {
   timeLabel,
   WorkflowCanvasHeader,
 } from "./WorkflowCanvasHud";
+import { type LeaveWorkflowCases, WorkflowCasesDrawer } from "./WorkflowCasesDrawer";
 import { ConditionNode } from "./WorkflowConditionNode";
 import { ImageNode } from "./WorkflowImageNode";
 import { WorkflowImportDialog } from "./WorkflowImportDialog";
@@ -159,6 +160,7 @@ import {
 } from "./workflow-board";
 import { type WorkflowBuild, workflowBuildPlan } from "./workflow-build";
 import { type Camera, type CameraMotion, glideCamera } from "./workflow-camera";
+import type { WorkflowCasesView } from "./workflow-cases";
 import { CLIP_TYPE, type Clip, copied, setCopied } from "./workflow-clipboard";
 import { workflowExportProblemText, workflowImportProblemText } from "./workflow-file-text";
 import type { WorkflowGitHubCanvas } from "./workflow-github";
@@ -254,8 +256,8 @@ import { DrawArt, ShapesArt, StickyArt } from "./workflow-tool-art";
 export interface WorkflowStepFocus {
   key: number;
   workflowId: string;
-  stepId: string;
-  nodeId: string;
+  stepId: string | null;
+  nodeId: string | null;
   run: number | null;
 }
 
@@ -303,6 +305,8 @@ export interface WorkflowCanvasProps {
   onQueryQueue?:
     | ((input: { workflowId: string; limit: number; offset?: number; query?: string }) => Promise<WorkflowQueuePage>)
     | undefined;
+  cases?: WorkflowCasesView | undefined;
+  defaultCasesOpen?: boolean | undefined;
   defaultRunsOpen?: boolean | undefined;
   onRunsOpenChange?: ((open: boolean) => void) | undefined;
   onExport?: ((workflowId: string) => Promise<WorkflowFileSaveResult>) | undefined;
@@ -412,6 +416,8 @@ const NO_TEXT_SOURCES: ReadonlySet<WorkflowNodeKind> = new Set(["image", "asset"
 const byStartThenAttempt = (left: WorkflowStep, right: WorkflowStep) =>
   (left.startedAt ?? "").localeCompare(right.startedAt ?? "") || left.attempt - right.attempt;
 const TIDY_REACH = 160;
+const DRAWER_WIDTH = 368;
+const CASE_STEP_ROOM = 160;
 const TIDY_CLEAR_GAP = 24;
 const TIDY_MOTION_MS = 320;
 const SEARCH_FIELDS: Record<WorkflowNodeKind, readonly string[]> = {
@@ -804,7 +810,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     const viewed = props.runs.runs.find((entry) => entry.run.number === number);
     return viewed && isOpenRun(viewed) ? viewed : activeRun(props.runs);
   });
-  const runIndex = createMemo(() => indexRunView(props.runs, openRun()?.run.id, props.stepFocus?.stepId));
+  const runIndex = createMemo(() => indexRunView(props.runs, openRun()?.run.id, props.stepFocus?.stepId ?? undefined));
 
   const [strokes, setStrokes] = createSignal<readonly Stroke[]>(initial.strokes);
   const [ink, setInk] = createStore<{ sketch: Stroke | null; erasing: readonly string[]; eraser: WfnPoint | null }>({
@@ -910,7 +916,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     setUi((draft) => {
       draft.hidden = false;
     });
-    props.onPreviewVersion(id);
+    afterCases(() => props.onPreviewVersion?.(id));
   };
   createEffect(
     () => props.versionPreview,
@@ -1270,7 +1276,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     else if (action === "export") exportWorkflow();
     else if (action === "import") importInput?.click();
     else if (action === "delete") deleteWorkflow();
-    else if (action !== `open:${openId()}`) props.onSelect(action.slice("open:".length));
+    else if (action !== `open:${openId()}`) afterCases(() => props.onSelect(action.slice("open:".length)));
   };
   const deleteTab = (workflowId: string) => {
     if (workflowId === openId()) onSwitcher("delete");
@@ -1525,11 +1531,47 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
   const zoomBy = (factor: number) => zoomTo(target().scale * factor);
   const [runsOpen, setRunsOpen] = createSignal(props.defaultRunsOpen === true);
   const runsDrawerOpen = () => runsOpen() && !previewing();
-  const updateRunsOpen = (next: boolean) => {
-    setRunsOpen(next);
-    props.onRunsOpenChange?.(next);
+  const [casesOpen, setCasesOpen] = createSignal(props.defaultCasesOpen === true);
+  const casesView = createMemo(() => (casesOpen() && !previewing() && !props.opening ? props.cases : undefined));
+  const casesDrawerOpen = () => casesView() !== undefined;
+  const caseDrawer = createMemo(
+    () => {
+      const view = casesView();
+      return view && { view, workflowId: openId() };
+    },
+    { equals: (left, right) => left?.view === right?.view && left?.workflowId === right?.workflowId },
+  );
+  const drawerOpen = () => runsDrawerOpen() || casesDrawerOpen();
+  const drawerCover = () => (drawerOpen() ? DRAWER_WIDTH : 0);
+  let leaveCases: LeaveWorkflowCases | undefined;
+  const afterCases = (next: () => void) => {
+    if (leaveCases) leaveCases(next);
+    else next();
   };
-  const effectiveFitCover = () => Math.max(props.fitCover?.() ?? 0, runsDrawerOpen() ? 368 : 0);
+  const updateRunsOpen = (next: boolean) =>
+    afterCases(() => {
+      setRunsOpen(next);
+      if (next) setCasesOpen(false);
+      props.onRunsOpenChange?.(next);
+    });
+  const updateCasesOpen = (next: boolean) =>
+    afterCases(() => {
+      setCasesOpen(next);
+      if (next) setRunsOpen(false);
+      props.onRunsOpenChange?.(next);
+      if (!next) requestAnimationFrame(() => root?.querySelector<HTMLElement>(".wfn-cases-hud-button")?.focus());
+    });
+  createEffect(
+    () => ({ view: props.cases, open: casesDrawerOpen() }),
+    ({ view, open }) => {
+      view?.onOpenChange(open);
+    },
+  );
+  const casesToggle = () => {
+    if (!props.cases || starting()) return undefined;
+    return () => updateCasesOpen(!casesOpen());
+  };
+  const effectiveFitCover = () => Math.max(props.fitCover?.() ?? 0, drawerCover());
   const fitView = (byUser: boolean) => {
     const { width: full, height } = view();
     const width = full - Math.min(effectiveFitCover(), full / 2);
@@ -2785,7 +2827,14 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
   };
   const takesOf = (id: string) => (kindOf(id) === "image" ? mediaTakes(board.field(id, "batch")) : 1);
 
-  const showNode = (id: string) => {
+  const showCaseStep = (id: string) => {
+    if (view().width < DRAWER_WIDTH + CASE_STEP_ROOM) updateCasesOpen(false);
+    requestAnimationFrame(() => {
+      showNode(id, drawerCover());
+      slot(id)?.querySelector<HTMLElement>("[data-node-id]")?.focus({ preventScroll: true });
+    });
+  };
+  const showNode = (id: string, cover = 0) => {
     const entry = groupIndex().get(id);
     const element = slot(id);
     const at = positions[id];
@@ -2793,7 +2842,8 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
       ? frameOf(entry)
       : at && element && { ...at, width: element.offsetWidth, height: element.offsetHeight };
     if (!box) return;
-    const { width, height } = view();
+    const { width: full, height } = view();
+    const width = full - cover;
     const scale = clampScale(Math.max(target().scale, 0.75));
     glideTo(
       {
@@ -2836,6 +2886,10 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         board.view(focus.run);
+        if (focus.nodeId === null) {
+          updateRunsOpen(true);
+          return;
+        }
         cameraMoved = true;
         showNode(focus.nodeId);
         slot(focus.nodeId)?.querySelector<HTMLElement>("[data-node-id]")?.focus({ preventScroll: true });
@@ -3592,7 +3646,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     };
     const onShortcut = (event: KeyboardEvent) => {
       const active = document.activeElement;
-      if (active?.closest(":popover-open") || !inCanvas(root, active)) return;
+      if (active?.closest(":popover-open, .wfn-cases-drawer") || !inCanvas(root, active)) return;
       const editing = isEditable(active);
       const mod = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
@@ -3739,7 +3793,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
         data-hud-hidden={ui.hidden ? "" : undefined}
         data-frame={props.frame}
         data-composer={composerId() ? "" : undefined}
-        data-runs-drawer-open={runsDrawerOpen() ? "" : undefined}
+        data-runs-drawer-open={drawerOpen() ? "" : undefined}
         aria-label={t("workflow.canvas.label", { name: name() })}
         onPointerDown={(event) => {
           const outside = document.activeElement;
@@ -4336,6 +4390,8 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
           runsOpen={runsDrawerOpen()}
           onToggleRuns={() => updateRunsOpen(!runsOpen())}
           showRunsButton={showRunsButton()}
+          casesOpen={casesDrawerOpen()}
+          onToggleCases={casesToggle()}
           step={current()}
           paused={paused()}
           updating={props.updating === true && !previewing()}
@@ -4391,6 +4447,22 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
               : undefined
           }
         />
+
+        <Show when={caseDrawer()} keyed>
+          {({ view: cases }) => (
+            <WorkflowCasesDrawer
+              view={cases}
+              graph={graph()}
+              revision={props.workflow.revision}
+              title={props.workflow.summary.title}
+              onShowStep={showCaseStep}
+              onClose={() => updateCasesOpen(false)}
+              onLeaveGuard={(guard) => {
+                leaveCases = guard;
+              }}
+            />
+          )}
+        </Show>
 
         <Show when={ui.tool === "draw"}>
           <div class="wfn-hud wfn-hud-sub" role="toolbar" aria-label={t("workflow.canvas.tool.draw")}>

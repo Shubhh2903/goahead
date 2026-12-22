@@ -57,6 +57,14 @@ export const PanelTop = /*#__PURE__*/ interfaceIcon("panel-top", () => drawIcon(
 
 export const Rows2 = /*#__PURE__*/ interfaceIcon("rows-2", () => drawIcon(shapes.Rows2));
 
+export const PhoneCall = /*#__PURE__*/ interfaceIcon("phone-call", () => drawIcon(shapes.PhoneCall));
+
+export const PhoneIncoming = /*#__PURE__*/ interfaceIcon("phone-incoming", () => drawIcon(shapes.PhoneIncoming));
+
+export const PhoneMissed = /*#__PURE__*/ interfaceIcon("phone-missed", () => drawIcon(shapes.PhoneMissed));
+
+export const PhoneOff = /*#__PURE__*/ interfaceIcon("phone-off", () => drawIcon(shapes.PhoneOff));
+
 export const PictureInPicture2 = /*#__PURE__*/ interfaceIcon("picture-in-picture-2", () =>
   drawIcon(shapes.PictureInPicture2),
 );

@@ -325,6 +325,7 @@ import { mockMissionControl } from "./mock-mission-control";
 import { createMockNearWallet } from "./mock-near-wallet";
 import { createMockNotificationRules } from "./mock-notification-rules";
 import { createMockOnePasswordConnector } from "./mock-onepassword-connector";
+import { mockOwnerCalls } from "./mock-owner-calls";
 import { createMockPasswordManagers } from "./mock-password-managers";
 import { createMockProviderRuntimes, type MockProviderRuntimeOptions } from "./mock-provider-runtimes";
 import { createMockReferral } from "./mock-referral";
@@ -354,6 +355,7 @@ export interface MockOpenBotOptions
     MockSkillsOptions,
     MockHostUpdateOptions,
     MockRoutineResultsOptions {
+  ownerCallRinging?: boolean;
   appInfo?: AppInfo;
   analyticsPreference?: AnalyticsPreference;
   analyticsDefault?: boolean;
@@ -2072,6 +2074,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     openUrl: async () => undefined,
     voice: mockVoice.voice,
     routineFlows: mockRoutineFlows({ routines, routineRuns }),
+    ownerCalls: mockOwnerCalls(() => agents, options.ownerCallRinging === true),
     workflows: (() => {
       const workflows = mockWorkflows(
         options.workflows ?? [],

@@ -220,6 +220,7 @@ export function WorkflowStory(props: {
   catalogs?: WorkflowCatalogs;
   presence?: WorkflowPresence;
   defaultRunsOpen?: boolean;
+  defaultCasesOpen?: boolean;
 }) {
   const story = createWorkflowsController(storyWorkflowHost(untrack(() => props.workflows)));
   const features = () => props.features ?? WORKFLOW_FEATURES_V1;
@@ -233,6 +234,7 @@ export function WorkflowStory(props: {
           github={story.github}
           presence={props.presence}
           defaultRunsOpen={props.defaultRunsOpen}
+          defaultCasesOpen={props.defaultCasesOpen}
           {...story.props}
         />
       )}
