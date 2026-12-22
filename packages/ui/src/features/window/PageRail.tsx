@@ -23,6 +23,7 @@ import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { CreditIcon } from "../credits/CreditIcon";
 import { CreditsRailChip, type CreditsRailChipProps } from "../credits/CreditsRailChip";
 import type { CreditsRailMenu } from "../credits/credits-store";
+import type { DecisionTotal } from "../decisions/decision-view";
 import { RailIcon } from "./RailIcon";
 import { RailServerResources, type RailServerResourcesData } from "./RailServerResources";
 
@@ -258,6 +259,7 @@ export type PageRailPage =
   | "agents"
   | "dashboard"
   | "workflows"
+  | "decisions"
   | "tasks"
   | "schedule"
   | "usage"
@@ -272,6 +274,7 @@ export type PageRailPage =
 export const PAGE_RAIL_PINNABLE_PAGES = [
   "dashboard",
   "workflows",
+  "decisions",
   "tasks",
   "schedule",
   "usage",
@@ -302,6 +305,8 @@ export interface PageRailProps {
   onDashboardWindow?: (() => void) | undefined;
   onWorkflows?: (() => void) | undefined;
   onPreloadWorkflows?: (() => void) | undefined;
+  onDecisions?: ((button: HTMLElement) => void) | undefined;
+  decisions?: DecisionTotal | undefined;
   onTasks?: ((button: HTMLElement) => void) | undefined;
   onSchedule?: ((button: HTMLElement) => void) | undefined;
   onUsage: (button: HTMLElement) => void;
@@ -336,9 +341,29 @@ export interface PageRailProps {
 interface RailPage {
   id: PageRailPinnablePage;
   label: string;
+  waiting?: DecisionTotal | undefined;
   open: (button: HTMLElement) => void;
   preload?: (() => void) | undefined;
   menu?: readonly RailMenuItem[] | undefined;
+}
+
+const RAIL_COUNT_LIMIT = 99;
+
+function RailWaiting(props: { total: DecisionTotal | undefined }) {
+  const { t, format } = useText();
+  const count = (total: number) =>
+    total > RAIL_COUNT_LIMIT ? t("decisions.rail.many", { count: RAIL_COUNT_LIMIT }) : format.number(total);
+  return (
+    <Show when={props.total?.count ? props.total : undefined}>
+      {(total) => (
+        <Show when={total().exact} fallback={<span class="window-rail-notice" aria-hidden="true" />}>
+          <span class="window-rail-count" aria-hidden="true">
+            {count(total().count)}
+          </span>
+        </Show>
+      )}
+    </Show>
+  );
 }
 
 function RailMoreMenu(props: {
@@ -554,6 +579,10 @@ export function PageRail(props: PageRailProps) {
         preload: props.onPreloadWorkflows,
       });
     }
+    const onDecisions = props.onDecisions;
+    if (onDecisions) {
+      list.push({ id: "decisions", label: t("decisions.title"), waiting: props.decisions, open: onDecisions });
+    }
     if (onTasks) {
       list.push({ id: "tasks", label: t("app.rail.tasks"), open: onTasks });
     }
@@ -595,6 +624,11 @@ export function PageRail(props: PageRailProps) {
     }
     return list;
   });
+  const waitingLabel = (page: RailPage) => {
+    const total = page.waiting;
+    if (!total || total.count === 0) return page.label;
+    return total.exact ? t("decisions.rail.count", { count: total.count }) : t("decisions.rail.some");
+  };
   const pinnedPages = createMemo(() => pages().filter((page) => props.pinned.includes(page.id)));
   const shownPinnedPages = createMemo(() => pinnedPages().slice(0, pageSlots()));
   const shown = (item: PageRailHideableItem) => !props.hiddenItems?.includes(item);
@@ -637,7 +671,7 @@ export function PageRail(props: PageRailProps) {
           <For each={shownPinnedPages()} keyed={(page) => page.id}>
             {(page) => (
               <RailButton
-                label={page().label}
+                label={waitingLabel(page())}
                 current={props.current === page().id}
                 suppressTooltip={moreOpen()}
                 menu={[
@@ -648,6 +682,7 @@ export function PageRail(props: PageRailProps) {
                 onPreload={page().preload}
               >
                 <RailIcon name={page().id} />
+                <RailWaiting total={page().waiting} />
               </RailButton>
             )}
           </For>

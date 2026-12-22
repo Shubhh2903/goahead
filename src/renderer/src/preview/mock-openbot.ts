@@ -1799,6 +1799,12 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         complete: true,
         observedAt: new Date().toISOString(),
       }),
+      takePending: async () => null,
+      openInMainWindow: async () => undefined,
+      onOpen: (listener) => {
+        void listener;
+        return () => undefined;
+      },
     },
     reportEvidence: {
       list: async ({ attachmentId }) => mockReportEvidenceList(attachmentId, agents[0]?.id ?? ""),

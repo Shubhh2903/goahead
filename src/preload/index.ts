@@ -1,3 +1,4 @@
+import { decisionInboxTarget } from "@openbot/contracts/decision-inbox";
 import {
   decodeExtensionSignInAnswer,
   decodeExtensionSignInDenial,
@@ -1129,6 +1130,9 @@ const openbotApi: OpenBotDesktopApi = {
   }),
   decisions: bridgeGroup(IPC_ENDPOINTS.decisions, {
     list: decodeOptionalDecisionPage,
+    takePending: decisionInboxTarget,
+    openInMainWindow: decodeVoid,
+    open: dropInvalid(decisionInboxTarget),
   }),
   reportEvidence: bridgeGroup(IPC_ENDPOINTS.reportEvidence, {
     list: decodeOptionalReportEvidenceList,

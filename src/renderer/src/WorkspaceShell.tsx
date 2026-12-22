@@ -1,6 +1,7 @@
 import type { CentralAuthUser } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
+import { DECISION_INBOX_CAPABILITY } from "@openbot/contracts/team-protocol/decision-inbox-v1";
 import {
   ConversationLoadNotice,
   ServerConnectionNotice,
@@ -40,7 +41,7 @@ import { createHostedUpsellOffline } from "./features/servers/hosted-server-upse
 import { useRemoteChatContent } from "./features/servers/remote-chat-content";
 import { createRemoteSyncMarks } from "./features/servers/remote-sync-marks";
 import { renewServerPlan } from "./features/servers/server-actions";
-import { serverCanAdminister } from "./features/servers/server-capabilities";
+import { serverCanAdminister, serverSupportsCapability } from "./features/servers/server-capabilities";
 import { createServerConnectionToast } from "./features/servers/server-connection-toast";
 import { useServerScope } from "./features/servers/server-scope";
 import { followsServerUpdate, ServerUpdateDialogHost, serverUpdateBadge } from "./features/servers/server-update-flow";
@@ -175,6 +176,16 @@ export function WorkspaceShell(props: {
     () => {
       const server = activeServer();
       return middlePane() === "tasks" && !tasksSupported() && !!server?.compatibility?.hostAppVersion;
+    },
+    (unsupported) => {
+      if (unsupported) usage.closeUsage();
+    },
+  );
+  createEffect(
+    () => {
+      const server = activeServer();
+      if (usage.state.serverId === null || usage.state.view !== "decisions") return false;
+      return !!server?.compatibility?.hostAppVersion && !serverSupportsCapability(server, DECISION_INBOX_CAPABILITY);
     },
     (unsupported) => {
       if (unsupported) usage.closeUsage();

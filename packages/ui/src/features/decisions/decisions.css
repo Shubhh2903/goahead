@@ -1,0 +1,199 @@
+.decisions-page {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--openbot-bg-canvas);
+  color: var(--openbot-text-primary);
+}
+
+.decisions-page > .page-header {
+  padding: var(--openbot-space-4) var(--openbot-space-6);
+}
+
+.decisions-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--openbot-space-4) var(--openbot-space-6) var(--openbot-space-8);
+}
+
+.decisions-scroll:focus {
+  outline: none;
+}
+
+.decisions-column {
+  display: flex;
+  max-width: 52rem;
+  min-height: 100%;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+  margin: 0 auto;
+}
+
+.decisions-filter {
+  align-self: flex-start;
+  font-variant-numeric: tabular-nums;
+}
+
+.decisions-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-0-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decisions-item {
+  min-width: 0;
+}
+
+.decisions-row.ui-button {
+  display: grid;
+  width: 100%;
+  height: auto;
+  align-items: center;
+  justify-content: stretch;
+  grid-template-columns: var(--openbot-control-sm) minmax(0, 1fr) minmax(6rem, auto) minmax(7rem, auto) auto;
+  gap: var(--openbot-space-3);
+  border-radius: var(--openbot-radius-md);
+  padding: var(--openbot-space-2);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-regular);
+  text-align: start;
+}
+
+.decisions-row[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+.decisions-row-mark {
+  display: grid;
+  width: var(--openbot-control-sm);
+  height: var(--openbot-control-sm);
+  place-items: center;
+  color: var(--openbot-text-secondary);
+}
+
+.decisions-row-mark .agent-avatar {
+  width: 100%;
+  height: 100%;
+}
+
+.decisions-row-copy {
+  display: grid;
+  min-width: 0;
+}
+
+.decisions-row-name,
+.decisions-row-place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.decisions-row-name {
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.decisions-row-place,
+.decisions-row-kind,
+.decisions-row-age {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.decisions-row-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+}
+
+.decisions-row-kind > svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+}
+
+.decisions-row-age {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.decisions-row-review {
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.decisions-more.ui-button {
+  align-self: flex-start;
+}
+
+.decisions-notice {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-8) 0;
+  text-align: center;
+}
+
+.decisions-notice-title {
+  margin: 0;
+  font-size: var(--openbot-text-lg);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.decisions-preview {
+  container-type: inline-size;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  color: var(--openbot-text-primary);
+}
+
+.decisions-preview-header {
+  display: flex;
+  min-height: var(--openbot-control-sm);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+}
+
+.decisions-preview-title {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  margin: 0;
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.decisions-preview-count {
+  color: var(--openbot-text-secondary);
+  font-weight: var(--openbot-weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.decisions-preview-text {
+  margin: 0;
+  font-size: var(--openbot-text-md);
+}
+
+.decisions-preview > .ui-button {
+  align-self: flex-start;
+}
+
+@container (max-width: 480px) {
+  .decisions-row.ui-button {
+    grid-template-columns: var(--openbot-control-sm) minmax(0, 1fr) auto auto;
+  }
+
+  .decisions-row-kind {
+    display: none;
+  }
+}

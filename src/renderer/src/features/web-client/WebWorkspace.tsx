@@ -90,6 +90,7 @@ import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { AGENT_HIDDEN_CAPABILITY, AGENT_HIDDEN_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { DASHBOARD_PAGES_CAPABILITY } from "@openbot/contracts/team-protocol/dashboard-pages-v1";
 import { DASHBOARD_CAPABILITY } from "@openbot/contracts/team-protocol/dashboard-v1";
+import { DECISION_INBOX_CAPABILITY } from "@openbot/contracts/team-protocol/decision-inbox-v1";
 import { EMAIL_DRAFTS_CAPABILITY } from "@openbot/contracts/team-protocol/email-drafts-v1";
 import {
   EMAIL_BCC_CAPABILITY,
@@ -257,6 +258,7 @@ import {
   serverCreditPayment,
 } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
+import { DecisionInbox } from "@openbot/ui/features/decisions/DecisionInbox";
 import { LeaveServerDialog } from "@openbot/ui/features/servers/LeaveServerDialog";
 import { RestartServerDialog } from "@openbot/ui/features/servers/RestartServerDialog";
 import type { ServerActionCallbacks } from "@openbot/ui/features/servers/ServerActionItems";
@@ -299,13 +301,19 @@ import {
   Switch,
   untrack,
 } from "solid-js";
+import { chatHistoryKeys } from "../../chat-history";
 import { writeClipboardText } from "../../clipboard";
 import { createGlobalSearchVisibility } from "../../global-search-visibility";
 import { createShortcut } from "../../keyboard-shortcut-preference";
 import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { dashboardModelPicker } from "../dashboard/dashboard-model-picker";
+import { createDecisionReview } from "../decisions/decision-review";
+import { createDecisionsController } from "../decisions/decisions-controller";
 import { createFollowUps } from "../follow-ups/FollowUps";
+import { createPageHeaderFrame } from "../window/page-header-frame";
+import type { WorkflowStepRequest } from "../workflows/workflows-controller";
+import { webDecisionsPort } from "./web-decisions";
 import "katex/contrib/copy-tex";
 import "../../selection-copy";
 import type { CreationPreference } from "@openbot/ui/features/agents/agent-creation-model";
@@ -572,7 +580,16 @@ async function reportedFailure(send: () => Promise<unknown>, options: PromptAnsw
   }
 }
 
-type HostPageView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard";
+type HostPageView =
+  | "usage"
+  | "schedule"
+  | "decisions"
+  | "tasks"
+  | "workflows"
+  | "library"
+  | "crm"
+  | "email"
+  | "dashboard";
 
 type WebWorkspaceProps = {
   accountId: string;
@@ -966,7 +983,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const topRowControls = () => {
     const id = server()?.id;
     return {
-      history: false,
+      history: sidebarShown() && !phone() && decisionReview.back() !== null,
       toggle: sidebarShown() && (compact() || collapseSidebar() !== undefined),
       update: sidebarShown() && !phone() && id !== undefined && serverUpdateBadge(id) !== null,
     };
@@ -975,7 +992,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const [creditsOpen, setCreditsOpen] = createSignal<{ serverId: string | null } | null>(null);
   const [hostPage, setHostPage] = createSignal<{ view: HostPageView; trigger: HTMLElement | null } | null>(null);
   const [crmConnectorsRequest, setCrmConnectorsRequest] = createSignal<string>();
-  const [workflowRequest, setWorkflowRequest] = createSignal<{ serverId: string; workflowId: string }>();
+  const [workflowRequest, setWorkflowRequest] = createSignal<{
+    serverId: string;
+    workflowId: string;
+    step?: WorkflowStepRequest | undefined;
+  }>();
   function canOfferServerPlans(): boolean {
     return (
       hostedServers.available() && hostedServers.loaded() && server()?.role === "owner" && server()?.hosted !== true
@@ -3221,6 +3242,68 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     prompts: workspace.state.prompts,
     takeovers: workspace.state.takeovers,
   }));
+  const decisionsSupported = () => workspace.state.capabilities.includes(DECISION_INBOX_CAPABILITY);
+  createEffect(
+    () => page() === "decisions" && workspace.state.status === "online" && !decisionsSupported(),
+    (unsupported) => {
+      if (unsupported) setHostPage(null);
+    },
+  );
+  const decisionsPort = webDecisionsPort(workspace, hostRequest);
+  const decisions = createDecisionsController({
+    port: () => decisionsPort,
+    scope: () => {
+      const { host, status, memberId } = workspace.state;
+      if (!host || status !== "online" || !decisionsSupported()) return null;
+      return { serverId: host.hostId, identity: `${props.accountId}:${memberId ?? ""}:${host.role}` };
+    },
+    unavailable: () => {
+      if (workspace.state.status === "online") return "unsupported";
+      return workspace.state.hostOffline ? "offline" : "loading";
+    },
+  });
+  function openDecisions(trigger: HTMLElement | null) {
+    const id = server()?.id;
+    if (id) void openHostPage(id, "decisions", trigger);
+  }
+  const decisionReview = createDecisionReview({
+    decisions,
+    navigation: {
+      place() {
+        if (page() !== "agents") return page();
+        const channelId = channels.state.selectedId;
+        if (channelId) return `channel:${channelId}`;
+        const agentId = workspace.state.selectedId;
+        return agentId ? `agent:${agentId}:${agentThreads()?.tabs.activeId(agentId) ?? MAIN_THREAD_ID}` : "agents";
+      },
+      agent: (agentId) => workspace.profiles().find((agent) => agent.id === agentId),
+      threads: agentThreads,
+      canChat: canChatWithAgent,
+      channelName: (threadId) => channelForThread(channels.state.channels, threadId)?.name,
+      async findChannel(threadId) {
+        if (!untrack(channelsSupported)) return undefined;
+        const listed = untrack(() => channels.state.listed)
+          ? untrack(() => channels.state.channels)
+          : await channels.port().agent.listChannels();
+        const open = listed.filter((channel) => !channel.archived);
+        return channelForThread(open, threadId)?.id;
+      },
+      selectAgent(agentId, tabId) {
+        if (tabId !== undefined) untrack(agentThreads)?.tabs.open(agentId, tabId);
+        setMobilePane("conversation");
+        void select(agentId);
+        return true;
+      },
+      showsAgent: (agentId) =>
+        page() === "agents" && !channels.state.selectedId && workspace.state.selectedId === agentId,
+      openChannel: (channelId) => openChannel(channelId),
+      openWorkflow(workflowId, step) {
+        const serverId = untrack(server)?.id;
+        if (serverId) openWorkflowPage(serverId, workflowId, step);
+      },
+      openList: () => openDecisions(null),
+    },
+  });
   const muteSupported = () =>
     workspace.state.status === "online" && workspace.state.capabilities.includes(AGENT_NOTIFICATION_LEVELS_CAPABILITY);
   const sidebarAgentStates = createMemo(() => {
@@ -3654,6 +3737,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     if (current === "server-settings") return serverSettingsShownSection() === "providers" ? "providers" : null;
     return current === "pricing" ? null : current;
   };
+  const decisionsFrame = createPageHeaderFrame();
+  const decisionHistory = () => {
+    const back = decisionReview.back();
+    if (!back || phone()) return undefined;
+    return {
+      back: { name: back.name },
+      forward: null,
+      keys: chatHistoryKeys(t),
+      onBack: back.back,
+      onForward: () => window.history.forward(),
+    };
+  };
   const settingsKind = (): SettingsKind | null =>
     page() === "settings" ? "personal" : page() === "server-settings" ? "server" : null;
   function openRoutine(routine: ScheduleRoutine): void {
@@ -3668,9 +3763,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     void select(agentId);
     setSettingsRequest({ agentId, nonce: Date.now(), routine: { routineId: routine.id, name: routine.name } });
   }
-  function openScheduledWorkflow(serverId: string, workflowId: string): void {
-    setWorkflowRequest({ serverId, workflowId });
+  function openWorkflowPage(serverId: string, workflowId: string, step?: WorkflowStepRequest): void {
+    setWorkflowRequest({ serverId, workflowId, step });
     void openHostPage(serverId, "workflows", null);
+  }
+  function openScheduledWorkflow(serverId: string, workflowId: string): void {
+    openWorkflowPage(serverId, workflowId);
   }
   function createRoutine(agentId: string): void {
     setMobilePane("conversation");
@@ -3775,6 +3873,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               usagePace={{ shown: layout.usagePaceShown(), onChange: layout.setUsagePaceShown }}
               serverResources={serverResources()}
               onAgents={showAgentsPage}
+              onDecisions={decisionsSupported() ? openDecisions : undefined}
+              decisions={decisions.total()}
               onTasks={
                 tasksSupported()
                   ? (button) => {
@@ -3906,6 +4006,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   when={
                     page() === "usage" ||
                     page() === "schedule" ||
+                    page() === "decisions" ||
                     page() === "workflows" ||
                     page() === "library" ||
                     page() === "crm" ||
@@ -4042,6 +4143,29 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         </Loading>
                       }
                     >
+                      <Match when={page() === "decisions"}>
+                        <DecisionInbox
+                          phase={decisions.state.phase}
+                          rows={decisionReview.rows()}
+                          counts={decisions.state.counts}
+                          filter={decisions.state.filter}
+                          complete={decisions.state.complete}
+                          stale={decisions.state.stale}
+                          restarted={decisions.state.restarted}
+                          hasMore={decisions.state.hasMore}
+                          loadingMore={decisions.state.loadingMore}
+                          hostName={target().name}
+                          reviewing={decisionReview.checking()}
+                          place={untrack(decisions.place)}
+                          frame={decisionsFrame()}
+                          onFilterChange={decisions.setFilter}
+                          onLoadMore={decisions.loadMore}
+                          onRetry={decisions.refresh}
+                          onReview={(key) => void decisionReview.review(key)}
+                          onPlaceChange={decisions.setPlace}
+                          onBack={closeHostPage}
+                        />
+                      </Match>
                       <Match when={page() === "workflows"}>
                         <Show when={target().id} keyed>
                           {(serverId) => (
@@ -4068,6 +4192,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                   workflowId: () => {
                                     const requested = workflowRequest();
                                     return requested?.serverId === serverId ? requested.workflowId : undefined;
+                                  },
+                                  step: () => {
+                                    const requested = workflowRequest();
+                                    return requested?.serverId === serverId ? requested.step : undefined;
                                   },
                                   taken: () => setWorkflowRequest(undefined),
                                 }}
@@ -4209,6 +4337,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   {sidebarPublishAgent.dialog()}
                   <Show when={sidebarShown()}>
                     <Sidebar
+                      chatHistory={decisionHistory()}
                       agentsConnecting={!noHost() && !workspace.state.agentsLoaded}
                       channels={sidebarChannels().filter((channel) => !channel.archived)}
                       deletedChannels={sidebarChannels().filter((channel) => channel.archived)}
