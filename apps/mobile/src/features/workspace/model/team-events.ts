@@ -4,6 +4,7 @@ import { reconcilePendingRequests } from "@openbot/team-client/runtime-attention
 import { type QueryClient, type QueryFilters, replaceEqualDeep } from "@tanstack/react-query";
 import { decodeMobileBrowserTabs, mobileHttpSignIns } from "@/features/browser/model/browser-tabs";
 import { applyDecisionEvent } from "@/features/decisions/model/decision-refresh";
+import { applyMissionEvent } from "@/features/mission-control/model/mission-refresh";
 import { forgetRoutineReads } from "@/features/workspace/model/routine-read-cache";
 import type { LiveWorkspaceStore } from "./live-workspace-store";
 import { AGENT_SETTINGS_PARTS, type QueryScope, queryKeys, syncedFollowUps } from "./query-keys";
@@ -81,11 +82,13 @@ export function syncEventQueries(
   event: WorkspaceTeamEvent,
 ): void {
   applyDecisionEvent(queryClient, scope, serverId, event);
+  applyMissionEvent(queryClient, scope, serverId, event);
   if (event.type === "queue-changed" || event.type === "queue-invalidated") {
     void applyMobileQueueEvent(queryClient, serverId, event);
   }
   if (event.type === "agent-access-changed") {
     resetRoutineQueries(queryClient, scope, serverId);
+    void queryClient.resetQueries({ queryKey: queryKeys.reportEvidence(scope, serverId) });
     void queryClient.resetQueries({ queryKey: queryKeys.assistance(scope, serverId), exact: true });
     void queryClient.resetQueries({ queryKey: queryKeys.followUps(scope, serverId), exact: true });
     void queryClient.resetQueries({ queryKey: queryKeys.followUpServer(scope, serverId), exact: true });

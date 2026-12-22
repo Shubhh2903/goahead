@@ -541,6 +541,7 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.onClientMessage === undefined ? {} : { onClientMessage: options.onClientMessage }),
       appVersion: options.appVersion,
       store: options.store,
+      ...(options.passwordOwner === undefined ? {} : { passwordOwner: options.passwordOwner }),
       agents: options.agents,
       agentsReady: options.agentsReady,
       ...(options.channels === undefined ? {} : { channels: options.channels }),

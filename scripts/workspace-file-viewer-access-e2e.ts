@@ -23,6 +23,7 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { WorkspacePathRefused } from "../src/backend/workspace-paths";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { passwordJoin, passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workspace-file-viewer-access-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -189,17 +190,9 @@ async function call(path: string, token: string): Promise<{ status: number; text
 }
 
 async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await fetch(`http://127.0.0.1:${port}${TEAM_API_ROUTES.auth.login}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V7),
-      [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-    },
-    body: JSON.stringify(credentials),
-  });
+  const response = await passwordSignIn(team, credentials);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  const body = await response.json();
+  const { body } = response;
   assert.ok(isDynamicRecord(body) && isString(body.sessionToken), "Sign-in gave no session token.");
   return body.sessionToken;
 }
@@ -216,15 +209,7 @@ try {
     agents.createAgentProfile({ name: "Atlas", description: "Atlas", avatarSeed: "atlas", avatarHue: null }),
   );
   const invite = await runCauseEffect(team.createInvite("member"));
-  const joined = await fetch(`http://127.0.0.1:${port}${TEAM_API_ROUTES.join.server}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V7),
-      [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-    },
-    body: JSON.stringify({ inviteToken: invite.token, ...MEMBER }),
-  });
+  const joined = await passwordJoin(team, { inviteToken: invite.token, ...MEMBER });
   assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
   const ownerToken = await login(OWNER);
   const memberToken = await login(MEMBER);

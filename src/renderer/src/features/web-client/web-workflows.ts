@@ -31,6 +31,10 @@ import {
   WORKFLOW_SPOT_EVENT,
   type WorkflowSpotInput,
 } from "@openbot/contracts/team-protocol/workflow-presence-v1";
+import {
+  WORKFLOW_REGRESSION_CASES_CAPABILITY,
+  WORKFLOW_REGRESSION_CASES_ROUTES,
+} from "@openbot/contracts/team-protocol/workflow-regression-cases-v1";
 import { WORKFLOWS_AGENT_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-agent-files-v1";
 import { WORKFLOWS_ANSWERS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-answers-v1";
 import { WORKFLOWS_CHANNELS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-channels-v1";
@@ -116,6 +120,10 @@ import {
   decodeRemoteHiggsfieldProviders,
   decodeRemoteMediaServiceAccounts,
   decodeRemoteMediaServiceCredits,
+  decodeRemoteWorkflowCaseEvaluation,
+  decodeRemoteWorkflowCaseRemoved,
+  decodeRemoteWorkflowCaseSaved,
+  decodeRemoteWorkflowCases,
   decodeRemoteWorkflowDetail,
   decodeRemoteWorkflowFileExport,
   decodeRemoteWorkflowGitHubCatalog,
@@ -238,6 +246,11 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
   };
   const postConcurrency = async <T>(path: string, decode: (value: unknown) => T, body: unknown): Promise<T> => {
     if (!has(WORKFLOWS_CONCURRENCY_CAPABILITY)) throw tooOld();
+    return post(path, decode, body);
+  };
+  const casesSupported = () => options.admin() && has(WORKFLOW_REGRESSION_CASES_CAPABILITY);
+  const postCases = async <T>(path: string, decode: (value: unknown) => T, body: unknown): Promise<T> => {
+    if (!has(WORKFLOW_REGRESSION_CASES_CAPABILITY)) throw tooOld();
     return post(path, decode, body);
   };
   const foldersSupported = () => has(WORKFLOWS_CAPABILITY) && has(WORKFLOW_FOLDERS_CAPABILITY);
@@ -370,6 +383,12 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
         if (!has(WORKFLOWS_STEP_SETTINGS_CAPABILITY)) throw tooOld();
         return post(WORKFLOWS_STEP_SETTINGS_ROUTES.read, decodeRemoteWorkflowStepSettings, { stepId });
       },
+      cases: (workflowId) =>
+        postCases(WORKFLOW_REGRESSION_CASES_ROUTES.list, decodeRemoteWorkflowCases, { workflowId }),
+      saveCase: (input) => postCases(WORKFLOW_REGRESSION_CASES_ROUTES.save, decodeRemoteWorkflowCaseSaved, input),
+      removeCase: (input) => postCases(WORKFLOW_REGRESSION_CASES_ROUTES.remove, decodeRemoteWorkflowCaseRemoved, input),
+      evaluateCases: (input) =>
+        postCases(WORKFLOW_REGRESSION_CASES_ROUTES.evaluate, decodeRemoteWorkflowCaseEvaluation, input),
       rotateWebhookSecret: (input) => post(WORKFLOWS_ROUTES.rotateWebhookSecret, decodeRemoteWorkflowSecret, input),
       githubCatalog: () => postGitHub(WORKFLOWS_GITHUB_ROUTES.catalog, decodeRemoteWorkflowGitHubCatalog, {}),
       githubOptions: (input) => postGitHub(WORKFLOWS_GITHUB_ROUTES.options, decodeRemoteWorkflowGitHubOptions, input),
@@ -583,6 +602,7 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
     agentFilesSupported: () => has(WORKFLOWS_AGENT_FILES_CAPABILITY),
     answersSupported: () => has(WORKFLOWS_ANSWERS_CAPABILITY),
     stepSettingsSupported: () => has(WORKFLOWS_STEP_SETTINGS_CAPABILITY),
+    casesSupported,
     pauseSupported: () => has(WORKFLOWS_PAUSE_CAPABILITY),
     concurrencySupported: () => has(WORKFLOWS_CONCURRENCY_CAPABILITY),
     portableSupported: () => has(WORKFLOWS_PORTABLE_CAPABILITY),

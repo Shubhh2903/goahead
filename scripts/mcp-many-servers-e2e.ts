@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { McpServerConfig, McpSignInState } from "@openbot/contracts/ipc";
-import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
   TEAM_APP_VERSION_HEADER,
   TEAM_CAPABILITIES_HEADER,
@@ -32,6 +31,7 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { TeamApiBrowser, TeamApiMcpSignIns } from "../src/main/team-api/dependencies";
+import { passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/mcp-many-servers-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -255,7 +255,7 @@ async function call(
 }
 
 async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
+  const response = await passwordSignIn(current().team, credentials);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   const body = response.body;
   assert.ok(typeof body === "object" && body !== null && "sessionToken" in body);

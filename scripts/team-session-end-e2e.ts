@@ -44,7 +44,6 @@ function recorder() {
   const unused = () => Effect.die(new Error("Not used by this check."));
   const store: TeamRouteDependencies["store"] = {
     logout: (token) => record("store.logout", token),
-    changePassword: unused,
     resolveLogo: () => null,
     listMembers: () => [OWNER, MEMBER],
     updateMember: unused,

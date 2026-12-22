@@ -19,8 +19,9 @@ export async function openFilePreview(
   kind: AttachmentPreviewKind,
   file: { uri: string; name: string; mimeType: string },
   remoteContent = false,
+  report?: CodePreviewEntry["report"],
 ) {
-  const entry: CodePreviewEntry = { kind, source: "", file, remoteContent };
+  const entry: CodePreviewEntry = { kind, source: "", file, remoteContent, ...(report ? { report } : {}) };
   if (kind === "html") {
     entry.source = await new File(file.uri).text();
     entry.language = "html";
@@ -54,6 +55,7 @@ export function useAttachmentPreview(serverId: string, attachment: AttachmentSum
         kind,
         { uri: result.data, name: attachment.name, mimeType: attachment.mimeType },
         remoteContent,
+        { serverId, attachmentId: attachment.id },
       );
     } catch (error) {
       showFileFailure(error, t("mobile.chat.attachment.openFailed"), text);

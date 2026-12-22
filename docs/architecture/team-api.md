@@ -534,14 +534,18 @@ the team file without a write, so members sign in with their sessions and the We
 (`TeamWebRtcHostGateway`) works as before. It answers:
 
 - `/v1/compatibility`, above the gate: protocol 10 only. A client of protocols 1-9 reads that it must
-  update. A protocol 10 client reads the optional capability `server-safe-mode-v1` and no other.
+  update. A protocol 10 client reads the optional capability `server-safe-mode-v1`, and `server-low-disk-v1`
+  when the disk is the reason.
 - `GET /v1/server/safe-mode`, for each signed-in member of any role: the reason word
   (`newer_database` or `start_failed`), the app version and the time. No path, no error text, no
   secret.
+- `GET /v1/server/safe-mode/low-disk`, with the optional capability `server-low-disk-v1`, only when the
+  server stopped because its disk has too little space for a database upgrade. It has the bytes to free,
+  the app version and the time. For an older client, the reason word is then `start_failed`.
 - Each other request: 426 `client_update_required` below protocol 10, else 503 `server_safe_mode`.
   The events socket gets 503.
 
-The normal `TeamApiServer` never serves `server-safe-mode-v1`. A client that reads it reads the
+The normal `TeamApiServer` never serves `server-safe-mode-v1` or `server-low-disk-v1`. A client that reads it reads the
 reason once and shows it with a translated sentence: the desktop as the `server_safe_mode` issue on
 `RemoteCompatibilityScreen`, the web client on its incompatible-host screen, and mobile as the
 connection error. There is no action: a newer release fixes it, through the normal update path of
@@ -782,6 +786,9 @@ read. The passage read opens the current source file and returns `passage-found`
 that the claim is true. A deleted, missing or restricted source always gives `unavailable`, with no file name.
 `src/backend/report-evidence.ts` makes and reads the anchors. They are in `.openbot-report-evidence.json` beside the
 stored report copy, with positions and digests and no source text. File reads and folder lists refuse that file.
+A correction uses the ordinary main-chat or side-thread send. The desktop app and the web client read the list again
+immediately before each send, and send only if the origin is the same and accepts messages. A retry of the same text
+keeps its client message ID (`packages/ui/src/features/conversation/report-evidence-review.ts`).
 
 The optional `mission-control-v1` capability (protocol 10 only) adds `POST /v1/mission-control/summary`,
 a read of the activity of one server. The client sends an IANA `timeZone` and, for a page, `section`,

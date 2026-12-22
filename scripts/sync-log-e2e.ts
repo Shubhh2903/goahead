@@ -69,6 +69,7 @@ import type { AgentAccessState } from "../src/main/agent-access-store";
 import type { TeamApiAgentAccess, TeamApiBrowser, TeamApiOptions } from "../src/main/team-api/dependencies";
 import { TeamApiServer } from "../src/main/team-api-server";
 import { TeamStore } from "../src/main/team-store";
+import { passwordJoin, passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/sync");
 const HOST_VERSION = "0.0.0-e2e";
@@ -482,7 +483,7 @@ async function ok(method: string, path: string, token: string, body?: unknown): 
 }
 
 async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
+  const response = await passwordSignIn(team, credentials);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   return text(record(response.body, "login").sessionToken, "session token");
 }
@@ -688,7 +689,7 @@ try {
       const link = parseInviteUrl(text(record(created.body, "invite").inviteUrl, "invite link"), {
         allowLocalDevelopmentApiUrl: true,
       });
-      const joined = await call("POST", TEAM_API_ROUTES.join.server, { body: { inviteToken: link.token, ...MEMBER } });
+      const joined = await passwordJoin(team, { inviteToken: link.token, ...MEMBER });
       assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
       await saveChannel(ownerToken, "channel-visible", [visibleAgent.id]);
       await saveChannel(ownerToken, "channel-hidden", [hiddenAgent.id]);
@@ -1469,9 +1470,7 @@ try {
       const link = parseInviteUrl(text(record(created.body, "invite").inviteUrl, "invite link"), {
         allowLocalDevelopmentApiUrl: true,
       });
-      const joined = await call("POST", TEAM_API_ROUTES.join.server, {
-        body: { inviteToken: link.token, ...PEER_MEMBER },
-      });
+      const joined = await passwordJoin(team, { inviteToken: link.token, ...PEER_MEMBER });
       assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
       return login(PEER_MEMBER);
     },

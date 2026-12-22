@@ -84,6 +84,7 @@ import { SidebarPinStore } from "../src/main/sidebar-pin-store";
 import type { TeamApiAgentAccess, TeamApiBrowser, TeamApiOptions } from "../src/main/team-api/dependencies";
 import { TeamApiServer } from "../src/main/team-api-server";
 import { TeamStore } from "../src/main/team-store";
+import { passwordJoin, passwordSignIn } from "./password-fixtures";
 import { syncHubCases } from "./sync-hub-cases";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/sync");
@@ -563,7 +564,7 @@ async function call(
 }
 
 async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
+  const response = await passwordSignIn(team, credentials);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   return text(record(response.body, "login").sessionToken, "session token");
 }
@@ -786,7 +787,7 @@ try {
       const link = parseInviteUrl(text(record(created.body, "invite").inviteUrl, "invite link"), {
         allowLocalDevelopmentApiUrl: true,
       });
-      const joined = await call("POST", TEAM_API_ROUTES.join.server, { body: { inviteToken: link.token, ...MEMBER } });
+      const joined = await passwordJoin(team, { inviteToken: link.token, ...MEMBER });
       assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
       await saveChannel(ownerToken, "channel-visible", false, { name: "visible", members: [visibleAgent.id] });
       await saveChannel(ownerToken, "channel-hidden", false, { name: "hidden", members: [hiddenAgent.id] });

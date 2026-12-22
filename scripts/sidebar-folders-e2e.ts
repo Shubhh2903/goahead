@@ -36,6 +36,7 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { passwordJoin, passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/sidebar-folders-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -331,7 +332,7 @@ function assertTreeOrder(layout: SidebarLayoutSnapshot): void {
 }
 
 async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
+  const response = await passwordSignIn(current().team, credentials);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   return text(record(response.body, "login").sessionToken, "session token");
 }
@@ -509,9 +510,7 @@ try {
       const shown = await create("Planner", "shown");
       const closed = await create("Ledger", "closed");
       const invite = await runCauseEffect(current().team.createInvite("member"));
-      const joined = await call("POST", TEAM_API_ROUTES.join.server, {
-        body: { inviteToken: invite.token, ...MEMBER },
-      });
+      const joined = await passwordJoin(current().team, { inviteToken: invite.token, ...MEMBER });
       assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
       const serverId = current().team.getIdentity()?.serverId;
       assert.ok(serverId, "The host has no server id.");

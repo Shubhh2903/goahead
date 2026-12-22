@@ -4297,6 +4297,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 onOpenUrl={(url) => void openWebLink(url)}
                                 mediaSource={runtime.attachmentMedia}
                                 opensFiles={false}
+                                evidenceCalls={runtime.reportEvidenceCalls}
+                                accountKey={props.accountEmail ?? ""}
                               />
                             </Loading>
                           )}

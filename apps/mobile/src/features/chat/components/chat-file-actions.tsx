@@ -117,16 +117,19 @@ export function useMessageFileOpener(serverId: string) {
       if (opening.current) return;
       opening.current = true;
       void haptics.selection();
+      let source = attachment;
       try {
         const file = attachment
           ? await localAttachment(serverId, attachment, downloadAttachment)
           : await localMessageFile(serverId, target, written, downloadMessageFile).catch((error: unknown) => {
               if (!missingFileAttachment || !refusedFor(error, MISSING_FILE_REFUSALS)) throw error;
+              source = missingFileAttachment;
               return localAttachment(serverId, missingFileAttachment, downloadAttachment);
             });
         const kind = attachmentPreviewKind(file);
         if (file.mimeType.startsWith("image/")) setImage(file);
-        else if (kind) await openFilePreview(kind, file, remoteContent);
+        else if (kind)
+          await openFilePreview(kind, file, remoteContent, source ? { serverId, attachmentId: source.id } : undefined);
         else await shareLocalAttachment(file);
       } catch (error) {
         if (isFolderRefusal(error)) {

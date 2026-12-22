@@ -5,7 +5,6 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { CrmChange, CrmSource, CrmSourceKind } from "@openbot/contracts/ipc";
-import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
   TEAM_APP_VERSION_HEADER,
   TEAM_CAPABILITIES_HEADER,
@@ -36,6 +35,7 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/crm-stripe-sync-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -430,6 +430,7 @@ function nextChange(): Promise<void> {
 }
 
 interface Host {
+  team: InstanceType<typeof TeamStore>;
   database: OpenBotDatabase;
   agents: AgentService;
   crm: CrmHandle;
@@ -488,7 +489,7 @@ async function startHost(): Promise<Host> {
     crm,
   });
   const port = await Effect.runPromise(server.start());
-  return { database, agents, crm, server, port };
+  return { team, database, agents, crm, server, port };
 }
 
 async function stopHost(): Promise<void> {
@@ -559,7 +560,7 @@ async function applied(token: string, change: CrmChange): Promise<string | null>
 }
 
 async function login(): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: OWNER });
+  const response = await passwordSignIn(current().team, OWNER);
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   const body = response.body;
   assert.ok(typeof body === "object" && body !== null && "sessionToken" in body);

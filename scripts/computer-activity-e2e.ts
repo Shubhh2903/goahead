@@ -38,6 +38,7 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import type { NotificationRelayRequest } from "../src/main/push-notifications";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { passwordSignIn } from "./password-fixtures";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/computer-activity-e2e");
 const APP_VERSION = "0.0.0-e2e";
@@ -325,7 +326,7 @@ try {
     phones.start();
     registerPhone(OWNER_PHONE, ownerId);
     registerPhone(WITNESS_PHONE, WITNESS);
-    const login = await wire(port, { method: "POST", path: "/v1/auth/login", body: OWNER });
+    const login = await passwordSignIn(team, OWNER);
     assert.equal(login.status, 200, `Login failed: ${JSON.stringify(login.body)}`);
     assert.ok(isDynamicRecord(login.body) && typeof login.body.sessionToken === "string");
     return { port, token: login.body.sessionToken, agentId: agent.id, threadId: agent.threadId ?? "activity-thread" };

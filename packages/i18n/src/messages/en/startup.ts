@@ -43,6 +43,12 @@ export const messages = defineMessages("startup", {
     "GoAhead found no earlier version that can open your data. Try again, or install the latest version. To get help, export the diagnostics and send the file with your report.",
   "startup.recoveryHintDamagedData":
     "The GoAhead data on this computer is damaged. Another version of GoAhead cannot open it. Do not delete the data folder: open it and make a copy. Then export the diagnostics and send the file with your report.",
+  "startup.lowDiskTitle": "GoAhead needs more disk space",
+  "startup.lowDiskBody":
+    "GoAhead {version} must upgrade your data before it opens, but the disk has too little free space. Free at least {size} on the disk that holds the GoAhead data folder, then try again.",
+  "startup.lowDiskUnchanged": "GoAhead did not start the upgrade. Your local data is unchanged.",
+  "startup.lowDiskUpgradeStopped":
+    "The disk became full during the upgrade. GoAhead undid the step that did not finish. Your local data was not reset or lost.",
   "startup.recoveryRetry": "Try again",
   "startup.recoveryPreviousVersion": "Download previous version",
   "startup.recoveryLatestVersion": "Download latest version",

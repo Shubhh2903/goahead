@@ -1,13 +1,13 @@
 import type { AgentTask, AgentTaskHold, AgentTaskOutcome } from "@openbot/contracts/ipc";
 import type { MobileTextKey, MobileTranslate } from "@openbot/i18n/mobile";
 
-const OUTCOME_TEXT = {
+export const OUTCOME_TEXT = {
   completed: "mobile.server.threads.state.completed",
   failed: "mobile.server.threads.state.failed",
   interrupted: "mobile.server.threads.state.interrupted",
 } as const satisfies Record<AgentTaskOutcome, MobileTextKey>;
 
-const HOLD_TEXT = {
+export const HOLD_TEXT = {
   "agent-restarting": "mobile.server.threads.hold.agentRestarting",
   "usage-limit": "mobile.server.threads.hold.usageLimit",
   "server-busy": "mobile.server.threads.hold.serverBusy",

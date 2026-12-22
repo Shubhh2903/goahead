@@ -298,6 +298,19 @@ computer is damaged" and offers no version: another version cannot open a damage
 not move, repair or delete the file. Do not delete the data folder. Quit GoAhead, make a copy of the
 whole folder, then export the diagnostics and send the file with your report.
 
+## GoAhead needs more disk space
+
+A new version can change the format of your data the first time it starts. Before the first change,
+GoAhead compares the free space on the disk of the data folder with the space that the upgrade
+needs. If there is too little, GoAhead does not start the upgrade, does not change your data, and tells you
+how much space to free. Free the space, then select **Try again**.
+
+If the disk becomes full during the upgrade, GoAhead undoes the step that did not finish and shows the
+same window. The next start continues from the last finished step.
+
+A server shows the reason and the space to free in the app of each member. Free the space on the
+server, then restart GoAhead there.
+
 ## Security software stops GoAhead on Windows
 
 When security software stops the GoAhead window as it starts, GoAhead says "Security software on

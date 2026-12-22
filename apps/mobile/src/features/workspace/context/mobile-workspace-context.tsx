@@ -140,6 +140,12 @@ import { ROUTINE_RESULTS_CAPABILITY } from "@openbot/contracts/team-protocol/rou
 import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@openbot/contracts/team-protocol/server-audit-v1";
 import {
+  decodeServerLowDisk,
+  diskSpaceText,
+  SERVER_LOW_DISK_CAPABILITY,
+  SERVER_LOW_DISK_ROUTES,
+} from "@openbot/contracts/team-protocol/server-low-disk-v1";
+import {
   decodeServerSafeModeReason,
   SERVER_SAFE_MODE_CAPABILITY,
   SERVER_SAFE_MODE_ROUTES,
@@ -259,6 +265,7 @@ import { refreshDecisions } from "@/features/decisions/model/decision-refresh";
 import { publishEmailEvent } from "@/features/email/model/email-events";
 import { liveActivityPushChannel } from "@/features/live-activity/model/live-activity-push-channel";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
+import { refreshMission } from "@/features/mission-control/model/mission-refresh";
 import { AppBadgeSync } from "@/features/push-notifications/app-badge-sync";
 import { NotificationAvatarSync } from "@/features/push-notifications/notification-avatar-sync";
 import {
@@ -900,6 +907,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           queryKeys.chatQueue(serverId),
           queryKeys.agentUsageLimits(queryScope, serverId),
           queryKeys.decisions(queryScope, serverId),
+          queryKeys.reportEvidence(queryScope, serverId),
+          queryKeys.missionControl(queryScope, serverId),
           queryKeys.serverMembers(queryScope, serverId),
           queryKeys.agentVoices(queryScope, serverId),
           queryKeys.serverInvites(queryScope, serverId),
@@ -1876,6 +1885,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         if (!context.isCurrent()) return;
         serverSync.configure(serverId, support.capabilities, (message) => client.sendSync(message));
         refreshDecisions(queryClient, queryScope, serverId);
+        refreshMission(queryClient, queryScope, serverId);
         void queryClient.invalidateQueries({ queryKey: [...queryKeys.serverTasks(queryScope, serverId), "task"] });
         loadOpenChats(
           serverId,
@@ -1929,6 +1939,16 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         throw new Error(sourceText("error.team.hostUpdateRequired"));
       }
       if (compatibility.capabilities.includes(SERVER_SAFE_MODE_CAPABILITY)) {
+        const lowDisk = compatibility.capabilities.includes(SERVER_LOW_DISK_CAPABILITY)
+          ? await client.request("GET", SERVER_LOW_DISK_ROUTES.lowDisk, decodeServerLowDisk).catch(() => null)
+          : null;
+        if (lowDisk)
+          throw new Error(
+            sourceText("error.team.serverSafeModeLowDisk", {
+              version: lowDisk.appVersion,
+              size: diskSpaceText(lowDisk.bytesToFree),
+            }),
+          );
         const reason = await client
           .request("GET", SERVER_SAFE_MODE_ROUTES.reason, decodeServerSafeModeReason)
           .catch(() => null);
@@ -1950,6 +1970,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         );
       serverCapabilities.current.set(serverId, compatibility.capabilities);
       refreshDecisions(queryClient, queryScope, serverId);
+      refreshMission(queryClient, queryScope, serverId);
       if (calendarChanged) resetRoutineQueries(queryClient, queryScope, serverId);
       const pinsInFolders = compatibility.capabilities.includes(SIDEBAR_FOLDER_PINS_CAPABILITY);
       setFolderPinServers((current) =>
@@ -2557,6 +2578,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         );
         invalidateAgentsChangedQueries(queryClient, queryScope, serverId);
         refreshDecisions(queryClient, queryScope, serverId);
+        refreshMission(queryClient, queryScope, serverId);
       },
       hiddenAgents: (serverId, snapshot) => {
         if (kept(serverId)) applyHostHidden(serverId, snapshot.agents);
@@ -2586,6 +2608,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           return;
         }
         refreshDecisions(queryClient, queryScope, serverId);
+        refreshMission(queryClient, queryScope, serverId);
         const queryKey = queryKeys.workflowList(queryScope, serverId);
         if (queryClient.getQueryData(queryKey) !== undefined) queryClient.setQueryData(queryKey, [...list]);
         const previous = syncedWorkflows.current.get(serverId);

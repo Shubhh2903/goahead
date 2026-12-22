@@ -69,6 +69,7 @@ import {
   ChevronRight,
   Folder,
   GalleryVerticalEnd,
+  Gauge,
   LayoutDashboard,
   ListChecks,
   Mail,
@@ -768,6 +769,9 @@ function DrawerServerTools({
   const serverId = server.id;
   const workflows = useDrawerWorkflows(serverId, open);
   const decisions = useDrawerDecisions(serverId, open);
+  const missionControl = useMobileWorkspaceSelector((current) =>
+    serverRowState(current, serverId, (checks) => checks.canReadMissionControl(serverId)),
+  );
   const layout = useDrawerToolLayout();
   const [rowWidth, setRowWidth] = useState<number>();
   const remoteDesktop = useMobileWorkspaceSelector((current) =>
@@ -782,6 +786,7 @@ function DrawerServerTools({
   const routes = useMemo(
     (): Record<DrawerToolId, Extract<Href, object>> => ({
       decisions: { pathname: DRAWER_PAGES.decisions, params: { serverId } },
+      missionControl: { pathname: DRAWER_PAGES.missionControl, params: { serverId } },
       tasks: { pathname: DRAWER_PAGES.tasks, params: { serverId } },
       email: { pathname: DRAWER_PAGES.email, params: { serverId } },
       routines: { pathname: DRAWER_PAGES.routines, params: { serverId } },
@@ -807,6 +812,10 @@ function DrawerServerTools({
             accentValue: true,
             disabled: decisions.access === "disabled",
           },
+    missionControl:
+      missionControl === "hidden"
+        ? null
+        : { icon: Gauge, label: t("mobile.server.mission.title"), disabled: missionControl === "disabled" },
     tasks: {
       icon: ListChecks,
       label: t("mobile.app.route.threads"),

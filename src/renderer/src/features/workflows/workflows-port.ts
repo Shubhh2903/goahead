@@ -30,6 +30,7 @@ import {
   type WorkflowSpotEvent,
   type WorkflowSpotInput,
 } from "@openbot/contracts/team-protocol/workflow-presence-v1";
+import { WORKFLOW_REGRESSION_CASES_CAPABILITY } from "@openbot/contracts/team-protocol/workflow-regression-cases-v1";
 import { WORKFLOWS_AGENT_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-agent-files-v1";
 import { WORKFLOWS_ANSWERS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-answers-v1";
 import { WORKFLOWS_CONCURRENCY_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-concurrency-v1";
@@ -96,6 +97,7 @@ export interface WorkflowHost {
   agentFilesSupported(): boolean;
   answersSupported(): boolean;
   stepSettingsSupported(): boolean;
+  casesSupported(): boolean;
   pauseSupported(): boolean;
   concurrencySupported(): boolean;
   portableSupported(): boolean;
@@ -257,6 +259,10 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       removeQueued: (input) => api().removeQueued(input, serverId),
       clearQueue: (workflowId) => api().clearQueue(workflowId, serverId),
       stepSettings: (stepId) => api().stepSettings(stepId, serverId),
+      cases: (workflowId) => api().cases(workflowId, serverId),
+      saveCase: (input) => api().saveCase(input, serverId),
+      removeCase: (input) => api().removeCase(input, serverId),
+      evaluateCases: (input) => api().evaluateCases(input, serverId),
       rotateWebhookSecret: (input) => api().rotateWebhookSecret(input, serverId),
       githubCatalog: () => api().githubCatalog(serverId),
       githubOptions: (input) => api().githubOptions(input, serverId),
@@ -447,6 +453,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
     agentFilesSupported,
     answersSupported: () => local() || serverSupportsCapability(server(), WORKFLOWS_ANSWERS_CAPABILITY),
     stepSettingsSupported: () => local() || serverSupportsCapability(server(), WORKFLOWS_STEP_SETTINGS_CAPABILITY),
+    casesSupported: () => local() || serverCanAdminister(server(), WORKFLOW_REGRESSION_CASES_CAPABILITY),
     pauseSupported: () => local() || serverSupportsCapability(server(), WORKFLOWS_PAUSE_CAPABILITY),
     concurrencySupported: () => local() || serverSupportsCapability(server(), WORKFLOWS_CONCURRENCY_CAPABILITY),
     portableSupported: () => local() || serverSupportsCapability(server(), WORKFLOWS_PORTABLE_CAPABILITY),

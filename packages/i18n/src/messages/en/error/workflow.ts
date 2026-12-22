@@ -155,4 +155,10 @@ export const messages = defineMessages("error.workflow", {
   "error.workflow.higgsfieldFailed": "Higgsfield could not make the file: {reason}",
   "error.workflow.higgsfieldTimeout":
     "Higgsfield did not finish the file in time. Look in your history on higgsfield.ai before you run the step again.",
+  "error.workflow.caseInvalid":
+    "Complete the test case. It needs a name, a trigger and one or more checks, and each text can have up to 2 KB.",
+  "error.workflow.caseLimit": "This workflow has 20 test cases. Remove one before you add another.",
+  "error.workflow.caseTooLarge": "This test case is too large. Use shorter example texts.",
+  "error.workflow.casesTooLargeToSend":
+    "The results are too large to send to another computer. Check fewer test cases at a time.",
 });

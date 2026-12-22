@@ -1,9 +1,6 @@
 import type { AttentionDecisionItem, DecisionItem } from "@openbot/contracts/team-protocol/decision-inbox-v1";
-import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { useQueryClient } from "@tanstack/react-query";
-import { type Href, router, useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
-import { showFailureAlert } from "@/features/analytics/failure-reports";
+import type { Href } from "expo-router";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useBrowserFeature } from "@/features/browser/components/use-browser-feature";
 import { asksForSecret } from "@/features/chat/components/browser-secret-card";
@@ -14,11 +11,23 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { outsideDestination, type SideThreadDestination } from "@/features/workspace/model/outside-target";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import { type ExactOpenResult, type OpenNotice, useExactOpen } from "@/features/workspace/model/use-exact-open";
 import { haptics } from "@/shared/lib/haptics";
-import { presentFailureSheet } from "@/shared/lib/state-feedback";
-import { currentText } from "@/shared/lib/text";
 
 const CHANNEL_LIST_WAIT_MS = 8_000;
+
+const UNCHECKED: OpenNotice = {
+  noticeTitle: "mobile.server.decisions.uncheckedTitle",
+  noticeBody: "mobile.server.decisions.uncheckedBody",
+};
+const GONE: OpenNotice = {
+  noticeTitle: "mobile.server.decisions.goneTitle",
+  noticeBody: "mobile.server.decisions.goneBody",
+};
+const NO_SOURCE: OpenNotice = {
+  noticeTitle: "mobile.server.decisions.noSourceTitle",
+  noticeBody: "mobile.server.decisions.noSourceBody",
+};
 
 interface SideThread {
   id: string;
@@ -34,13 +43,18 @@ function threadHref({ serverId, agentId, taskId }: Omit<SideThreadDestination, "
   return { pathname: "/task/[taskId]", params: { serverId, agentId, taskId } };
 }
 
+interface ChatSource {
+  agentId: string;
+  threadId: string;
+  asksQuestion?: boolean;
+}
+
 async function chatHref(
   workspace: MobileWorkspaceContextValue,
   serverId: string,
-  item: AttentionDecisionItem,
+  { agentId, threadId, asksQuestion }: ChatSource,
   threads: SideThreadReads,
 ): Promise<Href | null> {
-  const { agentId, threadId } = item;
   const destination = await outsideDestination(
     { agentId, serverId, threadId },
     {
@@ -55,7 +69,7 @@ async function chatHref(
       params: {
         channelId: destination.channelId,
         serverId,
-        ...(item.kind === "question" ? { questionAgentId: agentId } : {}),
+        ...(asksQuestion ? { questionAgentId: agentId } : {}),
       },
     };
   const mainChat: Href = { pathname: "/chat/[agentId]", params: { agentId, serverId } };
@@ -86,42 +100,19 @@ function requestedBrowserTab(
 
 function workflowHref(serverId: string, item: Extract<DecisionItem, { kind: "workflow" }>): Href {
   const { workflowId, runId, id: stepId } = item;
-  return runId === null
-    ? { pathname: "/server-workflows/workflow", params: { serverId, workflowId, stepId } }
-    : { pathname: "/server-workflows/run", params: { serverId, workflowId, runId, stepId } };
+  if (runId === null) return { pathname: "/server-workflows/workflow", params: { serverId, workflowId, stepId } };
+  return { pathname: "/server-workflows/run", params: { serverId, workflowId, runId, stepId } };
 }
 
-function showNotice(title: MobileTextKey, message: MobileTextKey): void {
-  const { t } = currentText();
-  presentFailureSheet({ kind: "warning", title: t(title), message: t(message) });
-}
-
-export function useOpenDecision(serverId: string, reload: () => Promise<DecisionList | undefined>) {
+export function useChatHref(serverId: string): (source: ChatSource) => Promise<Href | null> {
   const queryClient = useQueryClient();
   const queryScope = useQueryScope();
   const readWorkspace = useMobileWorkspaceReader();
-  const browserAllowed = useBrowserFeature();
-  const [openingKey, setOpeningKey] = useState<string | null>(null);
-  const opens = useRef(0);
-  useFocusEffect(
-    useCallback(
-      () => () => {
-        opens.current += 1;
-        setOpeningKey(null);
-      },
-      [],
-    ),
-  );
-
-  const destinationOf = async (item: DecisionItem): Promise<Href | null> => {
-    if (item.kind === "workflow") return workflowHref(serverId, item);
+  return async (source): Promise<Href | null> => {
     const workspace = readWorkspace();
-    if (!workspace.agents.some((agent) => agent.id === item.agentId && agent.serverId === serverId)) return null;
-    const browserTabId = browserAllowed ? requestedBrowserTab(workspace, serverId, item) : null;
-    if (browserTabId !== null)
-      return { pathname: "/browser/[agentId]", params: { agentId: item.agentId, serverId, tabId: browserTabId } };
+    if (!workspace.agents.some((agent) => agent.id === source.agentId && agent.serverId === serverId)) return null;
     const threadsKey = (agentId: string) => queryKeys.agentTasks(queryScope, serverId, agentId);
-    return chatHref(workspace, serverId, item, {
+    return chatHref(workspace, serverId, source, {
       known: (agentId) => queryClient.getQueryData<{ tasks: SideThread[] }>(threadsKey(agentId))?.tasks,
       load: async (agentId) => {
         if (!workspace.canUseTasks(serverId)) return [];
@@ -134,43 +125,41 @@ export function useOpenDecision(serverId: string, reload: () => Promise<Decision
       },
     });
   };
+}
+
+export function useOpenDecision(serverId: string, reload: () => Promise<DecisionList | undefined>) {
+  const readWorkspace = useMobileWorkspaceReader();
+  const browserAllowed = useBrowserFeature();
+  const chatHrefOf = useChatHref(serverId);
+  const { open: openExact, openingKey } = useExactOpen(
+    "mobile.server.decisions.openFailed",
+    "mobile.server.decisions.uncheckedBody",
+  );
+
+  const destinationOf = async (item: DecisionItem): Promise<Href | null> => {
+    if (item.kind === "workflow") return workflowHref(serverId, item);
+    const { agentId, threadId } = item;
+    const workspace = readWorkspace();
+    if (!workspace.agents.some((agent) => agent.id === agentId && agent.serverId === serverId)) return null;
+    const browserTabId = browserAllowed ? requestedBrowserTab(workspace, serverId, item) : null;
+    if (browserTabId !== null)
+      return { pathname: "/browser/[agentId]", params: { agentId, serverId, tabId: browserTabId } };
+    return chatHrefOf({ agentId, threadId, asksQuestion: item.kind === "question" });
+  };
 
   const open = async (item: DecisionItem) => {
-    const key = decisionKey(item);
     if (openingKey !== null) return;
     void haptics.selection();
-    opens.current += 1;
-    const order = opens.current;
-    const superseded = () => opens.current !== order;
-    setOpeningKey(key);
-    try {
+    const key = decisionKey(item);
+    await openExact(key, async (): Promise<ExactOpenResult> => {
       const list = await reload();
-      if (superseded()) return;
       const current = list?.items.find((candidate) => decisionKey(candidate) === key);
-      if (!list || (!current && (list.truncated || list.counts[item.kind] === null))) {
-        showNotice("mobile.server.decisions.uncheckedTitle", "mobile.server.decisions.uncheckedBody");
-        return;
-      }
-      if (!current) {
-        showNotice("mobile.server.decisions.goneTitle", "mobile.server.decisions.goneBody");
-        return;
-      }
+      if (!list || (!current && (list.truncated || list.counts[item.kind] === null))) return UNCHECKED;
+      if (!current) return GONE;
       const href = await destinationOf(current);
-      if (superseded()) return;
-      if (href) router.push(href);
-      else showNotice("mobile.server.decisions.noSourceTitle", "mobile.server.decisions.noSourceBody");
-    } catch (cause) {
-      if (superseded()) return;
-      const text = currentText();
-      showFailureAlert(
-        cause,
-        "team",
-        text.t("mobile.server.decisions.openFailed"),
-        text.errorMessage(cause, text.t("mobile.server.decisions.uncheckedBody")),
-      );
-    } finally {
-      if (!superseded()) setOpeningKey(null);
-    }
+      if (href) return href;
+      return NO_SOURCE;
+    });
   };
 
   return { open, openingKey };

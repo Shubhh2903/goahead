@@ -201,6 +201,7 @@ try {
   const api = new TeamApiServer({
     appVersion: "1.0.0",
     rateLimitCapacity: 3,
+    passwordOwner: true,
     store,
     agents,
     mailbox,
@@ -273,7 +274,7 @@ try {
     for (let i = 0; i < 6; i += 1) {
       assert.equal(
         (await post(TEAM_API_ROUTES.auth.login, { username: `random-${i}`, password: "wrong" })).status,
-        400,
+        403,
       );
     }
     assert.equal(
@@ -281,11 +282,11 @@ try {
       429,
     );
     for (let i = 0; i < 5; i += 1) {
-      assert.equal((await post(TEAM_API_ROUTES.auth.login, { username: "dana", password: "wrong" })).status, 400);
+      assert.equal((await post(TEAM_API_ROUTES.auth.login, { username: "dana", password: "wrong" })).status, 403);
     }
     assert.equal((await post(TEAM_API_ROUTES.auth.login, { username: "dana", password: "wrong" })).status, 429);
     for (let i = 0; i < 5; i += 1) {
-      assert.equal((await post(TEAM_API_ROUTES.auth.login, { username: "bob", password: "wrong" })).status, 400);
+      assert.equal((await post(TEAM_API_ROUTES.auth.login, { username: "bob", password: "wrong" })).status, 403);
     }
     assert.equal((await post(TEAM_API_ROUTES.auth.login, { username: "charlie", password: "wrong" })).status, 429);
   } finally {

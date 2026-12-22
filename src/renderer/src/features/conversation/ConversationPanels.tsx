@@ -19,6 +19,7 @@ import {
 import { BROWSER_NEW_TAB_URL, browserDisplayUrl } from "@openbot/ui/features/browser/browser-suggestions";
 import { AgentSettingsUnavailable } from "@openbot/ui/features/conversation/AgentSettingsUnavailable";
 import { MeetTranscriptPanel } from "@openbot/ui/features/conversation/MeetTranscript";
+import { createReportEvidenceReview } from "@openbot/ui/features/conversation/report-evidence-review";
 import {
   type PaneTabArea,
   type SidePanelBrowsers,
@@ -73,6 +74,7 @@ import { useConversationController } from "./conversation-controller-context";
 import { type AgentNotificationLevelCalls, conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import { agentSkillsMode } from "./installed-skills-source";
+import { desktopReportEvidenceCalls, evidenceSubject } from "./report-evidence-port";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import type { RoutineResultsCalls } from "./routines-port";
 import { pageTabsShown, showPageTabs } from "./side-panel-page-tabs";
@@ -321,6 +323,19 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const { t, errorMessage } = useText();
+  const evidenceServerId = createMemo(() => props.server?.id ?? LOCAL_SERVER_ID);
+  const evidenceCalls = createMemo(() =>
+    props.runtime ? props.runtime.reportEvidenceCalls : desktopReportEvidenceCalls(evidenceServerId()),
+  );
+  const reportEvidence = createReportEvidenceReview({
+    scope: () => JSON.stringify([evidenceServerId(), props.currentUserEmail]),
+    connection: () => props.server?.state,
+    calls: evidenceCalls,
+    report: () => {
+      const file = filePreviewOpen() ? sidebarFilePreview() : null;
+      return file?.source.kind === "attachment" ? evidenceSubject(file.source.attachment, file.preview) : null;
+    },
+  });
   const platform = usePlatform();
   const sidePanelToggle = useSidePanelToggle();
   const chatAgentKey = () => {
@@ -1422,6 +1437,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                 onDownload={downloadSidebarFile}
                 onReveal={props.runtime ? undefined : revealSidebarFile}
                 transfer={transfer()}
+                evidence={reportEvidence}
                 spreadsheetEditing={spreadsheetEditing()}
                 openSpreadsheetCanvas={openSpreadsheetCanvas()}
                 onClose={closeShownSidePanelFile}

@@ -7,7 +7,7 @@ import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { useIsFocused, useLocalSearchParams } from "expo-router";
 import { Chip, Separator, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { ScrollView } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
@@ -25,11 +25,11 @@ import { LoadFailedView, RetryLine } from "@/shared/components/states/state-view
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
+import { usePhoneClock } from "@/shared/lib/use-phone-clock";
 
 type DecisionFilter = DecisionKind | "all";
 
 const FILTERS: readonly DecisionFilter[] = ["all", ...DECISION_KINDS];
-const CLOCK_MS = 30_000;
 
 const FILTER_LABEL = {
   all: "mobile.server.decisions.filter.all",
@@ -38,17 +38,6 @@ const FILTER_LABEL = {
   browser: "mobile.server.decisions.filter.browser",
   workflow: "mobile.server.decisions.filter.workflow",
 } as const satisfies Record<DecisionFilter, MobileTextKey>;
-
-function usePhoneClock(running: boolean): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!running) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), CLOCK_MS);
-    return () => clearInterval(timer);
-  }, [running]);
-  return now;
-}
 
 export function ServerDecisionsScreen() {
   const { serverId } = useLocalSearchParams<{ serverId: string }>();

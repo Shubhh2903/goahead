@@ -11,6 +11,11 @@ import { classifyFailure } from "@openbot/telemetry";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { AttachmentMediaSource } from "@openbot/ui/features/conversation/AttachmentCards";
 import type { FileTransferProgress } from "@openbot/ui/features/conversation/FilePreviewPanel";
+import {
+  createReportEvidenceReview,
+  type ReportEvidenceCalls,
+  type ReportEvidenceReview,
+} from "@openbot/ui/features/conversation/report-evidence-review";
 import type { StoredFileAction, StoredFileRow } from "@openbot/ui/features/files/files-view";
 import { LibraryPage } from "@openbot/ui/features/files/LibraryPage";
 import { useText } from "@openbot/ui/text";
@@ -23,6 +28,7 @@ import {
   remoteAttachmentUrlWith,
 } from "../conversation/attachment-preview";
 import { type AgentLevelsSource, createAgentLevels } from "../conversation/message-delete-access";
+import { evidenceSubject } from "../conversation/report-evidence-port";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import type { FilesPort } from "./files-port";
@@ -60,6 +66,8 @@ export interface ServerLibraryProps {
   onOpenUrl: (url: string) => void;
   mediaSource?: AttachmentMediaSource | undefined;
   opensFiles?: boolean | undefined;
+  evidenceCalls: ReportEvidenceCalls | undefined;
+  accountKey: string;
 }
 
 export function ServerLibrary(props: ServerLibraryProps) {
@@ -69,6 +77,12 @@ export function ServerLibrary(props: ServerLibraryProps) {
   const agents = createServerAgents(() => props.serverId, props.calls);
   const remoteChatContent = useRemoteChatContent();
   const [viewing, setViewing] = createSignal<Viewing | null>(null);
+  const reportEvidence = createReportEvidenceReview({
+    scope: () => JSON.stringify([props.serverId, props.accountKey]),
+    connection: () => props.server?.state,
+    calls: () => props.evidenceCalls,
+    report: () => evidenceSubject(viewing()?.file, viewing()?.preview),
+  });
   const agentIds = createMemo(() => new Set((agents() ?? []).map((agent) => agent.id)));
   const fileAgents = createMemo(
     () => new Map((storage.state.usage?.files ?? []).map((file) => [file.id, file.agentId] as const)),
@@ -216,6 +230,7 @@ export function ServerLibrary(props: ServerLibraryProps) {
             opensFiles={props.opensFiles !== false}
             fromServer={filesFromServer()}
             transfer={viewedTransfer()}
+            evidence={reportEvidence}
             remoteContent={remoteChatContent.enabled(props.serverId)}
             onAction={act}
             onOpenUrl={props.onOpenUrl}
@@ -233,6 +248,7 @@ function LibraryViewer(props: {
   opensFiles: boolean;
   fromServer: boolean;
   transfer: FileTransferProgress | undefined;
+  evidence: ReportEvidenceReview;
   remoteContent: boolean;
   onAction: (file: StoredFileRow, action: StoredFileAction) => Promise<void>;
   onOpenUrl: (url: string) => void;
@@ -274,6 +290,7 @@ function LibraryViewer(props: {
           onDownload={() => act("download")}
           onReveal={onReveal()}
           transfer={props.transfer}
+          evidence={props.evidence}
           onClose={props.onClose}
         />
       </Loading>

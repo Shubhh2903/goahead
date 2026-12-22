@@ -415,9 +415,13 @@ stay on the last Intel build.
 3. Bump the version: `bun run release:minor`. Commit it as `release: prepare vX.Y.Z` on `master`
    and push.
 4. Run `bun run release:preflight`. It checks the branch, the version, the notes and the local
-   signing and notarization credentials. No CI runs, so it also runs these two checks:
+   signing and notarization credentials. No CI runs, so it also runs these checks:
    - `check:migrations` compares `src/backend/migrations/` with the last release tag on origin. It
      fails when a released migration changed, moved or went away.
+   - `scripts/released-schema-fixtures.ts --check` builds the database of each release from its local
+     tag. It fails when `src/backend/released-schemas/releases.json` does not have a released schema,
+     so the migration tests do not start from it. Run `git fetch --tags`, then the script without
+     `--check`, then `bun run test:desktop -- src/backend/released-schema-upgrade-migration.test.ts`.
    - `check:app-minimum-version` fails when a minimum app version is not a released version, or is
      less than 60 days old.
 

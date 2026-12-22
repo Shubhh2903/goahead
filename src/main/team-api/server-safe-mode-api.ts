@@ -4,6 +4,11 @@ import type { TeamMemberSummary } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { encodeTeamCapabilitiesV10 } from "@openbot/contracts/team-protocol/current";
 import {
+  SERVER_LOW_DISK_CAPABILITY,
+  SERVER_LOW_DISK_ROUTES,
+  type ServerLowDisk,
+} from "@openbot/contracts/team-protocol/server-low-disk-v1";
+import {
   SERVER_SAFE_MODE_CAPABILITY,
   SERVER_SAFE_MODE_ROUTES,
   type ServerSafeModeReason,
@@ -19,6 +24,7 @@ import { bearerToken, firstHeaderValue, requestCapabilityListsV10, requestProtoc
 
 export interface ServerSafeModeApiOptions {
   reason: ServerSafeModeReason;
+  bytesToFree: number | null;
   authenticate(token: string): TeamMemberSummary | null;
 }
 
@@ -30,16 +36,21 @@ interface SafeModeErrorBody {
   host?: SafeModeSupport;
 }
 
-type SafeModeBody = SafeModeSupport | SafeModeErrorBody | ServerSafeModeReason;
+type SafeModeBody = SafeModeSupport | SafeModeErrorBody | ServerSafeModeReason | ServerLowDisk;
 
-function serverSafeModeCompatibility(appVersion: string, protocol: number | null): SafeModeSupport {
+function serverSafeModeCompatibility(appVersion: string, protocol: number | null, lowDisk: boolean): SafeModeSupport {
   const support: TeamProtocolSupportV1 = {
     appVersion,
     protocol: { minimum: TEAM_PROTOCOL_V10, maximum: TEAM_PROTOCOL_V10 },
     capabilities: [],
   };
   return protocol !== null && protocol >= TEAM_PROTOCOL_V10
-    ? { ...support, ...encodeTeamCapabilitiesV10([SERVER_SAFE_MODE_CAPABILITY]) }
+    ? {
+        ...support,
+        ...encodeTeamCapabilitiesV10(
+          lowDisk ? [SERVER_SAFE_MODE_CAPABILITY, SERVER_LOW_DISK_CAPABILITY] : [SERVER_SAFE_MODE_CAPABILITY],
+        ),
+      }
     : support;
 }
 
@@ -60,7 +71,7 @@ function protocolIssue(
 ): { status: number; body: SafeModeErrorBody } | null {
   const rawProtocol = firstHeaderValue(request.headers[TEAM_PROTOCOL_VERSION_HEADER.toLowerCase()]);
   const clientAppVersion = firstHeaderValue(request.headers[TEAM_APP_VERSION_HEADER.toLowerCase()]);
-  const host = serverSafeModeCompatibility(appVersion, null);
+  const host = serverSafeModeCompatibility(appVersion, null, false);
   const clientUpdate = {
     status: 426,
     body: { error: sourceText("error.team.clientUpdateRequired"), code: "client_update_required", host },
@@ -94,9 +105,10 @@ export function handleServerSafeModeRequest(
     return;
   }
   const path = url.pathname;
-  const appVersion = options.reason.appVersion;
+  const { reason, appVersion, haltedAt } = options.reason;
+  const { bytesToFree } = options;
   if (method === "GET" && path === TEAM_API_ROUTES.compatibility) {
-    send(response, 200, serverSafeModeCompatibility(appVersion, requestProtocol(request)));
+    send(response, 200, serverSafeModeCompatibility(appVersion, requestProtocol(request), bytesToFree !== null));
     return;
   }
   const issue = protocolIssue(request, appVersion);
@@ -104,7 +116,9 @@ export function handleServerSafeModeRequest(
     send(response, issue.status, issue.body);
     return;
   }
-  if (method !== "GET" || path !== SERVER_SAFE_MODE_ROUTES.reason) {
+  const lowDisk: ServerLowDisk | null =
+    path === SERVER_LOW_DISK_ROUTES.lowDisk && bytesToFree !== null ? { appVersion, haltedAt, bytesToFree } : null;
+  if (method !== "GET" || (path !== SERVER_SAFE_MODE_ROUTES.reason && lowDisk === null)) {
     send(response, 503, { error: sourceText("error.team.serverSafeMode"), code: "server_safe_mode" });
     return;
   }
@@ -113,8 +127,7 @@ export function handleServerSafeModeRequest(
     send(response, 401, { error: sourceText("error.team.authenticationRequired") });
     return;
   }
-  const { reason, haltedAt } = options.reason;
-  send(response, 200, { reason, appVersion, haltedAt });
+  send(response, 200, lowDisk ?? { reason, appVersion, haltedAt });
 }
 
 export function refuseServerSafeModeUpgrade(socket: Duplex): void {
