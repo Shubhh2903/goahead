@@ -404,6 +404,8 @@
     "./features/diagrams/diagram-text": "./src/features/diagrams/diagram-text.ts",
     "./features/diagrams/diagrams.css": "./src/features/diagrams/diagrams.css",
     "./features/workflows/workflow-model": "./src/features/workflows/workflow-model.ts",
+    "./features/workflows/workflow-cases": "./src/features/workflows/workflow-cases.ts",
+    "./features/workflows/WorkflowCasesDrawer": "./src/features/workflows/WorkflowCasesDrawer.tsx",
     "./features/workflows/workflow-run-view": "./src/features/workflows/workflow-run-view.ts",
     "./features/workflows/workflow-build": "./src/features/workflows/workflow-build.ts",
     "./features/workflows/workflow-board": "./src/features/workflows/workflow-board.tsx",
