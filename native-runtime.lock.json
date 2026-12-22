@@ -324,7 +324,7 @@
         {
           "source": "vendor/remote-desktop/overrides/sunshine/package-lock.json",
           "destination": "package-lock.json",
-          "sha256": "cab98bc8056b894db278db602a5d1cc860f84c20f69f3b09de306586c4427caa"
+          "sha256": "a8790731ceea54505980a6f7c22d7fca1feb1a2f008392945a12f903d272cdff"
         },
         {
           "source": "vendor/remote-desktop/overrides/sunshine/vite.config.js",

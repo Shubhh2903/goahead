@@ -421,7 +421,8 @@ Linux arm64 builds only for local development and has no release artifact.
 `@codecov/vite-plugin`, which has no fixed release. The Sunshine source now gets three overrides from
 `vendor/remote-desktop/overrides/sunshine/`: `package.json` and `package-lock.json` with `vue-i18n`
 11.4.23 and `vite` 6.4.6 and without the Codecov plugin, and `vite.config.js` without that plugin. The
-plugin only uploads bundle statistics in Sunshine's own CI. Moonlight Web had no findings. Biome does
+plugin only uploads bundle statistics in Sunshine's own CI. On 2026-12-22 the audit found
+`cross-spawn` 7.0.6 (a dev dependency of `serve`), so the lock file now has 7.1.2. Moonlight Web had no findings. Biome does
 not check the override files, so they stay as upstream wrote them and match their pinned digests.
 
 On macOS the runtime build also compiles Sunshine against Homebrew's `openssl@3`, because the pinned
