@@ -973,7 +973,7 @@ export function createMarketplaceController(
           status: status === "unavailable" ? "idle" : status,
         };
       }),
-      ...(props.xApp
+      ...(props.xApp && xAgent()
         ? [
             {
               kind: "x",
