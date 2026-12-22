@@ -13,7 +13,7 @@ SOURCE=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=openbot-hosted-update
 source "$SOURCE/openbot-hosted-update"
 
-[[ $SERVICE_USER =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]] && id "$SERVICE_USER" >/dev/null || fail "Unknown service user."
+valid_service_user "$SERVICE_USER" && id "$SERVICE_USER" >/dev/null || fail "Unknown service user."
 [[ $APPIMAGE_URL == https://* ]] || fail "The AppImage URL must use HTTPS."
 [[ $APPIMAGE_SHA256 =~ ^[0-9a-f]{64}$ ]] || fail "The AppImage SHA-256 must be 64 hex digits."
 [[ $AUTH_API_URL =~ ^https://[^/?#[:space:]]+/?$ ]] || fail "The account server URL must be an HTTPS origin."
@@ -48,6 +48,7 @@ printf '%s\n' "$SERVICE_USER" >"$INSTALL/hosted/service-user"
 chmod 0644 "$INSTALL/hosted/service-user"
 install_hosting "$SOURCE"
 finish_swap
+install_memory_guard "$SOURCE" || echo "The memory guard is not installed." >&2
 
 install -d -o "$SERVICE_USER" -g "$(id -gn "$SERVICE_USER")" -m 0700 /srv/openbot-hosted
 printf 'OPENBOT_AUTH_API_URL=%s\n' "${AUTH_API_URL%/}" >"$INSTALL/hosted/openbot.env"

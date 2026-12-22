@@ -3,7 +3,7 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0070-thread-event-compaction";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -14,6 +14,15 @@ const HISTORY_TABLES = {
   projection_messaging_history: [],
   ...CRM_TABLES_AFTER_MIGRATION,
   ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
+  thread_file_history: [],
+  proactive_follow_ups: [],
+  proactive_assistance: [],
+  proactive_assistance_accounts: [],
+  sync_message_changes: [],
+
+  projection_mailbox_idempotency: [],
+
+  workflow_trigger_queue: [],
 };
 
 function databaseAt(version: number): DatabaseSync {
@@ -45,11 +54,22 @@ function seed(db: DatabaseSync, version: number): void {
 
 type Contents = Record<string, Record<string, SQLOutputValue>[]>;
 
+function withMemoryArchive(before: Contents): Contents {
+  return {
+    ...before,
+    projection_agent_memories: (before.projection_agent_memories ?? []).map((row) => ({
+      ...row,
+      archived_at: null,
+      last_used_at: null,
+    })),
+  };
+}
+
 function contents(db: DatabaseSync): Contents {
   const tables = db
     .prepare(
       `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'
-       AND name <> 'schema_migrations' AND name NOT LIKE 'agent_memory_search%' ORDER BY name`,
+       AND name <> 'schema_migrations' AND name NOT LIKE 'agent_memory_search%' AND name NOT LIKE 'thread_message_search%' ORDER BY name`,
     )
     .all()
     .map((row) => String(row.name));
@@ -63,7 +83,9 @@ function historyObjects(db: DatabaseSync) {
 }
 
 function expectHealthy(db: DatabaseSync): void {
-  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 74 });
+  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
+    version: LATEST_SCHEMA_VERSION,
+  });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -87,7 +109,7 @@ describe("messaging history migration", () => {
       if (version < 66) migrateUpTo(db, 66);
       const before = contents(db);
       migrateOpenBotDatabase(db);
-      expect(contents(db)).toEqual({ ...before, ...HISTORY_TABLES });
+      expect(contents(db)).toEqual({ ...withMemoryArchive(before), ...HISTORY_TABLES });
       expectHealthy(db);
     },
   );
@@ -105,11 +127,12 @@ describe("messaging history migration", () => {
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.exec("DROP TRIGGER fail_marker");
     migrateOpenBotDatabase(db);
-    expect(contents(db)).toEqual({ ...before, ...HISTORY_TABLES });
+    expect(contents(db)).toEqual({ ...withMemoryArchive(before), ...HISTORY_TABLES });
     expect(historyObjects(db)).toEqual([
       { type: "index", name: "idx_projection_messaging_history_place" },
       { type: "index", name: "idx_projection_messaging_history_saved" },
       { type: "index", name: "idx_projection_messaging_history_sent" },
+      { type: "index", name: "messaging_history_files" },
       { type: "table", name: "projection_messaging_history" },
       { type: "index", name: "sqlite_autoindex_projection_messaging_history_1" },
     ]);
@@ -120,9 +143,10 @@ describe("messaging history migration", () => {
     const db = databaseAt(66);
     seed(db, 66);
     const before = contents(db);
-    db.exec("INSERT INTO schema_migrations VALUES(75,'now')");
+    db.prepare("INSERT INTO schema_migrations VALUES (?, 'now')").run(LATEST_SCHEMA_VERSION + 1);
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version=75; DELETE FROM schema_migrations WHERE version=20");
+    db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(LATEST_SCHEMA_VERSION + 1);
+    db.exec("DELETE FROM schema_migrations WHERE version = 20");
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 20");
     expect(contents(db)).toEqual(before);
     expect(historyObjects(db)).toEqual([]);

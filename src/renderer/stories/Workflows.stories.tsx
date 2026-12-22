@@ -1,4 +1,4 @@
-import type { AgentStepActivity, WorkflowStepSettings } from "@openbot/contracts/ipc";
+import type { AgentStepActivity, WorkflowStep, WorkflowStepSettings } from "@openbot/contracts/ipc";
 import { Toaster } from "@openbot/ui";
 import { AgentNode } from "@openbot/ui/features/workflows/WorkflowAgentNode";
 import { ApprovalNode } from "@openbot/ui/features/workflows/WorkflowApprovalNode";
@@ -14,6 +14,8 @@ import { TriggerNode } from "@openbot/ui/features/workflows/WorkflowTriggerNode"
 import type { WorkflowCatalogs } from "@openbot/ui/features/workflows/workflow-model";
 import { createSignal, onCleanup } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { WorkflowsCanvas } from "../src/features/workflows/WorkflowsCanvas";
+import { type StoryBuilderScript, storyBuilderHost } from "./workflow-builder-story-host";
 import { NodeGallery } from "./workflow-node-gallery";
 import { createStoryPresence } from "./workflow-presence-story";
 import {
@@ -31,7 +33,7 @@ import {
   storyWebhook,
   todayAt,
 } from "./workflow-story-data";
-import { STORY_ALL_FEATURES, WorkflowInAppStory, WorkflowStory } from "./workflow-story-host";
+import { STORY_ALL_FEATURES, WorkflowAppWindow, WorkflowInAppStory, WorkflowStory } from "./workflow-story-host";
 
 const TASK = "Check competitor sites, changelogs and launch posts since yesterday";
 const RESULT = AGENT_RESULT;
@@ -46,6 +48,31 @@ const CHATGPT_NOT_CONNECTED: WorkflowCatalogs = {
     ),
   },
 };
+
+const BUILDER_SCRIPT: StoryBuilderScript = {
+  reply: "I named the research, summary, cover and post steps, so the canvas reads from left to right.",
+  edits: [
+    { after: 900, node: "research", fields: { stepName: "Competitor research" } },
+    { after: 1400, node: "cover", fields: { stepName: "Cover image" } },
+    { after: 1100, node: "publish", fields: { stepName: "Post to #market" } },
+    { after: 1300, node: "summary", fields: { stepName: "Three-line summary" } },
+  ],
+};
+
+function WorkflowBuilderStory() {
+  const host = storyBuilderHost([competitorWatch(), newCompetitorAlert()], BUILDER_SCRIPT);
+  return (
+    <WorkflowAppWindow>
+      <WorkflowsCanvas
+        host={host}
+        admin
+        agents={STORY_CATALOGS.agents}
+        models={STORY_CATALOGS.models}
+        status={STORY_CATALOGS.status}
+      />
+    </WorkflowAppWindow>
+  );
+}
 
 const meta = {
   title: "Workflows",
@@ -93,9 +120,73 @@ export const InAppOpening: Story = {
   render: () => <WorkflowInAppStory workflows={[competitorWatch(), newCompetitorAlert()]} opening />,
 };
 
+export const InAppWithBuilder: Story = {
+  render: () => <WorkflowBuilderStory />,
+};
+
 export const HiggsfieldVideo: Story = {
   name: "Higgsfield video",
   render: () => <WorkflowStory workflows={[higgsfieldVideo()]} features={STORY_ALL_FEATURES} />,
+};
+
+const CONCURRENT_MEDIA_WORKFLOW: StoryWorkflow = {
+  id: "concurrent-media",
+  title: "Concurrent media generation",
+  graph: {
+    nodes: Array.from({ length: 4 }, (_, index) => ({
+      kind: "image" as const,
+      id: `image-${index + 1}`,
+      at: { x: (index % 2) * 520, y: Math.floor(index / 2) * 520 },
+      fields: { prompt: `Generation ${index + 1}`, aspect: "1:1" },
+    })),
+    edges: [],
+    strokes: [],
+  },
+};
+
+const concurrentMediaStartedAt = secondsAgo(30);
+const concurrentMediaSteps: WorkflowStep[] = CONCURRENT_MEDIA_WORKFLOW.graph.nodes.map((node, index) => ({
+  id: `concurrent-media-step-${index + 1}`,
+  workflowId: CONCURRENT_MEDIA_WORKFLOW.id,
+  runId: "concurrent-media-run",
+  nodeId: node.id,
+  attempt: 1,
+  agentId: null,
+  status: "running",
+  output: null,
+  branch: null,
+  error: null,
+  startedAt: concurrentMediaStartedAt,
+  endedAt: null,
+}));
+
+const CONCURRENT_MEDIA_RUNNING: StoryWorkflow = {
+  ...CONCURRENT_MEDIA_WORKFLOW,
+  runs: {
+    runs: [
+      {
+        run: {
+          id: "concurrent-media-run",
+          workflowId: CONCURRENT_MEDIA_WORKFLOW.id,
+          number: 1,
+          triggerNodeId: null,
+          source: "manual",
+          status: "running",
+          error: null,
+          startedAt: concurrentMediaStartedAt,
+          endedAt: null,
+        },
+        steps: concurrentMediaSteps,
+      },
+    ],
+    soloSteps: [],
+    nextBefore: null,
+  },
+};
+
+export const ConcurrentMediaGeneration: Story = {
+  name: "Concurrent media generation",
+  render: () => <WorkflowStory workflows={[CONCURRENT_MEDIA_RUNNING]} features={STORY_ALL_FEATURES} />,
 };
 
 export const ExampleAfterRun: Story = {
@@ -741,6 +832,28 @@ export const Trigger: Story = {
   ),
 };
 
+export const EmailTrigger: Story = {
+  render: () => (
+    <NodeGallery
+      selected="support"
+      fields={{
+        support: {
+          trigger: "email",
+          connectionId: "story-mail-support",
+          folder: "INBOX",
+          from: "@acme-logistics.com",
+          text: "order",
+          files: "only",
+        },
+        empty: { trigger: "email", connectionId: "", folder: "", from: "", text: "", files: "any" },
+      }}
+    >
+      <TriggerNode id="support" trigger="email" />
+      <TriggerNode id="empty" trigger="email" />
+    </NodeGallery>
+  ),
+};
+
 export const Condition: Story = {
   render: () => (
     <NodeGallery
@@ -794,6 +907,45 @@ export const Output: Story = {
       <OutputNode id="label" target="github" />
       <TriggerNode id="docs" trigger="github" />
       <OutputNode id="review" target="github" />
+    </NodeGallery>
+  ),
+};
+
+export const EmailOutput: Story = {
+  render: () => (
+    <NodeGallery
+      selected="reply"
+      edges={[
+        { id: "source>reply:text", from: "source", to: "reply", type: "text" },
+        { id: "source>brief:text", from: "source", to: "brief", type: "text" },
+      ]}
+      fields={{
+        start: {
+          trigger: "email",
+          connectionId: "story-mail-support",
+          folder: "INBOX",
+          from: "",
+          text: "",
+          files: "any",
+        },
+        reply: { target: "email", connectionId: "trigger", action: "reply", mode: "send", to: "" },
+        brief: {
+          target: "email",
+          connectionId: "story-mail-billing",
+          action: "send",
+          mode: "draft",
+          to: "team@northwind.studio",
+          title: "Morning brief",
+        },
+      }}
+      results={{
+        reply: [{ id: "email-result", at: todayAt(9, 46), value: "Replied to jonas.weber@acme-logistics.com." }],
+      }}
+    >
+      <TriggerNode id="start" trigger="email" />
+      <PromptNode id="source" text={RESULT} />
+      <OutputNode id="reply" target="email" />
+      <OutputNode id="brief" target="email" />
     </NodeGallery>
   ),
 };
@@ -898,4 +1050,83 @@ export const Locked: Story = {
       <NoteNode id="note" text="Locked so that nobody moves the sources by mistake." />
     </NodeGallery>
   ),
+};
+
+export const RunsDrawer: Story = {
+  name: "Runs drawer",
+  render: () => {
+    const base = competitorWatch();
+    const withRuns: StoryWorkflow = {
+      ...base,
+      runs: {
+        runs: [
+          {
+            run: {
+              id: "story-run-7",
+              workflowId: base.id,
+              number: 7,
+              triggerNodeId: "trigger",
+              source: "email",
+              status: "running",
+              error: null,
+              startedAt: secondsAgo(42),
+              endedAt: null,
+              item: "Order #4824",
+            },
+            steps: [],
+          },
+          {
+            run: {
+              id: "story-run-6",
+              workflowId: base.id,
+              number: 6,
+              triggerNodeId: "trigger",
+              source: "email",
+              status: "approval",
+              error: null,
+              startedAt: secondsAgo(95),
+              endedAt: null,
+              item: "Order #4823",
+            },
+            steps: [],
+          },
+          {
+            run: {
+              id: "story-run-5",
+              workflowId: base.id,
+              number: 5,
+              triggerNodeId: "trigger",
+              source: "email",
+              status: "done",
+              error: null,
+              startedAt: secondsAgo(1800),
+              endedAt: secondsAgo(1765),
+              item: "Order #4822",
+            },
+            steps: [],
+          },
+        ],
+        soloSteps: [],
+        nextBefore: null,
+        queued: [
+          {
+            id: "story-q-1",
+            nodeId: "trigger",
+            source: "email",
+            item: "Order #4825",
+            receivedAt: secondsAgo(18),
+          },
+          {
+            id: "story-q-2",
+            nodeId: "trigger",
+            source: "email",
+            item: "Order #4826",
+            receivedAt: secondsAgo(9),
+          },
+        ],
+        queuedTotal: 2,
+      },
+    };
+    return <WorkflowStory workflows={[withRuns]} features={STORY_ALL_FEATURES} defaultRunsOpen />;
+  },
 };

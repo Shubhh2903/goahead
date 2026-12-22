@@ -3,7 +3,11 @@ import { fileURLToPath } from "node:url";
 import { Schema } from "effect";
 import { loadSharedDevelopmentEnvironment } from "./development-environment";
 
-const SERVER_URL = "https://analytics.openbot.run/api/mcp";
+function requiredServerUrl(): string {
+  const value = process.env.OPENPANEL_MCP_URL?.trim();
+  if (!value) throw new Error("Set OPENPANEL_MCP_URL to the MCP address of your own OpenPanel server.");
+  return value;
+}
 
 const McpParams = Schema.Record(Schema.String, Schema.Unknown);
 type McpParams = typeof McpParams.Type;
@@ -34,7 +38,7 @@ const decodeToolResult = Schema.decodeUnknownSync(
 
 function createClient(token: string) {
   return async function request<A>(method: string, params: McpParams, decode: (result: unknown) => A): Promise<A> {
-    const response = await fetch(SERVER_URL, {
+    const response = await fetch(requiredServerUrl(), {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -59,7 +63,7 @@ if (import.meta.main) {
   const token =
     process.env.OPENPANEL_MCP_TOKEN || (await loadSharedDevelopmentEnvironment(projectRoot)).OPENPANEL_MCP_TOKEN;
   if (!token) {
-    throw new Error("OPENPANEL_MCP_TOKEN is not available. See .agents/skills/openpanel/SKILL.md to load the key.");
+    throw new Error("OPENPANEL_MCP_TOKEN is not available.");
   }
   const request = createClient(token);
   if (command === "tools") {

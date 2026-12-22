@@ -1,4 +1,11 @@
-export function chatContentIsVisible(content: number, viewport: number, scrollY: number, obstruction: number): boolean {
+export function chatContentIsVisible(
+  contentHeight: number,
+  viewportHeight: number,
+  offset: number,
+  obscuredHeight: number,
+  tolerance = 2,
+): boolean {
   "worklet";
-  return content <= scrollY + viewport - obstruction + 2;
+  const bottomEdge = offset + viewportHeight - obscuredHeight;
+  return bottomEdge + tolerance >= contentHeight;
 }

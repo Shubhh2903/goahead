@@ -19,7 +19,8 @@ The `internal` app is the company's own app on its own servers (see
 `A0C860EFP6C` uses the internal servers, `bun run dev:slack` needs another Slack app for development.
 `internal` has no `.slack/apps.json`; give the app with `--app A0C860EFP6C`.
 
-The production app sends events and button presses to `https://signal.openbot.run/v1/slack/events`. The development app sends them to `https://goahead-dev.multicodegenius.com/v1/slack/events`, the named Cloudflare tunnel that `bun run dev:slack` runs (see `docs/messaging.md`).
+The `production` manifest is OpenBot's app and sends events and button presses to
+`https://hooks.openbot.run/v1/slack/events`. GoAhead does not use it. The development app sends them to `https://goahead-dev.multicodegenius.com/v1/slack/events`, the named Cloudflare tunnel that `bun run dev:slack` runs (see `docs/messaging.md`).
 
 ## Apply a manifest
 

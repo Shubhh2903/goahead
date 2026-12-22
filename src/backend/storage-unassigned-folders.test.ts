@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { mkdir, mkdtemp, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StorageUsage } from "@openbot/contracts/ipc";
@@ -35,6 +35,11 @@ async function oldFile(path: string, bytes: number): Promise<string> {
   const old = new Date(Date.now() - 30 * 24 * 60 * 60_000);
   await utimes(path, old, old);
   return path;
+}
+
+async function diskBytes(...paths: string[]): Promise<number> {
+  const files = await Promise.all(paths.map((path) => lstat(path)));
+  return files.reduce((total, info) => total + info.blocks * 512, 0);
 }
 
 async function host(extraAgents: StorageAgent[] = []) {
@@ -79,18 +84,19 @@ const refusedWith = async (effect: Effect.Effect<unknown, unknown>, text: string
 describe("folders with no agent", () => {
   it("counts and lists a quiet folder no agent owns under the current and the legacy root", async () => {
     const { root, sources } = await host();
-    await oldFile(join(root, "workspaces", "qa", "runtime.img"), 17);
-    await oldFile(join(root, "legacy-workspaces", "old", "notes.md"), 19);
-    // An unfinished copy is counted but never offered for the Trash.
-    await file(join(root, "workspaces", "agent-copy.openbot-stage", "notes.md"), 3);
+    const qa = await oldFile(join(root, "workspaces", "qa", "runtime.img"), 17_000);
+    const old = await oldFile(join(root, "legacy-workspaces", "old", "notes.md"), 190_000);
+    const copy = await file(join(root, "workspaces", "agent-copy.openbot-stage", "notes.md"), 3);
+    const chief = join(root, "workspaces", "chief", "notes.md");
+    const writer = join(root, "workspaces", "writer", "draft.md");
     await symlink(join(root, "outside"), join(root, "workspaces", "linked"));
 
-    const scan = await run(new StorageUsageScanner(sources).measure({ scope: "host" }));
+    const scan = await run(new StorageUsageScanner(sources).scan({ scope: "host" }));
 
-    expect(bytesOf(scan.usage).workspaces).toBe(11 + 13 + 17 + 19 + 3);
+    expect(bytesOf(scan.usage).workspaces).toBe(await diskBytes(chief, writer, qa, old, copy));
     expect(scan.unassignedFolders).toEqual([
-      { path: join(root, "legacy-workspaces", "old"), bytes: 19 },
-      { path: join(root, "workspaces", "qa"), bytes: 17 },
+      { path: join(root, "legacy-workspaces", "old"), bytes: await diskBytes(old) },
+      { path: join(root, "workspaces", "qa"), bytes: await diskBytes(qa) },
     ]);
     // The answer a joined server reads carries no path.
     expect(JSON.stringify(scan.usage)).not.toContain(root);
@@ -100,7 +106,7 @@ describe("folders with no agent", () => {
     const { root, sources } = await host();
     await file(join(root, "workspaces", "project", "src.ts"), 4);
     await file(join(root, "workspaces", "team", "nested", "notes.md"), 2);
-    await oldFile(join(root, "workspaces", "qa", "runtime.img"), 17);
+    const qa = await oldFile(join(root, "workspaces", "qa", "runtime.img"), 17);
     await file(join(root, "workspaces", "recent", "today.md"), 3);
     await symlink(join(root, "outside"), join(root, "workspaces", "linked"));
     const agents = sources.agents();
@@ -116,7 +122,9 @@ describe("folders with no agent", () => {
     const service = new StorageUsageService(new StorageUsageScanner(guarded), guarded);
     const moveToTrash = vi.fn(async (_path: string) => undefined);
 
-    expect(await run(service.unassignedFolders())).toEqual([{ path: join(root, "workspaces", "qa"), bytes: 17 }]);
+    expect(await run(service.unassignedFolders())).toEqual([
+      { path: join(root, "workspaces", "qa"), bytes: await diskBytes(qa) },
+    ]);
     for (const refused of [
       join(root, "workspaces", "project"),
       join(root, "workspaces", "team"),

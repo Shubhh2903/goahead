@@ -17,9 +17,6 @@ export const messages = defineMessages("webClient", {
   "webClient.login.wait": "Wait before requesting another code.",
   "webClient.login.accountInvalid": "The account response is invalid.",
   "webClient.login.responseInvalid": "The sign-in response is invalid.",
-  "webClient.pane.navigation": "Workspace navigation",
-  "webClient.pane.chat": "Chat",
-  "webClient.pane.workspace": "Workspace",
   "webClient.phoneApp.title": "Use the GoAhead app",
   "webClient.phoneApp.description": "On a phone, GoAhead works best in the app. Sign in with the same email.",
   "webClient.phoneApp.ios": "Download for iPhone",
@@ -30,6 +27,7 @@ export const messages = defineMessages("webClient", {
     "The GoAhead extension in this browser can then use {email}: your servers, agents and chats. You can end it in your account's device list.",
   "webClient.extension.allow": "Allow",
   "webClient.extension.failed": "The extension was not signed in. Try again from the extension.",
+  "webClient.extension.done": "You can close this tab and go back to the extension.",
   "webClient.notice.connecting": "Connecting to your server",
   "webClient.notice.findingHosts": "Finding your servers",
   "webClient.notice.hostsFailed": "Could not load your servers",
@@ -56,6 +54,10 @@ export const messages = defineMessages("webClient", {
     "The result is not confirmed. Close this form and check the server before trying again.",
   "webClient.error.usageOffline": "Connect to your server to view usage.",
   "webClient.error.desktopOnly": "This action is available in the desktop app.",
+  "webClient.voice.notSetUp":
+    "Speech recognition is not set up on this server. Its owner or an admin can choose a model in Server settings → Agents → Speech recognition.",
+  "webClient.voice.notUnderstood":
+    "GoAhead could not understand this recording. Speak again. If this keeps happening, an owner or an admin of this server can choose another model in Server settings → Agents → Speech recognition.",
   "webClient.settings.preferences.title": "Preferences",
   "webClient.settings.preferences.description": "Choose the language and sounds of GoAhead in this browser.",
   "webClient.error.checkConversation": "Check the conversation before sending again.",

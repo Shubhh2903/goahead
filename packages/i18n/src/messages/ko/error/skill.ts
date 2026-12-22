@@ -44,7 +44,6 @@ export const messages = {
   "error.skill.publishUntracked":
     "{name}은(는) 정확한 버전 추적이 도입되기 전에 설치되었어요. 게시하기 전에 업데이트하거나 복구해 주세요.",
   "error.skill.tooManySkills": "에이전트에는 스킬을 최대 {limit}개까지 둘 수 있어요.",
-  "error.skill.unmanagedExists": "{path}에 관리되지 않는 스킬이 이미 있어요.",
   "error.skill.managedSlug":
     "GoAhead은 모든 에이전트에 자체 {slug} 스킬을 제공해요. 이 스킬에는 다른 이름을 지정해 주세요.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md가 64KB보다 커요. 게시하기 전에 줄여 주세요.",

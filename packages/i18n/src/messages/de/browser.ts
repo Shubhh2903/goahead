@@ -180,8 +180,6 @@ export const messages = {
   "browser.signIn.sent": "Bei {site} auf {server} angemeldet",
   "browser.signIn.notFound":
     "GoAhead hat keine Anmeldung für {site} gefunden. Melde dich im Fenster an und wähle dann Fertig.",
-  "browser.signIn.stillSignedOut":
-    "{server} zeigt für {site} noch eine Anmeldeseite. Schließe die Anmeldung im Fenster ab.",
   "browser.signIn.failed": "GoAhead konnte die Anmeldung nicht senden.",
   "browser.profiles.title": "Browser-Profile",
   "browser.profiles.subtitle":

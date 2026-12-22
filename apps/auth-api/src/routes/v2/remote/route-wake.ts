@@ -19,7 +19,7 @@ const slackId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/u);
 
 const routeWakeSchema = z.object({
   route: z.discriminatedUnion("platform", [
-    z.object({ platform: z.literal("slack"), appId: slackId, teamId: slackId }),
+    z.object({ platform: z.literal("slack"), appId: slackId, teamId: slackId, userId: slackId.optional() }),
     z.object({ platform: z.literal("discord"), guildId: z.string().regex(/^[0-9]{1,24}$/u) }),
     z.object({
       platform: z.literal("telegram"),
@@ -48,13 +48,22 @@ export const Route = createFileRoute("/v2/remote/route-wake")({
               return apiError(400, "invalid_route", "The route is invalid.");
             }
             if (!parsed.success) return apiError(400, "invalid_route", "The route is invalid.");
-            const hostId = yield* requestRemoteControlPlane().routeHost(parsed.data.route);
-            if (!hostId) return json({ hostId: null, state: "not_hosted" });
+            const remote = requestRemoteControlPlane();
+            const route = parsed.data.route;
+            const hostId = yield* remote.routeHost(route);
+            const person =
+              route.platform === "slack" && route.userId !== undefined
+                ? { slackUserId: hostId === null ? null : route.userId }
+                : {};
+            const home = yield* remote.ingressHome(hostId);
+            const located = { ...person, ...(home ? { home } : {}) };
+            if (!hostId) return json({ hostId: null, state: "not_hosted", ...located });
             const hosting = requestHostedServerService();
             const state = yield* hosting.routeState(hostId);
-            if (!parsed.data.wake || (state !== "sleeping" && state !== "starting")) return json({ hostId, state });
+            if (!parsed.data.wake || (state !== "sleeping" && state !== "starting"))
+              return json({ hostId, state, ...located });
             schedule(hosting.startForRoute(hostId));
-            return json({ hostId, state: "starting" });
+            return json({ hostId, state: "starting", ...located });
           }),
           hostedServerErrorResponse,
         ),

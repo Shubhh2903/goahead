@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES, essentialMemoryBytes } from "@openbot/contracts/agent-memory-context";
 import { afterEach, describe, expect, it } from "vitest";
 import { databaseRows, requiredStringColumn } from "./database/database-rows";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 // GoAhead migration 35 is upstream OpenBot migration 32. GoAhead shipped schemas 28 (0.31-0.34), 31 (0.35) and
 // 34 (0.36-0.37); every schema from 8 to 34 is a fixture below.
@@ -69,8 +69,10 @@ describe("agent memory selection migration", () => {
       seedMemories(db);
       const before = rows(db);
       migrateOpenBotDatabase(db);
-      expect(rows(db)).toEqual(before.map((row) => ({ ...row, site: null })));
-      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 74 });
+      expect(rows(db)).toEqual(before.map((row) => ({ ...row, site: null, archived_at: null, last_used_at: null })));
+      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
+        version: LATEST_SCHEMA_VERSION,
+      });
       const selected = databaseRows(
         db
           .prepare(`SELECT m.memory_id, m.text, m.origin FROM projection_agent_memories m
@@ -123,7 +125,7 @@ describe("agent memory selection migration", () => {
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.exec("DROP TRIGGER fail_marker");
     migrateOpenBotDatabase(db);
-    expect(rows(db)).toEqual(before.map((row) => ({ ...row, site: null })));
+    expect(rows(db)).toEqual(before.map((row) => ({ ...row, site: null, archived_at: null, last_used_at: null })));
     expect(db.prepare("SELECT COUNT(*) AS count FROM agent_memory_selections").get()).toEqual({ count: 25 });
     db.prepare("DELETE FROM projection_agent_memories WHERE memory_id='other'").run();
     expect(db.prepare("SELECT * FROM agent_memory_selections WHERE memory_id='other'").all()).toEqual([]);
@@ -166,9 +168,10 @@ describe("agent memory selection migration", () => {
     const db = databaseAt(34);
     seedMemories(db);
     const before = rows(db);
-    db.exec("INSERT INTO schema_migrations VALUES(75,'now')");
+    db.prepare("INSERT INTO schema_migrations VALUES (?, 'now')").run(LATEST_SCHEMA_VERSION + 1);
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version=75; DELETE FROM schema_migrations WHERE version=20");
+    db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(LATEST_SCHEMA_VERSION + 1);
+    db.exec("DELETE FROM schema_migrations WHERE version = 20");
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 20");
     expect(rows(db)).toEqual(before);
   });

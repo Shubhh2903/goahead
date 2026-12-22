@@ -2,19 +2,14 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
-import { app, BrowserWindow, type WebContents } from "electron";
+import { app, type WebContents } from "electron";
 import { z } from "zod";
 import { BrowserHost } from "../src/backend/browser-host";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
+import { argument, fixturePaths, hiddenFixtureWindow, launchFixture } from "./browser-electron-fixture";
 import { parseBrowserToolText } from "./browser-snapshot-text";
 
-const argument = (name: string) => {
-  const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
-  if (!value) throw new Error(`Missing ${name}.`);
-  return value;
-};
-const fixtureRoot = argument("fixture-root");
-const reportPath = argument("report-path");
+const { fixtureRoot, reportPath } = fixturePaths();
 const pagePreload = argument("page-preload");
 const SITE_TIMEOUT_MS = 75_000;
 const EMPTY_PAGE_WAIT_MS = 8_000;
@@ -68,15 +63,9 @@ function latestContents(): WebContents | undefined {
   return lastContents;
 }
 
-void main().catch((error) => {
-  process.stderr.write(`${redactText(String(error))}\n`);
-  app.exit(1);
-});
+void launchFixture(fixtureRoot, main);
 
 async function main(): Promise<void> {
-  app.setPath("userData", join(fixtureRoot, "profile"));
-  app.setPath("sessionData", join(fixtureRoot, "session"));
-  if (process.platform === "darwin") app.setActivationPolicy("accessory");
   const sites = z.array(siteSchema).parse(JSON.parse(await readFile(argument("sites"), "utf8")));
   await mkdir(join(dirname(reportPath), "images"), { recursive: true });
   app.on("web-contents-created", (_event, contents) => {
@@ -86,14 +75,7 @@ async function main(): Promise<void> {
     });
   });
   await app.whenReady();
-  const window = new BrowserWindow({
-    show: false,
-    opacity: 0,
-    width: 1024,
-    height: 768,
-    focusable: false,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
-  });
+  const window = hiddenFixtureWindow(1024, 768, 0);
   const host = new BrowserHost(window, join(fixtureRoot, "downloads"), join(fixtureRoot, "tabs.json"), {
     pagePreload,
   });
@@ -126,7 +108,9 @@ async function main(): Promise<void> {
         const opened = await call("open", { url: `https://${site.website}` });
         const unread = openedTabSchema.safeParse(opened);
         if (unread.success) tabId = unread.data.tab.id;
-        let page: Page = pageSchema.parse(unread.success ? await call("snapshot", { tabId, image: "never" }) : opened);
+        let page: Page = pageSchema.parse(
+          unread.success ? await call("snapshot", { tabId, image: "never", full: true }) : opened,
+        );
         tabId = page.tabId;
         const note = (next: Page) => {
           page = next;
@@ -137,11 +121,11 @@ async function main(): Promise<void> {
         for (let read = 0; read < 4 && page.challenge; read += 1) {
           const { status, target } = page.challenge;
           if (status === "checking") {
-            note(pageSchema.parse(await call("snapshot", { tabId, image: "never" })));
+            note(pageSchema.parse(await call("snapshot", { tabId, image: "never", full: true })));
           } else if (status === "click-once" && target && !result.clicked) {
             result.clicked = true;
             await call("click", { tabId, target });
-            note(pageSchema.parse(await call("snapshot", { tabId, image: "never" })));
+            note(pageSchema.parse(await call("snapshot", { tabId, image: "never", full: true })));
           } else break;
         }
         if (!page.challenge && (page.elements?.length ?? 0) === 0) {
@@ -154,7 +138,7 @@ async function main(): Promise<void> {
             if (typeof length === "number" && length > 200) break;
             await new Promise((resolve) => setTimeout(resolve, 500));
           }
-          note(pageSchema.parse(await call("snapshot", { tabId, image: "never" })));
+          note(pageSchema.parse(await call("snapshot", { tabId, image: "never", full: true })));
         }
         result.url = page.url;
         if (page.title !== undefined) result.title = page.title;

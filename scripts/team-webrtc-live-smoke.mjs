@@ -4,7 +4,7 @@ app.setName("GoAhead");
 app.exit(await main());
 
 async function main() {
-  const signalUrl = process.env.OPENBOT_REMOTE_SIGNAL_URL ?? "wss://signal.openbot.run/v1/signal";
+  const signalUrl = process.env.OPENBOT_REMOTE_SIGNAL_URL ?? "wss://goahead-signal.multicodegenius.com/v1/signal";
   const hostTicket = process.env.OPENBOT_REMOTE_SMOKE_HOST_TICKET;
   const clientTicket = process.env.OPENBOT_REMOTE_SMOKE_CLIENT_TICKET;
   const iceTransportPolicy = process.env.OPENBOT_REMOTE_SMOKE_ICE_POLICY ?? "all";

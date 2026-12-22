@@ -182,7 +182,6 @@ export const messages = {
     "GoAhead のエージェントが使えるアプリとツールです。GoAhead でアプリを開き、接続先をそこで決めます。",
   "sitePage.marketplace.agentTitle": "{name} — GoAhead エージェント",
   "sitePage.marketplace.skillTitle": "{name} — GoAhead スキル",
-  "sitePage.marketplace.agentImageAlt": "{name}（{creator} が作った GoAhead エージェント）",
   "sitePage.marketplace.skillImageAlt": "{name}（{creator} が作った GoAhead スキル）",
   "sitePage.marketplace.categories": "カテゴリー",
   "sitePage.marketplace.allCategories": "すべて",

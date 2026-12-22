@@ -8,8 +8,9 @@ import { useMessageDelete } from "@/features/chat/components/use-message-delete"
 import { useQuestionPrompt } from "@/features/chat/components/use-question-prompt";
 import { projectChannelMessages } from "@/features/chat/model/chat-messages";
 import { appendComposerDraft } from "@/features/chat/model/composer-drafts";
-import { type TurnStepsSummary, unansweredChannelTurnSummaries } from "@/features/chat/model/turn-thinking";
+import { channelTurnSummaries, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
+import { useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
 import {
   useApprovalRequests,
@@ -21,16 +22,43 @@ import type { MobileAgentActivity, MobileAgentWaitReason } from "@/features/work
 import { sameAgentsApartFromMessage } from "@/features/workspace/model/directory-agents";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { useText } from "@/shared/lib/text";
+import { ChannelStoppedTaskCards } from "../components/channel-stopped-task-cards";
+import { useChannelTaskCommand } from "../components/use-channel-task-command";
+import { useChannelWaitSummary, useChannelWaits } from "../components/use-channel-waits";
 import { useChannel } from "../components/use-channels";
-import { channelTaskActivities, channelTasksNeedingAction } from "../model/channel-task-actions";
+import {
+  channelActiveRuns,
+  channelStoppedRuns,
+  channelTaskActivities,
+  channelTasksNeedingAction,
+} from "../model/channel-task-actions";
 import { firstUnreadChannelMessageId } from "../model/channel-unread";
 
 export function ChannelChatScreen() {
-  const { channelId, serverId } = useLocalSearchParams<{ channelId: string; serverId: string }>();
-  return <ChannelChat key={`${serverId}:${channelId}`} channelId={channelId} serverId={serverId} />;
+  const { channelId, serverId, questionAgentId } = useLocalSearchParams<{
+    channelId: string;
+    serverId: string;
+    questionAgentId?: string;
+  }>();
+  return (
+    <ChannelChat
+      key={`${serverId}:${channelId}`}
+      channelId={channelId}
+      serverId={serverId}
+      questionAgentId={questionAgentId || null}
+    />
+  );
 }
 
-function ChannelChat({ channelId, serverId }: { channelId: string; serverId: string }) {
+function ChannelChat({
+  channelId,
+  serverId,
+  questionAgentId,
+}: {
+  channelId: string;
+  serverId: string;
+  questionAgentId: string | null;
+}) {
   const { t, sourceText } = useText();
   const leaveChat = useLeaveChat();
   const agents = useMobileWorkspaceSelector((current) => current.agents, sameAgentsApartFromMessage);
@@ -45,6 +73,61 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
   const members = useMemo(
     () => serverAgents.filter((agent) => channel?.members.some((member) => member.agentId === agent.id)),
     [serverAgents, channel?.members],
+  );
+  const stoppedRuns = useMemo(() => (archived ? [] : channelStoppedRuns(page?.tasks ?? [])), [archived, page?.tasks]);
+  const activeRuns = useMemo(() => (archived ? [] : channelActiveRuns(page?.tasks ?? [])), [archived, page?.tasks]);
+  const {
+    pending: taskPending,
+    historyPending,
+    command: commandTask,
+    refreshHistory,
+  } = useChannelTaskCommand({
+    store: state.store,
+    serverId,
+    channelId,
+    online,
+    archived: channel?.archived,
+    tasks: stoppedRuns,
+  });
+  const stopWork = useMemo(
+    () =>
+      online && !historyPending && activeRuns.length > 0
+        ? { stopping: taskPending, stop: () => void commandTask(activeRuns, "stop") }
+        : null,
+    [online, historyPending, activeRuns, taskPending, commandTask],
+  );
+  const canCancelTasks = state.canCancelTasks;
+  const memberAgentIds = useMemo(() => channel?.members.map((member) => member.agentId) ?? [], [channel?.members]);
+  const stoppedTaskCards = useMemo(
+    () => (
+      <ChannelStoppedTaskCards
+        tasks={stoppedRuns}
+        agents={serverAgents}
+        members={members}
+        memberAgentIds={memberAgentIds}
+        disabled={!online || taskPending}
+        canCancel={canCancelTasks}
+        historyPending={historyPending}
+        onCommand={(...args) => {
+          void commandTask(...args);
+        }}
+        onRefreshHistory={() => {
+          void refreshHistory();
+        }}
+      />
+    ),
+    [
+      stoppedRuns,
+      serverAgents,
+      members,
+      memberAgentIds,
+      online,
+      taskPending,
+      canCancelTasks,
+      historyPending,
+      commandTask,
+      refreshHistory,
+    ],
   );
   const progressUpdates = useProgressUpdates(serverId, serverAgents);
   const messages = useMemo(
@@ -106,7 +189,12 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
   const serverBrowserRequests = useBrowserRequests(serverId);
   const memberWork = useMemo(() => {
     if (archived) return [];
-    const working = channelTaskActivities(page?.tasks ?? [], page?.messages ?? [], channel?.leadAgentId ?? null);
+    const working = channelTaskActivities(
+      page?.tasks ?? [],
+      page?.messages ?? [],
+      channel?.leadAgentId ?? null,
+      page?.startingTaskIds,
+    );
     const waits = new Map<string, MobileAgentWaitReason>();
     for (const approval of approvals) waits.set(approval.agentId, "approval");
     for (const request of serverBrowserRequests)
@@ -140,39 +228,47 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
     channel?.leadAgentId,
     page?.tasks,
     page?.messages,
+    page?.startingTaskIds,
     approvals,
     serverBrowserRequests,
     threadIds,
     liveQuestions,
   ]);
   const activities = useMemo(() => (online ? memberWork : []), [online, memberWork]);
-  const statusNotes = useMemo(() => {
-    if (archived || !online) return [];
-    const notes = (page?.waits ?? []).flatMap((wait) => {
-      const name = serverAgents.find((agent) => agent.id === wait.agentId)?.name;
-      if (!name) return [];
-      return wait.reason === "agent-busy"
-        ? [t("mobile.channel.chat.waitBusy", { name, channel: wait.channelName })]
-        : [t("mobile.channel.chat.waitFull", { name })];
-    });
-    return [...new Set(notes)];
-  }, [archived, online, page?.waits, serverAgents, t]);
+  const channelWaits = useChannelWaits(serverId, channelId);
+  const waitSummaryLabel = useChannelWaitSummary(channelWaits);
+  const statusNotes = useMemo(
+    () => (waitSummaryLabel ? [] : channelWaits.rows.map((row) => row.sentence)),
+    [waitSummaryLabel, channelWaits.rows],
+  );
+  const statusSummary = useMemo(
+    () =>
+      waitSummaryLabel
+        ? {
+            label: waitSummaryLabel,
+            open: () => router.push({ pathname: "/channel-waits", params: { channelId, serverId } }),
+          }
+        : null,
+    [waitSummaryLabel, channelId, serverId],
+  );
+  const showThinking = useThinkingDisplayPreference((state) => state.enabled);
   const lastTurnSummaries = useRef<ReadonlyMap<string, TurnStepsSummary> | undefined>(undefined);
   const turnSummaries = useMemo(() => {
     const entries = page?.messages ?? [];
     const latestTurns = new Map<string, string>();
     for (const entry of entries)
       if (entry.author.kind === "agent" && entry.message.turnId) latestTurns.set(entry.author.id, entry.message.turnId);
-    lastTurnSummaries.current = unansweredChannelTurnSummaries(
+    lastTurnSummaries.current = channelTurnSummaries(
       entries,
       (turnId, agentId) =>
         memberWork.some(
           (activity) => activity.agentId === agentId && (activity.turnId ?? latestTurns.get(agentId)) === turnId,
         ),
+      showThinking,
       lastTurnSummaries.current,
     );
     return lastTurnSummaries.current;
-  }, [page?.messages, memberWork]);
+  }, [page?.messages, memberWork, showThinking]);
   const [unreadLine, setUnreadLine] = useState<{ messageId: string | null } | null>(null);
   const [freshPage, setFreshPage] = useState<"waiting" | "loaded" | "failed">("waiting");
   const hasUnread = (summary?.unreadCount ?? 0) > 0;
@@ -208,9 +304,9 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
     const start = unreadLineMessageId ? entries.findIndex((entry) => entry.id === unreadLineMessageId) : -1;
     return start < 0 ? null : new Set(entries.slice(start).map((entry) => entry.id));
   }, [unreadLineMessageId, page?.messages]);
-  const [unreadOpening, setUnreadOpening] = useState<"pending" | "done">("pending");
-  const placeUnreadLine = useCallback(() => setUnreadOpening("done"), []);
-  const opensAtUnread = unreadOpening === "pending" && online && (readsPage || unreadLineMessageIds !== null);
+  const [opening, setOpening] = useState<"pending" | "done">("pending");
+  const placeOpening = useCallback(() => setOpening("done"), []);
+  const opensAtUnread = opening === "pending" && online && (readsPage || unreadLineMessageIds !== null);
   const [olderLoading, setOlderLoading] = useState(false);
   const [olderError, setOlderError] = useState(false);
   const readThrough = useRef(0);
@@ -227,6 +323,7 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
   const fetchHistory = useCallback(() => {
     void store.refresh(serverId);
   }, [store, serverId]);
+  const loadPrompt = useCallback(() => store.refreshHistory(serverId, channelId), [store, serverId, channelId]);
   const loadOlder = useCallback(() => {
     if (olderLoading) return;
     setOlderLoading(true);
@@ -241,12 +338,29 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
   const [selectedPromptId, selectPrompt] = useState<string | null>(null);
   const pendingPrompts = shownMessages.filter((message) => message.kind === "question" && !message.prompt.resolution);
   const activePrompt = pendingPrompts.find((message) => message.id === selectedPromptId) ?? pendingPrompts[0];
-  const savedAuthor = page?.messages.find((message) => message.id === activePrompt?.id)?.author;
-  const promptAgentId = savedAuthor
-    ? savedAuthor.kind === "agent"
-      ? savedAuthor.id
-      : ""
-    : (liveQuestions.find((question) => question.message.id === activePrompt?.id)?.agentId ?? "");
+  const promptAgentOf = (messageId: string | undefined) => {
+    const savedAuthor = page?.messages.find((message) => message.id === messageId)?.author;
+    if (savedAuthor) return savedAuthor.kind === "agent" ? savedAuthor.id : "";
+    return liveQuestions.find((question) => question.message.id === messageId)?.agentId ?? "";
+  };
+  const promptAgentId = promptAgentOf(activePrompt?.id);
+  const [questionMessageId, setQuestionMessageId] = useState<string | null | undefined>(
+    questionAgentId ? undefined : null,
+  );
+  const waitingQuestionId =
+    questionMessageId === undefined
+      ? (pendingPrompts.findLast((message) => promptAgentOf(message.id) === questionAgentId)?.id ?? null)
+      : null;
+  if (questionMessageId === undefined && unreadLine !== null) {
+    setQuestionMessageId(waitingQuestionId);
+    if (waitingQuestionId) selectPrompt(waitingQuestionId);
+  }
+  const opensAtQuestion =
+    opening === "pending" &&
+    online &&
+    (questionMessageId === undefined
+      ? waitingQuestionId !== null
+      : questionMessageId !== null && shownMessages.some((message) => message.id === questionMessageId));
   const respondToPrompt = useCallback(
     (agentId: string, input: RespondToPromptInput) => store.respondToPrompt(serverId, channelId, agentId, input),
     [store, serverId, channelId],
@@ -299,26 +413,37 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
       deletesAnyMessage={messageDelete.deletesAny}
       notice={archived ? t("mobile.channel.chat.deletedNotice") : null}
       statusNotes={statusNotes}
+      statusSummary={statusSummary}
       activities={activities}
       activeTurnId={null}
+      stopWork={stopWork}
       liveChannel={liveChannel}
       questionForm={questionForm}
       onSelectQuestion={selectPrompt}
       approvals={approvals}
       channelThreadIds={threadIds}
       unreadLineMessageIds={unreadLineMessageIds}
-      focusMessageId={opensAtUnread && unreadLineMessageIds ? unreadLineMessageId : null}
-      focusUnread
-      holdOpening={opensAtUnread}
-      onFocusPlaced={placeUnreadLine}
+      focusMessageId={
+        opensAtQuestion
+          ? (questionMessageId ?? waitingQuestionId)
+          : opensAtUnread && unreadLineMessageIds
+            ? unreadLineMessageId
+            : null
+      }
+      focusUnread={!opensAtQuestion}
+      holdOpening={opensAtQuestion || opensAtUnread}
+      onFocusPlaced={placeOpening}
       readBoundary={throughSequence ? String(throughSequence) : null}
       markRead={markRead}
       fetchHistory={fetchHistory}
+      loadPrompt={loadPrompt}
       hasOlder={page?.olderCursor != null}
+      olderCursor={page?.olderCursor ?? null}
       olderLoading={olderLoading}
       olderError={olderError}
       loadOlder={loadOlder}
-      needsAction={channelTasksNeedingAction(page?.tasks ?? []).length > 0}
+      needsAction={channelTasksNeedingAction(page?.tasks ?? [], state.canRetryTasks).length > 0}
+      activityAccessory={stoppedTaskCards}
       channelLeadAgentId={channel?.leadAgentId ?? null}
       channelTurnSummaries={turnSummaries}
       onLeave={leaveChat}

@@ -135,10 +135,6 @@ export interface DynamicIslandQuestionItem {
   detail?: string;
   isSecret: boolean;
   options: Array<{ label: string; description: string }> | null;
-  /**
-   * True when the person may pick more than one option, false when only one. Absent when it is not
-   * known: a runtime snapshot does not carry it. Only a known single choice gets one-tap answers.
-   */
   multiSelect?: boolean;
 }
 
@@ -259,6 +255,13 @@ export interface SetDynamicIslandInteractiveInput {
   keyboard?: boolean;
 }
 
+export const DYNAMIC_ISLAND_PUBLISH_WAKE_MAX_MS = 1000;
+
+export interface DynamicIslandPublishWake {
+  token: number;
+  delayMs: number;
+}
+
 export interface DynamicIslandNotchSize {
   width: number;
   height: number;
@@ -322,6 +325,20 @@ export function isDynamicIslandInteractive(value: unknown): value is SetDynamicI
     isDynamicRecord(value) &&
     isBoolean(value.interactive) &&
     (value.keyboard === undefined || isBoolean(value.keyboard))
+  );
+}
+
+export function isDynamicIslandPublishWakeToken(value: unknown): value is number {
+  return isNumber(value) && Number.isSafeInteger(value) && value >= 0;
+}
+
+export function isDynamicIslandPublishWake(value: unknown): value is DynamicIslandPublishWake {
+  return (
+    isDynamicRecord(value) &&
+    isDynamicIslandPublishWakeToken(value.token) &&
+    isNumber(value.delayMs) &&
+    value.delayMs >= 0 &&
+    value.delayMs <= DYNAMIC_ISLAND_PUBLISH_WAKE_MAX_MS
   );
 }
 
@@ -561,12 +578,18 @@ function isDynamicIslandAnswers(value: unknown): value is Record<string, string[
   if (entries.length === 0 || entries.length > INPUT_LIMITS.promptQuestions) return false;
   let totalLength = 0;
   for (const [questionId, answers] of entries) {
-    if (!isShortString(questionId, INPUT_LIMITS.identifier) || !Array.isArray(answers) || answers.length !== 1) {
+    if (
+      !isShortString(questionId, INPUT_LIMITS.identifier) ||
+      !Array.isArray(answers) ||
+      answers.length === 0 ||
+      answers.length > INPUT_LIMITS.promptAnswersPerQuestion
+    ) {
       return false;
     }
-    const [answer] = answers;
-    if (!isShortString(answer, INPUT_LIMITS.directMessageText)) return false;
-    totalLength += answer.length;
+    for (const answer of answers) {
+      if (!isShortString(answer, INPUT_LIMITS.directMessageText)) return false;
+      totalLength += answer.length;
+    }
   }
   return totalLength <= INPUT_LIMITS.promptAnswersTotalText;
 }

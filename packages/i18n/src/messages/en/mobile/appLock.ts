@@ -55,7 +55,6 @@ export const messages = defineMessages("mobile.appLock", {
   "mobile.appLock.lock.signOutTitle": "Sign out of GoAhead?",
   "mobile.appLock.lock.signOutBody":
     "This removes the app lock and signs you out on this phone. Reconnect by scanning a new code from GoAhead on your desktop.",
-  "mobile.appLock.lock.signedOut": "Too many incorrect PINs. GoAhead signed you out on this phone.",
   "mobile.appLock.lock.delete": "Delete digit",
   "mobile.appLock.lock.progress": { one: "{count} of 4 digits entered", other: "{count} of 4 digits entered" },
 });

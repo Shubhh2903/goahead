@@ -50,7 +50,6 @@ export const messages = {
   "provider.action.signIn": "התחברות",
   "provider.action.apiKey": "מפתח API",
   "provider.action.signInWithCode": "התחברות עם קוד",
-  "provider.action.signInMainlandChina": "התחברות עם {site} (סין)",
   "provider.action.pasteAddress": "הדבקת הכתובת",
   "provider.aria.download": "הורדת {name}",
   "provider.aria.cancel": "ביטול {name}",

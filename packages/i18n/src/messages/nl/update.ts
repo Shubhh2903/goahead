@@ -18,7 +18,6 @@ export const messages = {
   "update.provider.updating": "{name} bijwerken",
   "update.provider.downloading": "{name} downloaden",
   "update.provider.downloaded": "{name} is gedownload",
-  "update.provider.downloadFailed": "Download van {name} mislukt",
   "update.provider.downloadFailedRetry": "De download is mislukt. Probeer het opnieuw.",
   "update.provider.waiting": "Wachten om {name} bij te werken",
   "update.provider.failed": "Update van {name} mislukt",

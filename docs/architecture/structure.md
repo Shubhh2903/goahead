@@ -4,18 +4,20 @@
 
 ```text
 apps/
-  auth-api/          Public web and /app browser entry, accounts, memberships, connection tickets, and billing
+  auth-api/          Accounts, memberships, connection tickets, billing and shared TanStack route sources
+  landing/           Public site Worker, static article generation and the account service binding
+  web/               Static browser app at /app and its own assets
   browser-extension/ Chrome side panel (Manifest V3) that chats with the agents of a joined server, as the phone app does, and sends X posts to the X agent
+  obsidian-plugin/   Obsidian sidebar for a joined server. GoAhead does not publish it in the Community directory.
   discord-app/       Developer Portal settings of the GoAhead Discord app (no code)
   mobile/            Expo React Native client for remote team hosts
-  mobile-updates/    Cloudflare Worker that gives the mobile app its over-the-air updates from private R2 storage
   site-router/       Cloudflare Worker that serves published sites from private R2 storage
   slack-app/         Slack CLI projects with the GoAhead Slack app manifests (production, development)
-  status/            Public status page on GitHub Pages, and the check and webhook scripts of its workflow
   telegram-app/      BotFather settings of the GoAhead Telegram bot (no code)
 packages/
   ui/                Shared SolidJS controls and primitive styles for desktop, web, and Storybook
   brand/             Shared logos, avatars, and design tokens
+  charts/            SolidJS charts (adapted from bklit-ui) for Storybook, chat replies and the mobile Dashboard WebView
   contracts/         Process and network boundary types, limits, and pure validation
   i18n/              Message catalogs, translate and format functions for desktop, shared UI and mobile
   logging/           ts-log Logger interface plus the redacting console/file implementation
@@ -130,7 +132,7 @@ SolidJS, provider, Cloudflare, and application code; and the account server to d
   Nothing copies it first, so `src/backend/browser-state.ts` re-validates every bound it reads rather
   than trusting it: a tab whose environment fails validation is still returned, without that
   environment, because losing the user's open tab is worse than losing an emulated viewport.
-- `~/OpenBot/Shared/Data/agent-data.db` is one SQLite file that holds every table the agents create
+- `~/GoAhead/Shared/Data/agent-data.db` is one SQLite file that holds every table the agents create
   for themselves, outside `openbot.db` and outside the migration runner. One file gives the agents
   one namespace and lets them join across each other's tables. Every agent can read and write every
   table; the `openbot_metadata` table records the agent that created each one, and that owner is the
@@ -142,7 +144,17 @@ SolidJS, provider, Cloudflare, and application code; and the account server to d
   user_version`. A file without one is version 1. The host refuses a file with a newer version, and
   changes nothing in it.
   The guidance the agents read ships as the managed skill `resources/managed-skills/openbot-data`,
-  beside site hosting and the skill creator, so the always-on prompt only names the tools.
+  beside site hosting, chart creation and the skill creator. The prompt names the data tools.
+  The database host counts the UTF-8 bytes of the JSON before it adds a row. The tool masks secrets
+  and checks the size again. This does not change the stored values. `query_data` returns
+  complete rows, up to 500 rows and 32,000 bytes per page, including its paging instructions.
+  If `truncated` is true, keep the same unique `ORDER BY` and increase the SQL `OFFSET` by
+  `returnedRows`. Each page is a new query. If the rows can change between calls, use a stable
+  key and a condition such as `WHERE id > ? ORDER BY id`. Select fewer columns or use `substr()`
+  if a single row is too large.
+  The host holds the schema lock while it reads all catalog pages and their owners. A table cannot
+  be added or removed between those reads. If the table definitions are too long, `list_tables`
+  gives names, owners and row counts with a query to read the definition of one table.
 - Renderer signals and stores are projections for the current screen only. They are not durable
   state, and one concern is one record - a row of parallel signals over its fields lets a screen
   hold states the product does not have.

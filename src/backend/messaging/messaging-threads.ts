@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { AgentProviderRef } from "@openbot/contracts/agent-providers";
 import { isNarrationItemId, showsNarration } from "@openbot/contracts/conversation-narration";
 import type {
@@ -11,6 +12,7 @@ import {
   CONVERSATION_PLAN_ITEM_TYPE,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   MESSAGING_LIMITS,
+  NO_ANSWER_NOTICE_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import type { DiscordEmbed } from "@openbot/contracts/signal-protocol/discord-api";
 import { sourceText } from "@openbot/i18n/source";
@@ -43,6 +45,8 @@ import {
   type InboundFile,
   type MessageTarget,
   type MessagingPlace,
+  type PostChange,
+  WhatsAppPostNeedsConfirmation,
 } from "./messaging-types";
 
 export interface MessagingAnswerFile {
@@ -91,7 +95,7 @@ export interface MessagingReceiveInput {
 }
 
 export type MessagingReceiveResult =
-  | { status: "queued"; link: MessagingLink; deliveryId: string; waiting: boolean }
+  | { status: "queued"; link: MessagingLink; deliveryId: string; waiting: boolean; merged?: true }
   | { status: "duplicate" }
   | { status: "busy"; link: MessagingLink };
 
@@ -155,8 +159,15 @@ interface MessagingPostPing {
   threadKey?: string;
 }
 
+export type MessagingStopReason =
+  | { kind: "keys" }
+  | { kind: "access" }
+  | { kind: "removed" }
+  | { kind: "moved"; relinkedAs: string | null };
+
 export interface MessagingOutbound {
   keysUnreadable(connectionId: string): boolean;
+  stopped(connectionId: string): MessagingStopReason | null;
   places(connectionId: string): Effect.Effect<{ places: MessagingPlace[]; note?: string } | { error: string }>;
   history(
     connectionId: string,
@@ -176,10 +187,11 @@ export interface MessagingOutbound {
         messageId: string;
         url?: string;
         skippedFiles?: string[];
+        skippedReasons?: Record<string, string>;
         ping?: MessagingPostPing;
       }
     | { posted: true; messageId?: string; skippedFiles?: string[]; ping?: MessagingPostPing }
-    | { error: string; failure: Exclude<MessagingPostFailure, "gone"> }
+    | { error: string; failure: Exclude<MessagingPostFailure, "gone">; ping?: MessagingPostPing }
   >;
   discord(
     connectionId: string,
@@ -193,6 +205,12 @@ export interface MessagingOutbound {
     connectionId: string,
     send: MessagingSlackSend,
   ): Effect.Effect<{ posted: true } | { failure: Exclude<MessagingPostFailure, "gone"> }>;
+  changePost(
+    connectionId: string,
+    placeId: string,
+    change: PostChange,
+    askerIds: readonly string[],
+  ): Effect.Effect<{ changed: PostChange["action"] } | { error: string }>;
 }
 
 export type MessagingTelegramSend =
@@ -328,13 +346,20 @@ export interface MessagingInboxReadResult {
 
 export type MessagingInboxResult = MessagingInboxUnreadResult | MessagingInboxReadResult;
 
+export interface TeammateRequest {
+  agentId: string;
+  behindOtherWork: boolean;
+}
+
 export interface MessagingThreadsHooks {
   schedule(agentId: string): void;
   queueChanged(agentId: string): void;
   busy(agentId: string, linkId: string): boolean;
+  laneBusy(agentId: string, lane: string | null): boolean;
   interrupt(agentId: string, turnId: string, threadId: string): Effect.Effect<void, MessagingThreadFailed>;
   forgetThread(threadId: string): Effect.Effect<void, MessagingThreadFailed>;
   ownChat(threadId: string): boolean;
+  appendSystemMessage(agentId: string, sideThreadId: string | null, message: ConversationMessage): void;
   contextSession(agentId: string, threadId: string): string | null;
   progressUpdates(agentId: string): AgentProviderRef | null;
   /** Every local agent's project folders as one prompt line, or null when no agent has one. */
@@ -353,9 +378,18 @@ export const REPLY_CONTEXT_TURNS = 10;
 /** A reply context idle for this long starts again: the provider's prompt cache is cold by then. */
 export const REPLY_CONTEXT_IDLE_MS = 60 * 60_000;
 const AUTHOR_QUEUE_LIMIT = 2;
+const EMPTY_MESSAGE_TEXT = "(The message has no text.)";
 const CONTEXT_TIMEOUT_MS = 5_000;
 const HISTORY_TIMEOUT_MS = 15_000;
 const HISTORY_NO_ANSWER = "The platform did not answer, or it limits reads now. Try again in a minute.";
+const POST_CHANGE_NO_ANSWER =
+  "Discord did not answer in time. The change can be applied already: check the post before you try again.";
+const POST_CHANGE_UNTRACED =
+  "GoAhead cannot confirm that the GoAhead user or a Discord moderator asked for this change, so the post did not change. Tell the GoAhead user to ask for it in their own chat with an agent.";
+const POST_CHANGE_ROUTINE =
+  "A routine or a workflow cannot change a Discord post, so the post did not change. Tell the GoAhead user to ask for it in their own chat with an agent.";
+const POST_CHANGE_OTHER_PLACE =
+  "Only a member of this Discord server who has Manage Threads in the post, or the GoAhead user, can ask for this change. The post did not change. Tell the person that.";
 
 function historyResult(history: MessagingHistory, scope: "channel" | "conversation"): OpenBotToolResponse {
   return openBotToolResult({
@@ -367,11 +401,28 @@ function historyResult(history: MessagingHistory, scope: "channel" | "conversati
 }
 const FINISHED_TURN_LIMIT = 256;
 export const MESSAGING_NOT_RUNNING = "This connection does not run now.";
+export const TELEGRAM_LINKED_CHATS =
+  "Each Telegram connection is one chat that the user linked in GoAhead. A group where somebody added the bot in Telegram is not linked, and a mention or /start there does not link it. For a Telegram chat that is not here, tell the user to open Marketplace > Apps > Telegram, select Link a chat, then Add to a group or Open a direct chat, and select the chat in Telegram. It then shows as a new connection.";
+
+function stoppedConnectionText(platform: MessagingPlatform, reason: MessagingStopReason): string {
+  const name = PLATFORM_NAMES[platform];
+  const apps = `Marketplace > Apps > ${name}`;
+  if (reason.kind === "keys")
+    return `This connection does not run: GoAhead cannot read its saved keys. Tell the user to connect ${name} again in ${apps}.`;
+  if (reason.kind === "access")
+    return `This connection does not run: ${name} no longer accepts GoAhead here, because the app or bot was removed or its access ended. Tell the user to connect it again in ${apps}.`;
+  if (reason.kind === "moved" && reason.relinkedAs)
+    return `This Telegram group became a supergroup and got a new id, so this link does not run. The group is linked again as connection ${reason.relinkedAs}: use that connection.`;
+  if (reason.kind === "moved")
+    return `This Telegram group became a supergroup and got a new id, so this link does not run. The bot is still in the group. Tell the user to link the group again in ${apps} > Link a chat.`;
+  return `This Telegram chat link does not run: the bot was removed from the chat, or the group became a supergroup and got a new id. Tell the user to check that the bot is in the chat, then link the chat again in ${apps} > Link a chat.`;
+}
 export const PLATFORM_NAMES: Record<MessagingPlatform, string> = {
   slack: "Slack",
   discord: "Discord",
   telegram: "Telegram",
   whatsapp: "WhatsApp",
+  "whatsapp-agent": "WhatsApp",
 };
 
 export class MessagingThreads {
@@ -409,6 +460,7 @@ export class MessagingThreads {
       ) => Effect.Effect<MessagingPromptContext, MessagingOperationFailed>)
     | null = null;
   #ownerPosts: ((link: MessagingLink) => boolean) | null = null;
+  #everyMessage: ((link: MessagingLink) => boolean) | null = null;
   #historySource:
     | ((
         link: MessagingLink,
@@ -571,6 +623,10 @@ export class MessagingThreads {
     this.#ownerPosts = source;
   }
 
+  setEveryMessageSource(source: ((link: MessagingLink) => boolean) | null): void {
+    this.#everyMessage = source;
+  }
+
   setHistorySource(
     source:
       | ((
@@ -678,17 +734,33 @@ export class MessagingThreads {
     const enabled = this.store.connections().filter((record) => record.enabled);
     if (call.tool === "messaging_list_places" && !call.connection)
       return openBotToolResult({
-        connections: enabled.map((record) => ({
-          connection: record.connectionId,
-          platform: PLATFORM_NAMES[record.platform],
-          name: record.workspaceName,
-        })),
+        connections: enabled.map((record) => {
+          const reason = this.#outbound?.stopped(record.connectionId);
+          return {
+            connection: record.connectionId,
+            platform: PLATFORM_NAMES[record.platform],
+            name: record.workspaceName,
+            ...(reason ? { stopped: stoppedConnectionText(record.platform, reason) } : {}),
+          };
+        }),
+        ...(enabled.some((record) => record.platform === "telegram") ? { note: TELEGRAM_LINKED_CHATS } : {}),
       });
     const record = enabled.find((candidate) => candidate.connectionId === call.connection);
     if (!record)
       return openBotToolFailure("No enabled connection has that id. Call openbot.messaging_list_places for the ids.");
     const outbound = this.#outbound;
     if (!outbound) return openBotToolFailure(MESSAGING_NOT_RUNNING);
+    const reason = outbound.stopped(record.connectionId);
+    if (reason) return openBotToolFailure(stoppedConnectionText(record.platform, reason));
+    if (call.tool === "messaging_change_post") {
+      const askers = this.#postChangeAskers(agentId, turn, record.connectionId);
+      if ("error" in askers) return openBotToolFailure(askers.error);
+      const changed = yield* outbound.changePost(record.connectionId, call.place, call.change, askers.ids).pipe(
+        Effect.timeout(HISTORY_TIMEOUT_MS),
+        Effect.catch(() => Effect.succeed({ error: POST_CHANGE_NO_ANSWER })),
+      );
+      return "error" in changed ? openBotToolFailure(changed.error) : openBotToolResult(changed);
+    }
     if (call.tool === "messaging_history") {
       const read = yield* outbound.history(record.connectionId, call.place, call.limit, call.filter).pipe(
         Effect.timeout(HISTORY_TIMEOUT_MS),
@@ -703,18 +775,19 @@ export class MessagingThreads {
             Effect.timeout(HISTORY_TIMEOUT_MS),
             Effect.catch(() => Effect.succeed({ error: "The platform did not answer. Try again in a minute." })),
           )
-        : yield* outbound.post(
-            record.connectionId,
-            { platformChannelId: call.place, replyThreadId: call.replyTo },
-            call.text,
-            call.files.length ? yield* openFiles(call.files) : [],
-            call.embeds,
-          );
-    if ("error" in answer) return openBotToolFailure(answer.error);
-    if (!("posted" in answer) || !answer.ping) return openBotToolResult(answer);
-    const { ping, ...result } = answer;
-    const threadKey = call.tool === "messaging_post" ? (ping.threadKey ?? call.replyTo ?? result.messageId) : null;
-    if (call.tool === "messaging_post" && threadKey)
+        : yield* outbound
+            .post(
+              record.connectionId,
+              { platformChannelId: call.place, replyThreadId: call.replyTo },
+              call.text,
+              call.files.length ? yield* openFiles(call.files) : [],
+              call.embeds,
+            )
+            .pipe(Effect.provideService(WhatsAppPostNeedsConfirmation, true));
+    const ping = "ping" in answer ? answer.ping : undefined;
+    const messageId = "posted" in answer ? answer.messageId : undefined;
+    const threadKey = call.tool === "messaging_post" && ping ? (ping.threadKey ?? call.replyTo ?? messageId) : null;
+    if (call.tool === "messaging_post" && ping && threadKey)
       yield* this.recordPings({
         connectionId: record.connectionId,
         platformChannelId: ping.platformChannelId ?? call.place,
@@ -723,8 +796,29 @@ export class MessagingThreads {
         agentId,
         text: ping.text,
       });
+    if ("error" in answer) return openBotToolFailure(answer.error);
+    if (!("posted" in answer) || !answer.ping) return openBotToolResult(answer);
+    const { ping: _sentPing, ...result } = answer;
     return openBotToolResult(result);
   });
+
+  #postChangeAskers(
+    agentId: string,
+    turn: { threadId: string; turnId: string },
+    connectionId: string,
+  ): { ids: string[] } | { error: string } {
+    const trace = this.#mailbox.turnTrace(agentId, turn.turnId);
+    if (trace.untraced) return { error: POST_CHANGE_UNTRACED };
+    if (trace.routineDeliveryIds.length) return { error: POST_CHANGE_ROUTINE };
+    const { origins } = trace;
+    if (!origins.length && !this.store.linkForThread(turn.threadId)) return { ids: [] };
+    const ids = new Set<string>();
+    for (const origin of origins) {
+      if (this.store.link(origin.linkId)?.connectionId !== connectionId) return { error: POST_CHANGE_OTHER_PLACE };
+      ids.add(origin.authorId);
+    }
+    return ids.size ? { ids: [...ids] } : { error: POST_CHANGE_OTHER_PLACE };
+  }
 
   readonly recordPings = Effect.fn("MessagingThreads.recordPings")(function* (
     this: MessagingThreads,
@@ -894,14 +988,24 @@ export class MessagingThreads {
     const byAuthor = pending.filter(
       (context) => this.#mailbox.messagingOrigin(context.delivery.id)?.authorId === input.origin.authorId,
     );
-    if (pending.length >= AGENT_QUEUE_LIMIT || byAuthor.length >= AUTHOR_QUEUE_LIMIT) return { status: "busy", link };
+    if (pending.length >= AGENT_QUEUE_LIMIT || byAuthor.length >= AUTHOR_QUEUE_LIMIT) {
+      const merged = yield* this.#mergeIntoWaiting(agentId, link, input, byAuthor);
+      if (merged) return merged;
+      yield* threadsStep(() =>
+        this.noteUndelivered(
+          link.linkId,
+          sourceText("status.messaging.requestRefused", { name: input.origin.authorName }),
+        ),
+      ).pipe(Effect.catch(() => Effect.sync(() => logger.warn("A refused messaging request was not noted."))));
+      return { status: "busy", link };
+    }
     const waiting = this.#hooks.busy(agentId, link.linkId);
     const receipt = yield* this.#mailbox
       .enqueue({
         sender: { kind: "user" },
         messaging: { ...input.origin, linkId: link.linkId },
         recipientAgentIds: [agentId],
-        text: input.text || "(The message has no text.)",
+        text: input.text || EMPTY_MESSAGE_TEXT,
         sourcePaths: input.sourcePaths,
         idempotencyKey: input.idempotencyKey,
       })
@@ -915,6 +1019,45 @@ export class MessagingThreads {
     this.#changed(link.threadId);
     this.#hooks.schedule(agentId);
     return { status: "queued", link, deliveryId, waiting };
+  });
+
+  readonly #mergeIntoWaiting = Effect.fn("MessagingThreads.mergeIntoWaiting")(function* (
+    this: MessagingThreads,
+    agentId: string,
+    link: MessagingLink,
+    input: MessagingReceiveInput,
+    byAuthor: readonly DeliveryContext[],
+  ): Effect.fn.Return<MessagingReceiveResult | null, MessagingThreadFailed> {
+    const target = byAuthor.findLast(
+      (context) =>
+        context.delivery.status === "queued" &&
+        this.#mailbox.messagingOrigin(context.delivery.id)?.linkId === link.linkId,
+    );
+    if (!target) return null;
+    const quote = input.origin.replyTo;
+    const added = [
+      quote ? `(In reply to ${quote.authorName}: ${quote.text.slice(0, REPLY_CHARACTERS)})` : "",
+      input.text,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const merged = yield* this.#mailbox
+      .mergeIntoQueuedMessaging({
+        agentId,
+        deliveryId: target.delivery.id,
+        joinText: (current) =>
+          [current === EMPTY_MESSAGE_TEXT ? "" : current, added].filter(Boolean).join("\n\n") || EMPTY_MESSAGE_TEXT,
+        sourcePaths: input.sourcePaths,
+        idempotencyKey: input.idempotencyKey,
+        platformMessageId: input.origin.platformMessageId,
+        mentioned: input.origin.mentioned === true,
+      })
+      .pipe(toMessagingThreadFailed);
+    if (!merged) return null;
+    yield* threadsStep(() => this.store.touch(link.linkId));
+    this.#hooks.queueChanged(agentId);
+    this.#hooks.schedule(agentId);
+    return { status: "queued", link, deliveryId: target.delivery.id, waiting: false, merged: true };
   });
 
   /**
@@ -1028,14 +1171,20 @@ export class MessagingThreads {
       platform: connection?.platform ?? "slack",
       workspaceName: prompt.workspaceName ?? connection?.workspaceName ?? null,
       isDirect: link.isDirect,
-      fromOwner: connection?.platform === "whatsapp" && link.isDirect && origin.authorId === connection.workspaceId,
+      fromOwner:
+        connection?.platform === "whatsapp-agent" ||
+        (connection?.platform === "whatsapp" && link.isDirect && origin.authorId === connection.workspaceId),
       postsAsOwner: this.#ownerPosts?.(link) === true,
       place: prompt.place,
+      connectionId: link.connectionId,
+      placeId: link.platformChannelId,
       authorName: origin.authorName,
       authorId: origin.authorId,
       fromGoAheadUser: prompt.ownerId != null && prompt.ownerId === origin.authorId,
       // Only the workspace's orchestrator delegates, so only it gets the map. Read per turn.
       projectMap: connection?.orchestratorAgentId === link.agentId ? this.#hooks.projectMap() : null,
+      mentioned: origin.mentioned === true,
+      everyMessage: !link.isDirect && this.#everyMessage?.(link) === true,
       text: context.delivery.text,
       context: prompt.messages,
       replyTo: origin.replyTo ?? null,
@@ -1130,7 +1279,8 @@ export class MessagingThreads {
           followUp = origin !== null;
         }
         const deliveryIds = active.map((context) => context.delivery.id);
-        const teammateRequest = active.length > 0 && active.every(({ delivery }) => isTeammateMessage(delivery));
+        const teammateRequest =
+          active.length > 0 && active.every(({ delivery }) => isTeammateMessage(delivery, this.#mailbox));
         this.#turnOrigins.set(event.turnId, { deliveryIds, origin, followUp, teammateRequest });
         this.#publish({ type: "started", link, turnId: event.turnId, origin, followUp, teammateRequest });
         let stopped = false;
@@ -1209,6 +1359,21 @@ export class MessagingThreads {
     for (const listener of this.#replyTurnListeners) listener(turn);
   }
 
+  noteUndelivered(linkId: string, text: string, destination: "linked" | "main" = "linked"): void {
+    const link = this.store.link(linkId);
+    if (!link) return;
+    const threadId = destination === "main" || this.#hooks.ownChat(link.threadId) ? null : link.threadId;
+    this.#hooks.appendSystemMessage(link.agentId, threadId, {
+      id: randomUUID(),
+      author: "system",
+      source: "system",
+      status: "completed",
+      createdAt: new Date().toISOString(),
+      itemType: NO_ANSWER_NOTICE_ITEM_TYPE,
+      text,
+    });
+  }
+
   #takes(threadId: string): boolean {
     return this.store.linkForThread(threadId) !== null && !this.#hooks.ownChat(threadId);
   }
@@ -1277,7 +1442,7 @@ export class MessagingThreads {
       status,
       origin,
       followUp: delivery?.sender.kind === "agent",
-      teammateRequest: delivery !== undefined && isTeammateMessage(delivery),
+      teammateRequest: delivery !== undefined && isTeammateMessage(delivery, this.#mailbox),
       answer,
       files: [],
       reason,
@@ -1350,8 +1515,13 @@ export class MessagingThreads {
     return stopped;
   });
 
-  awaitsTeammate(linkId: string): boolean {
-    return this.#mailbox.pendingMessagingReturns(linkId) > 0;
+  teammateRequests(linkId: string, platformMessageId: string | null, onlyThisMessage: boolean): TeammateRequest[] {
+    return this.#mailbox
+      .pendingMessagingReturns(linkId, platformMessageId, onlyThisMessage)
+      .map(({ agentId, lane, started, behindOtherWork }) => ({
+        agentId,
+        behindOtherWork: !started && (behindOtherWork || this.#hooks.laneBusy(agentId, lane)),
+      }));
   }
 
   readonly deleteForAgent = Effect.fn("MessagingThreads.deleteForAgent")(function* (
@@ -1420,11 +1590,11 @@ export class MessagingThreads {
   }
 }
 
-function isTeammateMessage(delivery: DeliveryContext["delivery"]): boolean {
+function isTeammateMessage(delivery: DeliveryContext["delivery"], mailbox: MailboxStore): boolean {
   return (
     delivery.sender.kind === "agent" &&
     delivery.sender.agentId !== delivery.recipientAgentId &&
-    !delivery.replyToMessageId
+    (!delivery.replyToMessageId || mailbox.followsUpOwnAnswer(delivery))
   );
 }
 

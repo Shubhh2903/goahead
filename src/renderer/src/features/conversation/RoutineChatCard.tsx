@@ -12,7 +12,13 @@ import {
 } from "@openbot/ui/features/conversation/routine-schedule-saved";
 import { type TextValue, useText } from "@openbot/ui/text";
 import { createEffect, createSignal } from "solid-js";
-import { knownTimeZone, localTimeZone, routinePausedByRunLabel, routineTimeZoneLabel } from "./routine-summary";
+import {
+  knownTimeZone,
+  localTimeZone,
+  routineEndLabel,
+  routinePausedByRunLabel,
+  routineTimeZoneLabel,
+} from "./routine-summary";
 import { agentRoutinesPort } from "./routines-port";
 
 export interface RoutineChatCardProps {
@@ -91,7 +97,8 @@ export function RoutineChatCard(props: RoutineChatCardProps) {
       errorText={errorText()}
       nextRunLabel={nextRunLabel(routine(), text)}
       timeZoneLabel={routineTimeZoneLabel(routine(), text)}
-      pausedLabel={routinePausedByRunLabel(routine(), text)}
+      pausedLabel={pausedLabel(routine(), text)}
+      endLabel={activeEndLabel(routine(), text)}
       onChange={(next) => {
         pending = next;
         setDraft(next);
@@ -118,6 +125,20 @@ export function RoutineChatCard(props: RoutineChatCardProps) {
 
 function sameSchedule(left: RoutineSchedule, right: RoutineSchedule): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function pausedLabel(routine: RoutineFields, text: Pick<TextValue, "t" | "format">): string | undefined {
+  if (routine.active) return undefined;
+  const ended = routineEndLabel(routine, text);
+  if (ended) return ended;
+  const pausedByRun = routinePausedByRunLabel(routine, text);
+  if (pausedByRun) return pausedByRun;
+  if (routineOnceCompleted({ ...routine, schedule: routine.trigger.schedule })) return undefined;
+  return text.t("routine.settings.paused");
+}
+
+function activeEndLabel(routine: RoutineFields, text: Pick<TextValue, "t" | "format">): string | undefined {
+  return routine.active ? routineEndLabel(routine, text) : undefined;
 }
 
 function nextRunLabel(routine: RoutineFields, text: Pick<TextValue, "t" | "format">): string | undefined {

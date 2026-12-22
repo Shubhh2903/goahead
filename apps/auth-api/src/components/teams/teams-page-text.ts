@@ -1,3 +1,4 @@
+import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
 import type { AppTranslate } from "@openbot/i18n";
 import type { TeamsSetupId } from "../../lib/teams-page";
 import { slot } from "../../lib/text-slots";
@@ -35,7 +36,9 @@ export function teamsPageText(t: AppTranslate) {
   };
   return {
     title: t("sitePage.teams.title"),
-    description: t("sitePage.teams.description"),
+    description: t(
+      PRODUCT_IDENTITY.cloudServices ? "sitePage.teams.description" : "sitePage.teams.ownServerDescription",
+    ),
     imageAlt: t("sitePage.teams.imageAlt"),
     hero: {
       lead: hero.lead,
@@ -51,7 +54,11 @@ export function teamsPageText(t: AppTranslate) {
     benefits: [
       {
         title: t("sitePage.teams.benefits.alwaysOn.title"),
-        description: t("sitePage.teams.benefits.alwaysOn.description"),
+        description: t(
+          PRODUCT_IDENTITY.cloudServices
+            ? "sitePage.teams.benefits.alwaysOn.description"
+            : "sitePage.teams.benefits.alwaysOn.ownServer",
+        ),
       },
       {
         title: t("sitePage.teams.benefits.automations.title"),

@@ -189,6 +189,120 @@ export const Markdown: Story = {
   render: (storyArgs) => <MessageBodySurface args={storyArgs} width="460px" />,
 };
 
+export const MarkdownReview: Story = {
+  args: {
+    message: {
+      ...message,
+      id: "markdown-review",
+      status: undefined,
+      attachments: [],
+      body: [
+        "# Import review",
+        "",
+        "Two checks remain before the release. See the [import guide][guide].",
+        "",
+        "## Empty files",
+        "",
+        "### 1. Check the first row",
+        "",
+        "**Issue** The importer reads `rows[0]` before it checks the file size.",
+        "",
+        "1. Return early if there are no rows.",
+        "",
+        "   ```ts import.ts",
+        "   if (rows.length === 0) {",
+        "     return [];",
+        "   }",
+        "   ```",
+        "",
+        "   Keep the original order of the other rows.",
+        "",
+        "2. Run the import again.",
+        "   - [x] Empty file",
+        "   - [ ] File with one row",
+        "",
+        "### 2. Check the reference file",
+        "",
+        "Save this example as Markdown.",
+        "",
+        "~~~md example.md",
+        "| Name | Count |",
+        "| --- | ---: |",
+        "| Rows | 0 |",
+        "~~~",
+        "",
+        "## Results",
+        "",
+        "| Check | Result |",
+        "| --- | ---: |",
+        "| [Import][guide] | Passed |",
+        "| Export | Pending |",
+        "",
+        "> Keep the source file until both checks pass.",
+        "",
+        "[guide]: https://goahead.multicodegenius.com/docs",
+      ].join("\r\n"),
+    },
+  },
+  render: (storyArgs) => <MessageBodySurface args={storyArgs} width="560px" />,
+};
+
+export const UnclosedMarkdownExample: Story = {
+  args: {
+    message: {
+      ...message,
+      id: "markdown-open-example",
+      status: undefined,
+      attachments: [],
+      body: [
+        "Keep the following text in the guide.",
+        "",
+        "````md",
+        "```ts",
+        "const total = 42;",
+        "```",
+        "",
+        "| Item | Count |",
+        "| --- | ---: |",
+        "| Rows | 42 |",
+      ].join("\n"),
+    },
+  },
+  render: (storyArgs) => <MessageBodySurface args={storyArgs} width="460px" />,
+};
+
+export const ArabicLatinFirstLines: Story = {
+  args: {
+    message: {
+      ...message,
+      id: "message-arabic-latin-first-lines",
+      body: [
+        "GoAhead يعمل الآن، ولكن هذا السطر يبدأ من اليسار لليمين.",
+        "",
+        "API v2 هو الإصدار المطلوب لتشغيل `npm run build` هنا.",
+        "",
+        "Run npm install first.",
+        "",
+        "مرحبا، هذا السطر يبدأ بالعربية مع API.",
+        "",
+        "🆕 جديد في هذا الإصدار",
+        "",
+        "🆕 New in this release",
+        "",
+        "- [x] GoAhead يعمل الآن على ويندوز",
+        "- 🆓 مجاني لكل المستخدمين",
+        "",
+        "| الأداة | الحالة |",
+        "| --- | --- |",
+        "| API v2 هو الإصدار المطلوب | جاهز |",
+      ].join("\n"),
+      status: undefined,
+      attachments: [],
+    },
+  },
+  render: (storyArgs) => <MessageBodySurface args={storyArgs} width="460px" />,
+};
+
 export const WorkspaceFileLinks: Story = {
   args: {
     message: {
@@ -234,44 +348,26 @@ export const CodeBlock: Story = {
   render: (storyArgs) => <MessageBodySurface args={storyArgs} variant="ghost" width="460px" />,
 };
 
-export const UnknownConstructorLanguage: Story = {
-  args: {
-    message: {
-      ...message,
-      id: "message-unknown-constructor-language",
-      body: ["Before the code.", "", "```constructor", "const total = 42;", "```", "", "After the code."].join("\n"),
-      status: undefined,
-      attachments: [],
-    },
-  },
-  render: (storyArgs) => <MessageBodySurface args={storyArgs} variant="ghost" width="460px" />,
-};
+function fencedSample(label: string, language: string, rank: number): Story {
+  const fence = "```";
+  const block = [`${fence}${language}`, `let rank = ${rank};`, fence].join("\n");
+  const sample: AgentMessage = {
+    id: `message-unknown-${label}-language`,
+    author: message.author,
+    body: ["Start of sample.", block, "End of sample."].join("\n\n"),
+    time: message.time,
+    status: undefined,
+    attachments: [],
+  };
+  return {
+    args: { message: sample },
+    render: (props) => <MessageBodySurface args={props} width="460px" variant="ghost" />,
+  };
+}
 
-export const UnknownPrototypeLanguage: Story = {
-  args: {
-    message: {
-      ...message,
-      id: "message-unknown-prototype-language",
-      body: ["Before the code.", "", "```__proto__", "const fallback = 7;", "```", "", "After the code."].join("\n"),
-      status: undefined,
-      attachments: [],
-    },
-  },
-  render: (storyArgs) => <MessageBodySurface args={storyArgs} variant="ghost" width="460px" />,
-};
-
-export const UnknownOrdinaryLanguage: Story = {
-  args: {
-    message: {
-      ...message,
-      id: "message-unknown-ordinary-language",
-      body: ["Before the code.", "", "```mylang", "const ordinary = 3;", "```", "", "After the code."].join("\n"),
-      status: undefined,
-      attachments: [],
-    },
-  },
-  render: (storyArgs) => <MessageBodySurface args={storyArgs} variant="ghost" width="460px" />,
-};
+export const UnknownConstructorLanguage: Story = { ...fencedSample("constructor", "constructor", 12) };
+export const UnknownPrototypeLanguage: Story = { ...fencedSample("prototype", "__proto__", 14) };
+export const UnknownOrdinaryLanguage: Story = { ...fencedSample("ordinary", "mylang", 16) };
 
 export const StreamingCodeBlock: Story = {
   args: {

@@ -20,7 +20,6 @@ export const messages = {
   "mobile.chat.dictation.elevenLabsQuota": "В вашем аккаунте ElevenLabs закончилась квота.",
   "mobile.chat.dictation.elevenLabsBusy": "ElevenLabs занят. Повторите попытку чуть позже.",
   "mobile.chat.dictation.elevenLabsTerms": "Примите условия Speech to Text на сайте ElevenLabs и повторите попытку.",
-  "mobile.chat.dictation.openSettings": "Открыть настройки",
   "mobile.chat.routine.invoked": "Запущена регулярная задача",
   "mobile.chat.routine.running": "Выполняется регулярная задача",
   "mobile.chat.routine.needsAttention": "Регулярной задаче нужно внимание",
@@ -204,8 +203,6 @@ export const messages = {
   "mobile.chat.attachment.unavailable": "Вложение недоступно. Повторите попытку.",
   "mobile.chat.attachment.openFailed": "Не удалось открыть вложение",
   "mobile.chat.attachment.photosNeedUpdate": "Для сохранения фото нужна последняя версия приложения.",
-  "mobile.chat.attachment.photosPermission":
-    "Чтобы сохранить изображение, разрешите GoAhead добавлять фото в настройках.",
   "mobile.chat.attachment.imageUnavailable": "Изображение недоступно. Повторите попытку.",
   "mobile.chat.attachment.saveImageFailed": "Не удалось сохранить изображение",
   "mobile.chat.attachment.copyImageFailed": "Не удалось скопировать изображение",
@@ -420,8 +417,6 @@ export const messages = {
   "mobile.chat.imageGallery.saveAll": "Сохранить все",
   "mobile.chat.imageGallery.saved": "Сохранено в «Фото»",
   "mobile.chat.imageGallery.shareAll": "Поделиться всеми",
-  "mobile.chat.imageGallery.photosPermission":
-    "Разрешите GoAhead добавлять фото в Настройках, чтобы сохранить эти изображения.",
   "mobile.chat.imageGallery.saveFailed": "Не удалось сохранить изображения",
   "mobile.chat.imageGallery.shareFailed": "Не удалось поделиться изображениями",
   "mobile.chat.imageGallery.shareNeedsUpdate":
@@ -432,7 +427,6 @@ export const messages = {
   "mobile.chat.video.loading": "Загрузка {name}",
   "mobile.chat.video.share": "Поделиться: {name}",
   "mobile.chat.video.save": "Сохранить {name} в «Фото»",
-  "mobile.chat.video.photosPermission": "Разрешите GoAhead добавлять фото в Настройках, чтобы сохранить это видео.",
   "mobile.chat.video.saveFailed": "Не удалось сохранить видео",
   "mobile.chat.audio.play": "Воспроизвести: {name}",
   "mobile.chat.audio.pause": "Пауза: {name}",
@@ -517,7 +511,6 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "Отправится, когда сервер будет в сети",
   "mobile.chat.outbox.waiting": "Ожидает отправки",
   "mobile.chat.outbox.failed": "Не отправлено",
-  "mobile.chat.outbox.failedHold": "Не отправлено. Нажмите и удерживайте сообщение, чтобы повторить.",
   "mobile.chat.outbox.cancelSend": "Не отправлять",
   "mobile.chat.outbox.menuHint": "Показывает действия для этого сообщения.",
   "mobile.chat.outbox.unconfirmed": "Не подтверждено. Проверьте чат, прежде чем отправлять сообщение снова.",
@@ -585,7 +578,6 @@ export const messages = {
   "mobile.chat.thinking.empty": "Для этого хода нет мыслей.",
   "mobile.chat.thinking.latest": "Новое",
   "mobile.chat.history.loadingOlder": "Загрузка прежних сообщений…",
-  "mobile.chat.history.retryOlder": "Повторить загрузку прежних сообщений",
   "mobile.chat.history.connecting": "Подключение к серверу",
   "mobile.chat.history.loading": "Загрузка истории чата",
   "mobile.chat.history.waiting": "Ожидание подключения",
@@ -618,7 +610,6 @@ export const messages = {
   "mobile.chat.queue.signIn": "Ожидание входа в {provider}",
   "mobile.chat.providerSignIn.title": "Вход в {provider} не выполнен",
   "mobile.chat.providerSignIn.action": "Войти",
-  "mobile.chat.providerSignIn.open": "{label}. Открыть настройки провайдера",
   "mobile.chat.queue.replyState.asked": "Спрошен",
   "mobile.chat.queue.replyState.working": "Работает",
   "mobile.chat.queue.replyState.replied": "Ответил",
@@ -764,8 +755,6 @@ export const messages = {
   "mobile.chat.locationRequest.shared": "Местоположение отправлено",
   "mobile.chat.locationRequest.declined": "Не отправлено",
   "mobile.chat.locationRequest.unavailable": "Телефону не удалось определить местоположение. Попробуйте ещё раз.",
-  "mobile.chat.locationRequest.deniedTitle": "Доступ к геопозиции выключен",
   "mobile.chat.locationRequest.denied":
     "Чтобы поделиться местоположением, разрешите GoAhead доступ к нему в Настройках.",
-  "mobile.chat.locationRequest.openSettings": "Открыть Настройки",
 } as const satisfies PartialTranslation<typeof source>;

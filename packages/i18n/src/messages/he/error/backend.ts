@@ -142,7 +142,6 @@ export const messages = {
   "error.backend.draftAttachmentLimit": "אפשר לשמור עד {limit} קבצים מצורפים בטיוטה.",
   "error.backend.recipientRequired": "נדרש לפחות נמען אחד.",
   "error.backend.recipientLimit": "להודעה אחת יכולים להיות לכל היותר {limit} נמענים.",
-  "error.backend.attachmentDraftGone": "טיוטת הקובץ המצורף כבר אינה קיימת: {id}",
   "error.backend.attachmentInQueueEdit": "קובץ מצורף שייך לעריכה בתור.",
   "error.backend.messageEmpty": "ההודעה אינה יכולה להיות ריקה.",
   "error.backend.attachLimit": "אפשר לצרף לכל היותר {limit} קבצים.",
@@ -300,8 +299,6 @@ export const messages = {
   "error.backend.mcpOAuthProxyUnavailable":
     "GoAhead לא הצליח להפעיל את חיבור ההתחברות המקומי שלו עבור השרת הזה. יש להפעיל מחדש את GoAhead ולנסות שוב.",
   "error.backend.mcpOAuthSignInNeeded": "ההתחברות לשרת ה-MCP הזה הסתיימה. המשתמש צריך להתחבר אליו שוב ב-OpenBot.",
-  "error.backend.mcpOAuthRenewalFailed":
-    "GoAhead לא הצליח לחדש עכשיו את ההתחברות לשרת ה-MCP הזה. ההתחברות נשמרת, והבקשה הבאה תנסה שוב. אם השגיאה נמשכת, המשתמש יכול להתנתק מהשרת ב-OpenBot ולהתחבר שוב.",
   "error.backend.mcpServerUnreachable": "GoAhead לא הצליח להגיע אל השרת. יש לבדוק את ה-URL ואת הרשת.",
   "error.backend.mcpLocalServerOff":
     "אין שרת שעונה בכתובת {address} במחשב הזה. יש להפעיל את השרת, או להדליק אותו באפליקציה שמריצה אותו, ולנסות שוב.",

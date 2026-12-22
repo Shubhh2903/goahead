@@ -1,7 +1,6 @@
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import type * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
-import { receiveAndroidLiveUpdate } from "./model/android-live-update";
 
 /**
  * Android runs this when an FCM data message arrives while the app is in the background or stopped.
@@ -14,7 +13,8 @@ if (process.env.EXPO_OS === "android") {
   TaskManager.defineTask<Notifications.NotificationTaskPayload>(ANDROID_LIVE_UPDATE_TASK, async ({ data }) => {
     // A tap on a notification also reaches this task. The app handles taps itself.
     if (!data || "actionIdentifier" in data) return;
-    await receiveAndroidLiveUpdate(messageData(data.data)).catch(() => undefined);
+    const liveUpdate: typeof import("./model/android-live-update") = require("./model/android-live-update");
+    await liveUpdate.receiveAndroidLiveUpdate(messageData(data.data)).catch(() => undefined);
   });
 }
 

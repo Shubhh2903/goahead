@@ -5,8 +5,11 @@ export const B2_HOST = "s3.eu-central-003.backblazeb2.com";
 const B2_REGION = "eu-central-003";
 export const B2_BUCKET = "openbot-pool-archive-eu";
 export const ARCHIVE_REGION = "eu";
-export const PART_BYTES = 100 * 1024 * 1024;
-export const SERVER_BYTES = `du -sb --one-file-system /home/user /srv/openbot-hosted | awk '{ total += $1 } END { print total }'`;
+const MIB = 1024 * 1024;
+const MAX_PARTS = 10_000;
+export const SERVER_BYTES = `{ du -sb --one-file-system /home/user /srv/openbot-hosted
+find /tmp /var/tmp -mindepth 1 -maxdepth 1 -uid "$(id -u user)" -print0 2>/dev/null | du -sb --one-file-system --files0-from=- 2>/dev/null
+} | awk '{ total += $1 } END { print total }'`;
 export const UPLOAD_URL_SECONDS = 6 * 60 * 60;
 const BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 const BECH32_GENERATOR = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
@@ -24,32 +27,22 @@ export interface UploadedPart {
   etag: string;
 }
 
-export const archiveScript = (machineHosting: string) => `
+export const PARALLEL_PARTS = 28;
+export const PART_RETRIES = 12;
+export const SLOW_PART_BYTES_PER_SECOND = 500_000;
+export const SLOW_PART_SECONDS = 30;
+export const FAST_ATTEMPT_SECONDS = 4;
+
+export const archiveScript = (machineHosting: string, compress = false) => `
 set -euo pipefail
 recipient=$1 part_bytes=$2
 dir=$(mktemp -d /var/tmp/openbot-archive.XXXXXX)
 trap 'rm -rf "$dir"' EXIT
 cat >"$dir/urls"
-cat >"$dir/part.sh" <<'PART'
-set -euo pipefail
-number=$((10#\${FILE##*.} + 1))
-url=$(sed -n "\${number}p" "$URLS")
-[ -n "$url" ] || { echo "No upload URL for part $number." >&2; exit 3; }
-cat >"$FILE"
-size=$(stat -c %s "$FILE")
-md5=$(md5sum "$FILE" | cut -c1-32)
-etag=$(curl -fsS --retry 5 --retry-all-errors -T "$FILE" -D - -o /dev/null "$url" | tr -d '\\r"' | sed -n 's/^[Ee][Tt][Aa][Gg]: *//p')
-rm -f "$FILE"
-echo "part $number $size $md5 $etag"
-PART
-mkfifo "$dir/sum"
-sha256sum <"$dir/sum" | cut -c1-64 >"$dir/sha256" &
-summer=$!
-export URLS="$dir/urls"
-bash ${machineHosting}/move-from-boat.sh export - | age -r "$recipient" | tee "$dir/sum" |
-  split -b "$part_bytes" -d -a 5 --filter="bash $dir/part.sh" - "$dir/part."
-wait "$summer"
-echo "sha256 $(cat "$dir/sha256")"
+bash ${shellWord(machineHosting)}/move-from-boat.sh export - | ${compress ? "zstd -q -T2 -1 -c | " : ""}age -r "$recipient" |
+  python3 -I -S ${shellWord(machineHosting)}/pool-archive-upload.py "$dir/urls" ${B2_HOST} "$part_bytes" \\
+    ${PARALLEL_PARTS} ${PART_RETRIES} ${SLOW_PART_BYTES_PER_SECOND} ${SLOW_PART_SECONDS} ${FAST_ATTEMPT_SECONDS} >"$dir/manifest"
+cat "$dir/manifest"
 `;
 
 export function shellWord(value: string) {
@@ -68,8 +61,10 @@ export function uploadedParts(output: string) {
   return { parts, sha256, bytes: parts.reduce((total, part) => total + part.size, 0) };
 }
 
-export function partCount(serverBytes: number) {
-  return Math.ceil((serverBytes * 1.05 + 256 * 1024 * 1024) / PART_BYTES) + 1;
+export function archiveParts(serverBytes: number) {
+  const capacity = serverBytes * 1.05 + 256 * MIB;
+  const partBytes = Math.max(16, Math.ceil(capacity / (MAX_PARTS - 1) / MIB)) * MIB;
+  return { partBytes, count: Math.ceil(capacity / partBytes) + 1 };
 }
 
 function bech32Polymod(values: number[]) {
@@ -156,7 +151,7 @@ export function presign(
     .map(([name, value]) => `${uriPart(name)}=${uriPart(value)}`)
     .sort()
     .join("&");
-  const path = `/${B2_BUCKET}/${objectKey.split("/").map(uriPart).join("/")}`;
+  const path = objectKey === "" ? `/${B2_BUCKET}` : `/${B2_BUCKET}/${objectKey.split("/").map(uriPart).join("/")}`;
   const request = [method, path, query, `host:${B2_HOST}`, "", "host", "UNSIGNED-PAYLOAD"].join("\n");
   const text = ["AWS4-HMAC-SHA256", now, scope, createHash("sha256").update(request).digest("hex")].join("\n");
   const signingKey = [day, B2_REGION, "s3", "aws4_request"].reduce<Buffer>(
@@ -214,6 +209,20 @@ export async function completeUpload(b2: B2Key, objectKey: string, uploadId: str
 
 export async function abortUpload(b2: B2Key, objectKey: string, uploadId: string) {
   await b2Request(b2, "DELETE", objectKey, { uploadId }).catch(() => undefined);
+}
+
+export async function expiredUploads(b2: B2Key, prefix: string) {
+  const listed = await b2Request(b2, "GET", "", { uploads: "", prefix });
+  if (listed.status !== 200) throw new Error(`B2 did not list the open uploads: ${listed.status}.`);
+  const expiredBefore = Date.now() - UPLOAD_URL_SECONDS * 1000;
+  return [...listed.text.matchAll(/<Upload>(.*?)<\/Upload>/gsu)].flatMap(([, upload = ""]) => {
+    const objectKey = /<Key>([^<]+)<\/Key>/u.exec(upload)?.[1] ?? "";
+    const uploadId = /<UploadId>([^<]+)<\/UploadId>/u.exec(upload)?.[1] ?? "";
+    const initiated = Date.parse(/<Initiated>([^<]+)<\/Initiated>/u.exec(upload)?.[1] ?? "");
+    return objectKey.startsWith(prefix) && uploadId !== "" && initiated < expiredBefore
+      ? [{ objectKey, uploadId }]
+      : [];
+  });
 }
 
 export async function deleteArchive(b2: B2Key, objectKey: string, versionId: string) {

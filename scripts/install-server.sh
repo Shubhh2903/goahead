@@ -2,7 +2,8 @@
 set -euo pipefail
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive
 
-RELEASES=https://github.com/nightly-labs/openbot/releases
+RELEASES=https://github.com/Shubhh2903/goahead/releases
+OPENBOT=/usr/local/bin/openbot
 service_user=""
 auth_api_url=""
 display_size=""
@@ -78,7 +79,7 @@ while [ "$#" -gt 0 ]; do
 done
 [ -z "$server_name" ] || [ -n "$claim" ] || fail "Give --name only with the command from the app, or run: sudo openbot login --name <name>"
 
-[ "$(uname -s)" = Linux ] || fail "This install is for Linux. Download the desktop app at https://openbot.run."
+[ "$(uname -s)" = Linux ] || fail "This install is for Linux. Download the desktop app at https://goahead.multicodegenius.com."
 [ "$(id -u)" -eq 0 ] || fail "Run this with sudo."
 [ -d /run/systemd/system ] || fail "GoAhead needs systemd."
 command -v apt-get >/dev/null || fail "GoAhead needs Ubuntu 24.04 or a newer Ubuntu or Debian."
@@ -93,14 +94,40 @@ case $(uname -m) in
   *) fail "GoAhead has no release for this machine." ;;
 esac
 
+openbot_as=()
+
+use_service_user() {
+  openbot_as=(runuser -u "$(cat /opt/OpenBot/hosted/service-user 2>/dev/null || echo openbot)" --)
+}
+
+claim_login() {
+  local code=0 errors
+  if [ "${#openbot_as[@]}" -eq 0 ]; then
+    { errors=$(printf '%s\n' "$claim" | "$OPENBOT" login --claim "$@" 2>&1 >&3 3>&-); } 3>&1 || code=$?
+    if [ "$code" -ne 3 ]; then
+      [ -z "$errors" ] || printf '%s\n' "$errors" >&2
+      return "$code"
+    fi
+    use_service_user
+  fi
+  printf '%s\n' "$claim" | "${openbot_as[@]}" "$OPENBOT" login --claim "$@"
+}
+
 refuse_signed_in() {
-  local status
-  status=$(openbot status 2>/dev/null) || return 0
+  local status code=0 logout="sudo openbot logout"
+  status=$("${openbot_as[@]}" "$OPENBOT" status 2>/dev/null) || code=$?
+  if [ "$code" -eq 3 ] && [ "${#openbot_as[@]}" -eq 0 ]; then
+    use_service_user
+    code=0
+    status=$("${openbot_as[@]}" "$OPENBOT" status 2>/dev/null) || code=$?
+  fi
+  [ "$code" -eq 0 ] || return 0
+  [ "${#openbot_as[@]}" -eq 0 ] || logout="sudo -u ${openbot_as[2]} -H openbot logout"
   if grep -q '^Account: [^ ]*@' <<<"$status"; then
-    fail "This server is signed in to an account. To add it to another account, run \"sudo openbot logout\" and then this command again."
+    fail "This server is signed in to an account. To add it to another account, run \"$logout\" and then this command again."
   fi
 }
-if [ -n "$claim" ] && command -v openbot >/dev/null; then refuse_signed_in; fi
+if [ -n "$claim" ] && [ -x "$OPENBOT" ]; then refuse_signed_in; fi
 
 missing=()
 for command in curl openssl; do command -v "$command" >/dev/null || missing+=("$command"); done
@@ -116,7 +143,7 @@ version=$(sed -n 's/^version: *//p' <<<"$manifest" | head -n 1)
 path=$(sed -n 's/^path: *//p' <<<"$manifest" | head -n 1)
 sha512=$(sed -n 's/^sha512: *//p' <<<"$manifest" | head -n 1)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "The release manifest has no valid version."
-[ "$path" = "OpenBot-$version-$architecture.AppImage" ] || fail "The release manifest names another file."
+[ "$path" = "GoAhead-$version-$architecture.AppImage" ] || fail "The release manifest names another file."
 [[ $sha512 =~ ^[A-Za-z0-9+/]{86}==$ ]] || fail "The release manifest has no valid SHA-512."
 
 echo "Downloading GoAhead $version..."
@@ -132,12 +159,13 @@ if [ -n "$display_size" ] && ! grep -q OPENBOT_DISPLAY_SIZE "$setup"; then
   fail "GoAhead $version has no --display-size. Install without it, or try again after the next release."
 fi
 bash "$setup" "$service_user" "$work/squashfs-root" "$auth_api_url" ${display_size:+"$display_size"}
+openbot_as=()
 
 if [ -n "$claim" ]; then
   refuse_signed_in
   echo
-  printf '%s\n' "$claim" | openbot login --claim ${server_name:+--name "$server_name"}
-  status=$(openbot status)
+  claim_login ${server_name:+--name "$server_name"}
+  status=$("${openbot_as[@]}" "$OPENBOT" status)
   grep -q '^Server: \(.* (\)\{0,1\}online)\{0,1\}$' <<<"$status" ||
     fail "The server is not online. Run \"openbot status\" and \"openbot logs\" to see why."
   echo

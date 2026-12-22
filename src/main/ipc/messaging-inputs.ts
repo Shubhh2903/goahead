@@ -7,6 +7,7 @@ import type {
   AskOrchestratorAboutInboxInput,
   ConnectorMessagingPlatform,
   ConnectTelegramChatInput,
+  ConnectWhatsAppAgentInput,
   HandOverSlackDefaultInput,
   HideMessagingThreadsInput,
   HostAddMessagingOrchestratorInput,
@@ -15,6 +16,7 @@ import type {
   HostMessagingWorkspaceInput,
   HostSetMessagingEnabledInput,
   MarkMessagingThreadReadInput,
+  MessagingStatusInput,
   MessagingThreadPageInput,
   MessagingWorkspaceInput,
   ReadInboxConversationInput,
@@ -24,6 +26,8 @@ import type {
   SetMessagingEnabledInput,
   SetSlackSendGuardsInput,
   SetSlackWatchedChannelsInput,
+  SetWhatsAppFailureNoticesInput,
+  SetWhatsAppGroupEveryMessageInput,
   SetWhatsAppOwnNumberInput,
   SetWhatsAppSenderReadOnlyInput,
   SetWhatsAppStatusReactionsInput,
@@ -35,18 +39,40 @@ import {
   CONNECTOR_MESSAGING_PLATFORMS,
   isAgentModel,
   isAgentProvider,
+  isMessagingStatusPatch,
   isReasoningEffort,
   isSlackChannelChoice,
   isSlackQuietHours,
+  isWhatsAppFailureNoticeUpdate,
   isWhatsAppSender,
   MESSAGING_LIMITS,
+  MESSAGING_PLATFORMS,
   parseDiscordAllowedRoles,
+  parseWhatsAppAgentToken,
   parseWhatsAppPhoneNumber,
   parseWhatsAppRequestCode,
 } from "@openbot/contracts/ipc";
 import { isBoolean, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import { parsePageAnchor, parsePageLimit } from "./agent-inputs";
 import { isObject, requireString } from "./validation";
+
+export function parseMessagingStatusInput(value: unknown): MessagingStatusInput {
+  if (
+    !isObject(value) ||
+    !isOneOf(MESSAGING_PLATFORMS, value.platform) ||
+    typeof value.workspaceId !== "string" ||
+    !value.workspaceId.trim() ||
+    value.workspaceId.length > 128 ||
+    (value.texts !== undefined && !isMessagingStatusPatch(value.texts))
+  )
+    throw new Error("Invalid messaging status request.");
+  return {
+    platform: value.platform,
+    workspaceId: value.workspaceId,
+    ...(value.texts !== undefined ? { texts: value.texts } : {}),
+  };
+}
 
 export function parseMessagingWorkspaceInput(value: unknown): MessagingWorkspaceInput {
   if (!isObject(value)) throw new Error("A messaging request is invalid.");
@@ -246,6 +272,20 @@ export function parseSetDiscordAccessInput(value: unknown): SetDiscordAccessInpu
   return { workspaceId: requireString(value.workspaceId, "Workspace id"), allowedRoles };
 }
 
+export function parseConnectWhatsAppAgentInput(value: unknown): ConnectWhatsAppAgentInput {
+  if (!isObject(value)) throw new Error("A messaging request is invalid.");
+  const token = parseWhatsAppAgentToken(value.token);
+  if (!token) throw new Error(sourceText("error.messaging.whatsappAgentTokenRefused"));
+  const replace = value.replaceWorkspaceId;
+  if (replace !== undefined && replace !== null && typeof replace !== "string")
+    throw new Error("A messaging request is invalid.");
+  return {
+    token,
+    agentId: requireString(value.agentId, "Agent id"),
+    replaceWorkspaceId: typeof replace === "string" && replace ? replace : null,
+  };
+}
+
 export function parseStartWhatsAppLinkInput(value: unknown): StartWhatsAppLinkInput {
   if (!isObject(value) || (value.method !== "qr" && value.method !== "code") || !isBoolean(value.ownNumber))
     throw new Error("A messaging request is invalid.");
@@ -293,9 +333,31 @@ export function parseSetWhatsAppWorkingMessageInput(value: unknown): SetWhatsApp
   return { workspaceId: requireString(value.workspaceId, "Workspace id"), workingMessage: value.workingMessage };
 }
 
+export function parseSetWhatsAppFailureNoticesInput(value: unknown): SetWhatsAppFailureNoticesInput {
+  if (!isObject(value) || !isWhatsAppFailureNoticeUpdate(value.failureNotices))
+    throw new Error(sourceText("error.team.requestFailed"));
+  const { privateGroups, language } = value.failureNotices;
+  return {
+    workspaceId: requireString(value.workspaceId, "Workspace id"),
+    failureNotices: {
+      ...(privateGroups !== undefined ? { privateGroups } : {}),
+      ...(language !== undefined ? { language } : {}),
+    },
+  };
+}
+
 export function parseSetWhatsAppStatusReactionsInput(value: unknown): SetWhatsAppStatusReactionsInput {
   if (!isObject(value) || !isBoolean(value.statusReactions)) throw new Error("A messaging request is invalid.");
   return { workspaceId: requireString(value.workspaceId, "Workspace id"), statusReactions: value.statusReactions };
+}
+
+export function parseSetWhatsAppGroupEveryMessageInput(value: unknown): SetWhatsAppGroupEveryMessageInput {
+  if (!isObject(value) || !isBoolean(value.everyMessage)) throw new Error("A messaging request is invalid.");
+  return {
+    workspaceId: requireString(value.workspaceId, "Workspace id"),
+    groupId: requireString(value.groupId, "Group id"),
+    everyMessage: value.everyMessage,
+  };
 }
 
 export function parseSetWhatsAppSenderReadOnlyInput(value: unknown): SetWhatsAppSenderReadOnlyInput {

@@ -83,24 +83,53 @@ ignores these files when GoAhead 0.75.0 or earlier wrote them: those versions co
 mistake after a reboot or a GPU reset. A GPU process restart after a lost GPU context, for example
 after suspend, does not count. A GPU process that stops while GoAhead quits or the computer shuts down
 or restarts does not count either. A server (`OPENBOT_SERVER=1` or a hosted server) always renders on the
-CPU, and its browser runs WebGL on the CPU (SwiftShader) for sites such as the Figma editor. A GPU
+CPU, and its browser runs WebGL on the CPU (SwiftShader) for sites such as the Figma editor. Its GPU
+process starts on SwiftShader at once and does not try a GPU first: a virtual display has none. If the
+GPU process stops 10 times in a minute, not counting lost GPU contexts, a server quits, and its
+service starts it again. A GPU
 process crash on a server writes `gpu-crash.json` and turns off WebGL at the next start. Chromium
 also renders on the CPU when it blocks the GPU driver, for example in a remote desktop.
 
 When GoAhead renders on the CPU, dialogs and panels do not blur what is behind them, agent
-avatars do not move, and a theme change does not show its sweep. These effects used the most CPU time.
+avatars do not move, a theme change does not show its sweep, and the chat does not fade its top and
+bottom edges. These effects used the most CPU time.
 The agents' browser keeps WebGL on the CPU (SwiftShader), so sites such as CapCut and the Figma editor
 still open.
 
 On a Wayland session, a start that renders on the CPU opens GoAhead again on XWayland: on Wayland,
 Chromium can leave the window empty, and KDE then shows only a 1x1 taskbar entry. The log then shows
 "Software rendering is on, so GoAhead uses XWayland". Without XWayland (no `DISPLAY`), GoAhead stays
-on Wayland. To stay on Wayland, start GoAhead with `--ozone-platform=wayland`.
+on Wayland. To stay on Wayland, start GoAhead with `--ozone-platform=wayland`. The Dynamic Island and the
+agent dock above other apps can still move GoAhead to XWayland (see below).
 
 - To try the GPU again, for example after a driver update, remove the file. The log names it.
 - To always use the GPU, start GoAhead with `OPENBOT_DISABLE_GPU=0`. A server ignores this value.
 - If GoAhead stops at each start, start it with `OPENBOT_DISABLE_GPU=1` to always render on the CPU.
   This value also turns off WebGL.
+
+## GoAhead stops after a GPU driver reset on Windows
+
+On Windows, a GPU driver reset (for example a LiveKernelEvent 141 in Reliability Monitor) stops the
+GoAhead GPU process. GoAhead starts it again, and the agents and routines continue. The window can be
+empty or flicker for a moment. Earlier versions closed all of GoAhead after a few of these stops
+("GPU process isn't usable. Goodbye." in the log).
+
+When the GPU process stops 6 times in 30 minutes, or 10 times in 60 seconds, GoAhead shows "GoAhead
+restarts when the agents are idle". When no work runs, it restarts and renders on the CPU until the
+next start. GoAhead saves no file for this: the next start uses the GPU again. Click "Restart now" to
+restart at once, or "Cancel restart" to stay on the GPU. If the GPU process still stops 10 times in 60
+seconds after that, GoAhead restarts on the CPU at once. If it also stops 10 times in 60 seconds on the
+CPU, GoAhead quits. A GPU process that stops while GoAhead quits or Windows shuts down
+does not count.
+
+## Black spots on the Dynamic Island or the agent dock on Windows
+
+On some Windows computers, the GPU draws the transparent windows of the Dynamic Island and the agent dock
+"Above other apps" with black or old pixels while they grow or shrink (electron/electron#40515). To
+render on the CPU, turn off "Use the graphics card" in Settings > App behavior and click "Restart
+GoAhead". GoAhead restarts when the agents are idle. Animations are less smooth on the CPU, and the
+browser of the agents runs WebGL on the CPU. The choice is saved in
+`openbot-app-behavior-preference-v1.json` in the user data folder. A server ignores it.
 
 ## GoAhead does not start on Linux when the monitor is off
 
@@ -111,6 +140,18 @@ when a monitor comes on, and the next start uses Wayland again.
 
 - If the session has no XWayland (no `DISPLAY`), GoAhead starts when a monitor is on.
 - To always use XWayland, start GoAhead with `--ozone-platform=x11`.
+
+## The Dynamic Island or the agent dock on Wayland
+
+On Wayland, the Dynamic Island and the agent dock "Above other apps" show only through XWayland. Settings then
+shows "Restart needed" with a Restart button. After Restart, GoAhead starts on XWayland at each start while the
+island is on or the dock is "Above other apps". This is also true when the launcher starts GoAhead with
+`--ozone-platform=wayland`, but only after you click Restart. To stay on Wayland, turn off the island and set the
+dock to "In the GoAhead window". Without XWayland (no `DISPLAY`), GoAhead stays on Wayland and Settings has no
+Restart button.
+
+On Hyprland, GoAhead pins the island and the dock, so they show on each workspace, and turns off blur and shadow
+for them. When Hyprland refuses this, the log shows "Hyprland refused", and a window rule can do the same.
 
 ## Computer Use is unavailable
 
@@ -194,6 +235,30 @@ sqlite3 "$HOME/Library/Application Support/OpenBot/openbot.db" \
 Any row means the messages are still on disk and are recoverable. Report the output with the details
 below, and keep the folder where it is until then.
 
+## Use a site where you already signed in to Chrome
+
+1. In the GoAhead Chrome extension, open **Settings** and turn on **Share browser tabs**.
+   Agents can see open tab titles and addresses without query parameters.
+2. Ask the agent to use the open tab. Check the site and the agent before you select **Allow once**.
+   Select **Deny** if you do not recognize the request.
+3. To stop sharing, turn off **Share browser tabs**. To remove an earlier site approval, open
+   **Shared tabs** and remove the site.
+
+## GoAhead shows setup again or your agents are missing
+
+1. Check that you opened the same computer account and the same GoAhead server as before.
+   If you used a joined server, select that server in the server list.
+2. If the agents are still missing, quit GoAhead. Keep the application data and workspace folders
+   intact. Do not reset the app or replace `openbot.db`. The workspace folders alone cannot restore
+   the agents, chats and routines.
+3. In `logs/main/main.log`, find `Loaded the local profile.` for the affected start. Compare it
+   with the previous start if available. `databaseAtStartup` tells you if the database file was
+   present, empty or missing before GoAhead opened it. `unknown` means the check failed.
+   `setupCompleted` refers only to the setup preferences. A value of `false` does not mean that
+   the database is empty.
+4. Report the app version, the time of the restart and the values from that log entry. Older versions
+   can have no entry. Keep your database, private paths, full logs and chat text out of the report.
+
 ## GoAhead will not start and names a stored agent profile
 
 The message reads `Stored agent profile <id> has an unreadable "<field>" value`. Your data is intact:
@@ -227,6 +292,40 @@ version changed. GoAhead reads the newest change in your data, without a write, 
 the last version that opened. When that version cannot open the data, or when GoAhead is not sure,
 the window offers the latest version instead. An older version would only stop again with the
 message below.
+
+When SQLite reports that the database file is damaged, GoAhead says "The GoAhead data on this
+computer is damaged" and offers no version: another version cannot open a damaged file. GoAhead does
+not move, repair or delete the file. Do not delete the data folder. Quit GoAhead, make a copy of the
+whole folder, then export the diagnostics and send the file with your report.
+
+## Security software stops GoAhead on Windows
+
+When security software stops the GoAhead window as it starts, GoAhead says "Security software on
+this computer probably stopped the GoAhead window." Older versions show
+`ERR_FAILED (-2) loading 'openbot-app://app/index.html'`. A new version can be blocked although an
+earlier version worked, because the security software does not know the new `GoAhead.exe` yet. The
+same can occur after an update of the security software. Your local data was not reset or
+overwritten.
+
+Smart App Control in Windows Security blocks each program file that has no valid signature. GoAhead
+0.90.0 had two unsigned files, `ffmpeg.dll` and `dxcompiler.dll`, so Smart App Control stopped it.
+GoAhead 0.91.1 and later sign all their files. Smart App Control has no list of trusted
+applications, and an exclusion in Microsoft Defender or another antivirus does not change it. In
+the Event Viewer, Smart App Control writes events 3077 and 3033 under **Applications and Services
+Logs > Microsoft > Windows > CodeIntegrity > Operational**.
+
+1. Install the latest version of GoAhead from https://goahead.multicodegenius.com/download, over the installed
+   version. When automatic downloads are on, versions after 0.91.1 install the latest version
+   themselves when their window is blocked.
+2. If the latest version is also blocked, find the GoAhead folder: right-click the GoAhead shortcut
+   and click **Open file location**.
+3. In your security software, add `GoAhead.exe` from that folder as a trusted application. In
+   Kaspersky, open **Exclusions and actions on object detection** in the security settings, then
+   **Specify trusted applications**. Add `GoAhead.exe`, and select **Do not monitor application
+   activity** and **Do not monitor child application activity** (apply recursively).
+4. Start GoAhead again.
+
+Do not start GoAhead with `--no-sandbox`. It is not a supported workaround.
 
 ## GoAhead says a newer version saved your data
 
@@ -289,10 +388,10 @@ Ask the network administrator to allow these hosts over HTTPS (TCP 443) and WebS
 
 | Host | Use |
 | --- | --- |
-| `api.openbot.run` | Accounts, sign-in, teams, and hosted servers |
-| `signal.openbot.run` | Connection setup for teams and remote servers |
-| `openbot.run` | Public site and images in invitation emails |
-| `*.openbot.run` | Hosted servers and sites, and `analytics.openbot.run` |
+| `goahead-api.multicodegenius.com` | Accounts, sign-in, teams, and hosted servers |
+| `goahead-signal.multicodegenius.com` | Connection setup for teams and remote servers |
+| `goahead.multicodegenius.com` | Public site and images in invitation emails |
+| `goahead-turn.multicodegenius.com` | Relay for remote connections |
 | `github.com`, `*.githubusercontent.com` | App updates |
 
 Teams and remote servers also send WebRTC traffic to the other device or to the TURN relay that
@@ -300,7 +399,7 @@ Signal names, on the UDP and TCP ports that it names. A filter that blocks WebRT
 connections slow or stops them. Conversations stay on the computer; the [privacy policy](../PRIVACY.md) lists what each
 host receives.
 
-If the filter puts `openbot.run` in a blocked category, the administrator can ask the vendor to
+If the filter puts `goahead.multicodegenius.com` in a blocked category, the administrator can ask the vendor to
 review it. For Fortinet, use the FortiGuard web filter lookup.
 
 ## A server connects slowly through a VPN or proxy app
@@ -316,7 +415,7 @@ proxy app:
 DOMAIN-SUFFIX,goahead.multicodegenius.com,DIRECT
 ```
 
-If the app uses fake-IP DNS, also add `+.openbot.run` to the fake-IP filter (`fake-ip-filter` in a
+If the app uses fake-IP DNS, also add `+.multicodegenius.com` to the fake-IP filter (`fake-ip-filter` in a
 Clash or Mihomo configuration). Then the connection uses the real addresses of the GoAhead hosts.
 
 This rule covers sign-in, Signal, and the TURN relays. It does not cover a direct path to the
@@ -335,7 +434,7 @@ keeping agent workspaces, move this folder somewhere safe:
 To also reset agent workspaces, managed transfers, and downloads, move this folder as well:
 
 ```text
-~/OpenBot
+~/GoAhead
 ```
 
 GoAhead creates fresh folders on the next launch. Review and back up their contents first. Do not
@@ -345,7 +444,8 @@ remove `~/.codex` or `~/.claude` unless you intentionally want to manage CLI log
 
 Quit GoAhead. On macOS remove `OpenBot.app` from Applications; on Windows use the installer's
 uninstaller; on Linux delete the AppImage, `~/.local/share/applications/openbot.desktop`,
-`~/.local/share/icons/openbot.png`, and `/etc/apparmor.d/openbot` if you installed the profile. If
+`~/.local/share/icons/hicolor/256x256/apps/openbot.png`, `~/.local/share/icons/openbot.png`, and
+`/etc/apparmor.d/openbot` if you installed the profile. If
 you also want to remove local GoAhead data, follow the reset steps above. Agent CLIs and their data
 are independent and are not removed with GoAhead.
 
@@ -378,6 +478,10 @@ When GoAhead or a server freezes again and again, `stall-profiles.ndjson` in the
 for a minute in which the main process stopped for 2 seconds or more, twice in a row. The line names
 the GoAhead functions that used the time (`top`) and their callers (`stack`). It holds no paths and
 none of your data, so you can attach it to a report.
+
+When a server uses all its memory, `main-stall-stacks.ndjson` in the same folder has a line with the
+stacks of the main process while it stopped or while its memory was high. The first frame of each
+stack names the GoAhead function that ran. It also holds no paths and none of your data.
 
 A dump in the `Crashpad` folder next to `logs` means a process crashed. Tell us that a dump exists,
 but do not attach it publicly: it can hold secrets. When neither file has a reason and there is no

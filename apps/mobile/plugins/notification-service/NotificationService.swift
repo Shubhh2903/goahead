@@ -1,13 +1,13 @@
 import CryptoKit
 import Foundation
 import Intents
+import os
 import UserNotifications
 
 /// Opens a notification that a GoAhead host sealed, before iOS shows it. The host sends the agent
 /// name and the text through the GoAhead relay and Apple, sealed with keys that only this phone and
 /// the host know, so the relay and Apple see the app name only. The app writes the keys of each
-/// server into the App Group (`push-notification-keys.ts`). A notification that no key opens keeps
-/// the app name, so a host credential alone cannot make the phone show its own text.
+/// server into the App Group (`push-notification-keys.ts`).
 ///
 /// The seal is the one of `live-activity-seal.ts` in `@openbot/team-client`: a keystream of
 /// HMAC-SHA256 blocks over a 16-byte nonce and a 32-bit counter, then a 16-byte HMAC-SHA256 tag
@@ -15,6 +15,7 @@ import UserNotifications
 final class NotificationService: UNNotificationServiceExtension {
   private var contentHandler: ((UNNotificationContent) -> Void)?
   private var bestAttempt: UNMutableNotificationContent?
+  private var serverCount = 0
 
   override func didReceive(
     _ request: UNNotificationRequest,
@@ -29,7 +30,18 @@ final class NotificationService: UNNotificationServiceExtension {
     var userInfo = content.userInfo
     let sealed = userInfo.removeValue(forKey: "sealed") as? String
     content.userInfo = userInfo
-    if let sealed, let notification = SealedNotification.open(sealed) {
+    let keys = NotificationKeys.load()
+    serverCount = keys.servers.count
+    if let unreadable = UnreadableText.resolve(keys.unreadable) { content.body = unreadable }
+    content.threadIdentifier = UnopenedNotifications.threadIdentifier
+    switch SealedNotification.open(sealed, keys: keys) {
+    case .failure(let reason):
+      UnopenedNotifications.record(reason, servers: keys.servers.count)
+    case .success(let notification):
+      if let preview = notification.sealedReply {
+        try? InboxDelivery(id: request.identifier, serverId: notification.serverId, sealed: preview).save()
+      }
+      if let badge = AppBadge.next(for: notification.kind) { content.badge = badge }
       content.title = notification.title
       content.body = notification.body
       if let serverName = notification.serverName { content.subtitle = serverName }
@@ -56,6 +68,7 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   override func serviceExtensionTimeWillExpire() {
+    if contentHandler != nil { UnopenedNotifications.record(.timeout, servers: serverCount) }
     if let contentHandler, let bestAttempt { contentHandler(bestAttempt) }
     contentHandler = nil
   }
@@ -126,19 +139,60 @@ struct OpenedNotification {
   let kind: String
   let title: String
   let body: String
+  let sealedReply: String?
   /// Set when the phone has more than one server, so the notification says which one it is.
   let serverName: String?
+}
+
+private struct InboxDelivery: Encodable {
+  let version = 1
+  let id: String
+  let serverId: String
+  let sealed: String
+  let receivedAt = Int64(Date().timeIntervalSince1970 * 1000)
+
+  private var fileName: String {
+    var suffix = ""
+    for scalar in id.unicodeScalars.prefix(48) {
+      suffix.append(CharacterSet.alphanumerics.contains(scalar) ? String(scalar) : "_")
+    }
+    if suffix.isEmpty { suffix = UUID().uuidString }
+    return "\(receivedAt)-\(suffix).json"
+  }
+
+  func save() throws {
+    guard let inbox = NotificationKeys.appGroupFile("push-notification-inbox") else { return }
+    let storage = FileManager.default
+    try storage.createDirectory(at: inbox, withIntermediateDirectories: true)
+    let bytes = try JSONEncoder().encode(self)
+    try bytes.write(
+      to: inbox.appendingPathComponent(fileName),
+      options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+    )
+    let names = try storage.contentsOfDirectory(atPath: inbox.path)
+    let oldestAllowed = receivedAt - 86_400_000
+    var remaining = 20
+    for name in names.sorted(by: >) where name.hasSuffix(".json") {
+      let timestamp = Int64(name.prefix { $0 != "-" })
+      if remaining > 0 && (timestamp ?? receivedAt) >= oldestAllowed {
+        remaining -= 1
+      } else {
+        try? storage.removeItem(at: inbox.appendingPathComponent(name))
+      }
+    }
+  }
 }
 
 enum SealedNotification {
   private static let nonceBytes = 16
   private static let tagBytes = 16
   private static let blockBytes = 32
-  private static let keysFile = "push-notifications.json"
 
-  static func open(_ sealed: String) -> OpenedNotification? {
-    let servers = loadServers()
-    guard let bytes = decodeBase64URL(sealed), bytes.count > nonceBytes + tagBytes else { return nil }
+  static func open(_ sealed: String?, keys: NotificationKeys) -> Result<OpenedNotification, UnopenedReason> {
+    guard let sealed else { return .failure(.noPayload) }
+    if let reason = keys.failure { return .failure(reason) }
+    let servers = keys.servers
+    guard let bytes = decodeBase64URL(sealed), bytes.count > nonceBytes + tagBytes else { return .failure(.payloadBroken) }
     let body = Array(bytes[0..<(bytes.count - tagBytes)])
     let tag = Array(bytes[(bytes.count - tagBytes)...])
     let nonce = Array(body[0..<nonceBytes])
@@ -167,51 +221,24 @@ enum SealedNotification {
         let kind = json["kind"] as? String,
         let title = json["title"] as? String,
         let text = json["body"] as? String
-      else { return nil }
-      return OpenedNotification(
+      else { return .failure(.contentBroken) }
+      let isReplyPreview = kind == "reply" && (json["previewText"] as? String)?.isEmpty == false
+      return .success(OpenedNotification(
         serverId: server.serverId,
         agentId: agentId,
         threadId: json["threadId"] as? String,
         kind: kind,
         title: title,
         body: text,
+        sealedReply: isReplyPreview ? sealed : nil,
         serverName: servers.count > 1 ? server.name : nil
-      )
+      ))
     }
-    return nil
-  }
-
-  private struct ServerKeys {
-    let serverId: String
-    let name: String
-    let seal: SymmetricKey
-    let tag: SymmetricKey
-  }
-
-  private static func loadServers() -> [ServerKeys] {
-    guard
-      let group = Bundle.main.object(forInfoDictionaryKey: "OpenBotAppGroup") as? String,
-      let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group),
-      let data = try? Data(contentsOf: container.appendingPathComponent(keysFile)),
-      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      json["version"] as? Int == 1,
-      let servers = json["servers"] as? [[String: Any]]
-    else { return [] }
-    return servers.compactMap { server in
-      guard
-        let serverId = server["serverId"] as? String,
-        let name = server["name"] as? String,
-        let seal = (server["seal"] as? String).flatMap(decodeBase64URL),
-        let tag = (server["tag"] as? String).flatMap(decodeBase64URL)
-      else { return nil }
-      return ServerKeys(serverId: serverId, name: name, seal: SymmetricKey(data: seal), tag: SymmetricKey(data: tag))
-    }
+    return .failure(.noKey)
   }
 
   private static func decodeBase64URL(_ value: String) -> [UInt8]? {
-    var base64 = value.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-    while base64.count % 4 != 0 { base64.append("=") }
-    return Data(base64Encoded: base64).map { Array($0) }
+    NotificationKeys.decodeBase64URL(value)
   }
 
   private static func constantTimeEqual(_ left: [UInt8], _ right: [UInt8]) -> Bool {
@@ -219,5 +246,125 @@ enum SealedNotification {
     var difference: UInt8 = 0
     for index in 0..<left.count { difference |= left[index] ^ right[index] }
     return difference == 0
+  }
+}
+
+struct ServerKeys {
+  let serverId: String
+  let name: String
+  let seal: SymmetricKey
+  let tag: SymmetricKey
+}
+
+struct NotificationKeys {
+  private static let keysFile = "push-notifications.json"
+
+  let servers: [ServerKeys]
+  let unreadable: String?
+  let failure: UnopenedReason?
+
+  static func appGroupFile(_ name: String) -> URL? {
+    guard
+      let group = Bundle.main.object(forInfoDictionaryKey: "OpenBotAppGroup") as? String,
+      let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+    else { return nil }
+    return container.appendingPathComponent(name)
+  }
+
+  static func load() -> NotificationKeys {
+    guard let url = appGroupFile(keysFile) else { return failed(.keysMissing) }
+    guard FileManager.default.fileExists(atPath: url.path) else { return failed(.keysMissing) }
+    guard let data = try? Data(contentsOf: url) else { return failed(.keysLocked) }
+    guard
+      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      json["version"] as? Int == 1
+    else { return failed(.keysBroken) }
+    let servers = (json["servers"] as? [[String: Any]]) ?? []
+    let unreadable = (json["unreadable"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    return NotificationKeys(servers: servers.compactMap(serverKeys), unreadable: unreadable, failure: nil)
+  }
+
+  private static func failed(_ reason: UnopenedReason) -> NotificationKeys {
+    NotificationKeys(servers: [], unreadable: nil, failure: reason)
+  }
+
+  private static func serverKeys(_ server: [String: Any]) -> ServerKeys? {
+    guard
+      let serverId = server["serverId"] as? String,
+      let name = server["name"] as? String,
+      let seal = (server["seal"] as? String).flatMap(decodeBase64URL),
+      let tag = (server["tag"] as? String).flatMap(decodeBase64URL)
+    else { return nil }
+    return ServerKeys(serverId: serverId, name: name, seal: SymmetricKey(data: seal), tag: SymmetricKey(data: tag))
+  }
+
+  static func decodeBase64URL(_ value: String) -> [UInt8]? {
+    var base64 = value.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+    while base64.count % 4 != 0 { base64.append("=") }
+    return Data(base64Encoded: base64).map { Array($0) }
+  }
+}
+
+enum AppBadge {
+  private static let file = "push-notification-badge.json"
+  private static let unreadKinds: Set<String> = ["reply", "failed"]
+
+  static func next(for kind: String) -> NSNumber? {
+    guard unreadKinds.contains(kind), let url = NotificationKeys.appGroupFile(file) else { return nil }
+    let saved = (try? Data(contentsOf: url))
+      .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    let current = saved?["version"] as? Int == 1 ? (saved?["count"] as? Int ?? 0) : 0
+    let count = max(0, current) + 1
+    guard
+      let data = try? JSONSerialization.data(withJSONObject: ["version": 1, "count": count]),
+      (try? data.write(to: url, options: [.atomic, .noFileProtection])) != nil
+    else { return nil }
+    return NSNumber(value: count)
+  }
+}
+
+enum UnreadableText {
+  private static let file = "push-notification-unreadable.txt"
+
+  static func resolve(_ current: String?) -> String? {
+    guard let url = NotificationKeys.appGroupFile(file) else { return current }
+    let saved = (try? String(contentsOf: url, encoding: .utf8)).flatMap { $0.isEmpty ? nil : $0 }
+    guard let current else { return saved }
+    if saved != current {
+      try? Data(current.utf8).write(to: url, options: [.atomic, .noFileProtection])
+    }
+    return current
+  }
+}
+
+enum UnopenedReason: String, Error {
+  case noPayload = "no-payload"
+  case keysMissing = "keys-missing"
+  case keysLocked = "keys-locked"
+  case keysBroken = "keys-broken"
+  case payloadBroken = "payload-broken"
+  case noKey = "no-key"
+  case contentBroken = "content-broken"
+  case timeout = "timeout"
+}
+
+enum UnopenedNotifications {
+  static let threadIdentifier = "openbot.unopened"
+  private static let file = "push-notification-failures.json"
+  private static let limit = 50
+  private static let logger = Logger(subsystem: "com.multicodegenius.goahead.mobile.NotificationService", category: "notifications")
+
+  static func record(_ reason: UnopenedReason, servers: Int) {
+    logger.warning("Notification not opened: \(reason.rawValue, privacy: .public), servers \(servers, privacy: .public)")
+    guard let url = NotificationKeys.appGroupFile(file) else { return }
+    var entries = (try? Data(contentsOf: url))
+      .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
+    entries.append([
+      "time": Int(Date().timeIntervalSince1970 * 1_000),
+      "reason": reason.rawValue,
+      "servers": servers,
+    ])
+    guard let data = try? JSONSerialization.data(withJSONObject: Array(entries.suffix(limit))) else { return }
+    try? data.write(to: url, options: [.atomic, .noFileProtection])
   }
 }

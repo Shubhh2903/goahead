@@ -1,12 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { dirname, join } from "node:path";
-import type { AndroidLiveUpdateRelayPush } from "@openbot/contracts/android-live-update-relay";
 import type { HostKeyHandover } from "@openbot/contracts/host-key-handover";
 import { createInviteUrl, selfHostedApiOrigin } from "@openbot/contracts/invite-links";
 import type {
   AgentEvent,
   AgentTaskReadState,
+  AgentTasksSnapshot,
+  ArchivedAgentTasksPage,
   AvatarImageInput,
   BranchAgentTaskInput,
   CentralAuthUser,
@@ -45,16 +46,20 @@ import type {
 } from "@openbot/contracts/ipc";
 import {
   type AgentAccessLevel,
+  agentAccessRank,
   canAdministerServer,
   conversationMessageSender,
   DEFAULT_REMOTE_CONTROL_POLICY,
+  graphAgentIds,
   isAvatarColor,
   type ServerAuditName,
   SIGNED_OUT_CHANNEL_MEMBER_ID,
+  type WorkflowGraph,
 } from "@openbot/contracts/ipc";
 import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
 import type { ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import type { HostRestartState } from "@openbot/contracts/team-protocol/host-update-v1";
+import type { WorkflowSpotEvent, WorkflowSpotInput } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import {
@@ -81,12 +86,19 @@ import {
   type RemoteHostTicketHome,
   type VerifiedRemoteSessionTicket,
 } from "./central-auth-manager";
-import { LiveActivityPushService, LiveActivitySendFailure } from "./live-activity-push";
+import { type AndroidRelayPush, LiveActivityPushService, LiveActivitySendFailure } from "./live-activity-push";
+import { notificationRulesQuietAgents } from "./notification-rule-filters";
+import type { NotificationRulesStore } from "./notification-rules-store";
 import type { PushNotificationStore } from "./push-notification-store";
 import {
   type NotificationRelayRequest,
   PushNotificationSendFailure,
   PushNotificationService,
+  type PushNotificationViewer,
+  type TaskReportSource,
+  type WorkflowNoticeSource,
+  type WorkflowPushDetail,
+  type WorkflowPushNeed,
 } from "./push-notifications";
 import type { RemoteControlPolicyStore } from "./remote-control-policy-store";
 import type { RemoteDesktopRuntimePaths } from "./remote-desktop-runtime-artifact";
@@ -100,11 +112,18 @@ import {
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 import { memberAuditChanges, memberAuditName, type ServerAuditStore } from "./server-audit-store";
 import { OWNER_PIN_KEY, type SidebarPinStore } from "./sidebar-pin-store";
-import type { TeamApiAgentNotificationLevels, TeamApiSidebarPins } from "./team-api/dependencies";
+import type {
+  TeamApiAgentNotificationLevels,
+  TeamApiNotificationRules,
+  TeamApiSidebarPins,
+} from "./team-api/dependencies";
+import { workflowGraphVisible } from "./team-api/workflow-visibility";
 import { TeamApiServer } from "./team-api-server";
 import type { RemoteDirectoryMember, TeamIdentity, TeamStore } from "./team-store";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
 import { TeamWebRtcHostGateway } from "./team-webrtc-host-gateway";
+import type { TeamHostLink } from "./team-webrtc-host-peer";
+import type { WatchRelayTeamApi } from "./watch-relay-commands";
 import { windowsSessionDisconnected } from "./windows-session-state";
 
 export const DEVELOPMENT_REMOTE_CLIENT_USERNAME = "openbot-dev-client";
@@ -119,6 +138,7 @@ interface HostEvents {
   presence: [snapshot: TeamPresenceSnapshot];
   directMessage: [event: DirectMessageRealtimeEvent];
   directTyping: [event: DirectTypingRealtimeEvent];
+  workflowSpot: [event: WorkflowSpotEvent];
 }
 
 interface MemberAuditActor {
@@ -129,9 +149,13 @@ interface MemberAuditActor {
 type ForwardedApiOptions = ConstructorParameters<typeof TeamApiServer>[0];
 
 interface HostServiceOptions {
+  defaultServerDeleted?: boolean;
+  onMemberUse?: ForwardedApiOptions["onMemberUse"];
+  onClientMessage?: ForwardedApiOptions["onClientMessage"];
   channels?: ChannelService;
   mcpServers?: ForwardedApiOptions["mcpServers"];
   mcpServerOwners?: ForwardedApiOptions["mcpServerOwners"];
+  openbotMcp?: ForwardedApiOptions["openbotMcp"];
   mcpAccess?: ForwardedApiOptions["mcpAccess"];
   mcpSignIns?: ForwardedApiOptions["mcpSignIns"];
   signInRelay?: ForwardedApiOptions["signInRelay"];
@@ -140,6 +164,7 @@ interface HostServiceOptions {
   bitwardenConnector?: ForwardedApiOptions["bitwardenConnector"];
   passwordManagers?: ForwardedApiOptions["passwordManagers"];
   vault?: ForwardedApiOptions["vault"];
+  nearWallet?: ForwardedApiOptions["nearWallet"];
   providerHostSignIns?: ForwardedApiOptions["providerHostSignIns"];
   providerAccounts?: ForwardedApiOptions["providerAccounts"];
   providerUsageResets?: ForwardedApiOptions["providerUsageResets"];
@@ -147,11 +172,16 @@ interface HostServiceOptions {
   mcpToolRuntimePreparation?: ForwardedApiOptions["mcpToolRuntimePreparation"];
   storage?: ForwardedApiOptions["storage"];
   libraryFolders?: ForwardedApiOptions["libraryFolders"];
+  dashboard?: ForwardedApiOptions["dashboard"];
+  dashboardPages?: ForwardedApiOptions["dashboardPages"];
+  customWidgets?: ForwardedApiOptions["customWidgets"];
   machine?: ForwardedApiOptions["machine"];
   backgroundProcesses?: ForwardedApiOptions["backgroundProcesses"];
   liveVoice?: ForwardedApiOptions["liveVoice"];
+  geminiLive?: ForwardedApiOptions["geminiLive"];
   voiceTranscription?: ForwardedApiOptions["voiceTranscription"];
   clientBrowser?: ForwardedApiOptions["clientBrowser"];
+  clientComputer?: ForwardedApiOptions["clientComputer"];
   hostedSites?: ForwardedApiOptions["hostedSites"];
   events?: ForwardedApiOptions["events"];
   agentImport?: ForwardedApiOptions["agentImport"];
@@ -159,11 +189,14 @@ interface HostServiceOptions {
   instanceTransfer?: ForwardedApiOptions["instanceTransfer"];
   routineFlows?: ForwardedApiOptions["routineFlows"];
   workflows?: ForwardedApiOptions["workflows"];
+  workflowBuilder?: ForwardedApiOptions["workflowBuilder"];
   workflowFolders?: ForwardedApiOptions["workflowFolders"];
   crm?: ForwardedApiOptions["crm"];
+  email?: ForwardedApiOptions["email"];
   hiddenAgents?: ForwardedApiOptions["hiddenAgents"];
   routineRunPlaces?: ForwardedApiOptions["routineRunPlaces"];
   agentNotificationLevels?: AgentNotificationLevelStore;
+  notificationRules?: NotificationRulesStore;
   sidebarPins?: SidebarPinStore;
   agentAccess?: AgentAccessStore;
   serverAudit?: Pick<ServerAuditStore, "read" | "record">;
@@ -171,10 +204,16 @@ interface HostServiceOptions {
   browserProfiles?: ForwardedApiOptions["browserProfiles"];
   admin?: ForwardedApiOptions["admin"];
   focusUse?: ForwardedApiOptions["focusUse"];
+  agentCount?: ForwardedApiOptions["agentCount"];
+  watchRelay?: ForwardedApiOptions["watchRelay"];
+  pluginCatalogLoaded?: ForwardedApiOptions["pluginCatalogLoaded"];
   appVersion: string;
   store: TeamStore;
   agents: ForwardedApiOptions["agents"] &
-    Pick<AgentService, "adoptConversationReads" | "branchTask" | "listTaskReads" | "markTaskRead" | "readTask">;
+    Pick<
+      AgentService,
+      "adoptConversationReads" | "branchTask" | "listTaskReads" | "markTaskRead" | "readTask" | "tasksForReader"
+    >;
   agentsReady: NonNullable<ForwardedApiOptions["agentsReady"]>;
   skills: NonNullable<ForwardedApiOptions["skills"]>;
   sidebarLayout: NonNullable<ForwardedApiOptions["sidebarLayout"]>;
@@ -201,12 +240,14 @@ interface HostServiceOptions {
   /** The app that macOS checks for Screen Recording and Accessibility. Defaults to `goahead`. */
   remoteDesktopPermissionApp?: RemoteDesktopPermissionApp;
   remoteDesktopRuntimePaths?: RemoteDesktopRuntimePaths | null;
+  systemVersion?: string;
   remoteDesktopStateDirectory?: string;
   createRemoteDesktopRuntime?: RemoteScreenGatewayCreateRuntime;
   getRemoteDesktopRuntimeCredentials?: () => Effect.Effect<{ username: string; password: string }, RemoteWorkflowError>;
   getRemoteDesktopDisplays?: () => RemoteDesktopDisplay[];
   getRemoteDesktopDisplayScreenOrigin?: (displayId: string) => { x: number; y: number } | undefined;
   remoteDesktopScreenLocked?: () => boolean;
+  wakeRemoteDesktopScreen?: () => void;
   getRemoteDesktopIceServers?: () => Effect.Effect<RemoteDesktopIceServer[], RemoteWorkflowError>;
   writeRemoteDesktopClipboard?: (text: string) => void;
   remoteControlPolicy?: RemoteControlPolicyStore;
@@ -218,6 +259,7 @@ interface HostServiceOptions {
   privateNetwork?: () => boolean;
   preferredSignalHome?: () => string | null;
   signalHomeAnswers?: (home: string) => Effect.Effect<boolean>;
+  signalUrlAnswers?: (signalUrl: string) => Effect.Effect<boolean>;
   registerRemoteHost?: (input: {
     hostId: string;
     name: string;
@@ -245,19 +287,22 @@ interface HostServiceOptions {
     hostId: string,
     push: LiveActivityRelayPush,
   ) => Effect.Effect<"sent" | "gone", RemoteWorkflowError>;
-  sendAndroidLiveUpdatePush?: (
+  sendAndroidLiveUpdate?: (
     hostId: string,
-    push: AndroidLiveUpdateRelayPush,
+    push: AndroidRelayPush,
   ) => Effect.Effect<"sent" | "gone", RemoteWorkflowError>;
   sendPushNotification?: (
     hostId: string,
     request: NotificationRelayRequest,
   ) => Effect.Effect<"sent" | "gone", RemoteWorkflowError>;
   pushNotificationStore?: PushNotificationStore;
-  hostComputerInUse?: (event: AgentEvent | null) => boolean;
+  hostComputerInUse?: (event: AgentEvent | null, awayAfterMs: number) => boolean;
   signInWaits?: ConstructorParameters<typeof PushNotificationService>[0]["signInWaits"];
+  workflowNotices?: WorkflowNoticeSource;
+  taskReports?: TaskReportSource;
   awayAfterMs?: number;
   verifyRemoteSessionTicket?: (ticket: string) => Effect.Effect<VerifiedRemoteSessionTicket, RemoteWorkflowError>;
+  teamHostLink?: TeamHostLink;
   endRemoteSession?: (sessionId: string) => Effect.Effect<void, RemoteWorkflowError>;
   remoteControlPlaneUrl?: string;
   createRemoteInvite?: (
@@ -346,6 +391,7 @@ export class HostService extends EventEmitter<HostEvents> {
       platform: options.platform ?? normalizeRemoteDesktopPlatform(process.platform),
       unattended: options.unattended ?? false,
       ...(options.remoteDesktopPermissionApp ? { permissionApp: options.remoteDesktopPermissionApp } : {}),
+      systemVersion: options.systemVersion,
       runtimePaths: options.remoteDesktopRuntimePaths ?? null,
       runtimeStateDirectory: options.remoteDesktopStateDirectory ?? ".openbot-remote-desktop",
       getRuntimeCredentials:
@@ -355,6 +401,7 @@ export class HostService extends EventEmitter<HostEvents> {
       getDisplayScreenOrigin: options.getRemoteDesktopDisplayScreenOrigin,
       sessionDisconnected: windowsSessionDisconnected,
       screenLocked: options.remoteDesktopScreenLocked,
+      wakeScreen: options.wakeRemoteDesktopScreen,
       getIceServers:
         options.getRemoteDesktopIceServers ??
         (() => Effect.fail(new RemoteWorkflowError({ cause: new Error(sourceText("error.host.iceServersMissing")) }))),
@@ -403,35 +450,24 @@ export class HostService extends EventEmitter<HostEvents> {
       },
     });
     const sendLiveActivityPush = options.sendLiveActivityPush;
-    const sendAndroidLiveUpdatePush = options.sendAndroidLiveUpdatePush;
+    const sendAndroidLiveUpdate = options.sendAndroidLiveUpdate;
+    const relayToHost = <Push>(
+      send: (hostId: string, push: Push) => Effect.Effect<"sent" | "gone", RemoteWorkflowError>,
+      push: Push,
+    ) => {
+      const hostId = options.store.getIdentity()?.serverId;
+      if (!hostId)
+        return Effect.fail(
+          new LiveActivitySendFailure({ cause: new Error(sourceText("error.auth.hostCredentialUnavailable")) }),
+        );
+      return send(hostId, push).pipe(Effect.mapError(({ cause }) => new LiveActivitySendFailure({ cause })));
+    };
     this.#liveActivityPush = sendLiveActivityPush
       ? new LiveActivityPushService({
           agents: options.agents,
-          send: (push) => {
-            const hostId = options.store.getIdentity()?.serverId;
-            if (!hostId)
-              return Effect.fail(
-                new LiveActivitySendFailure({ cause: new Error(sourceText("error.auth.hostCredentialUnavailable")) }),
-              );
-            return sendLiveActivityPush(hostId, push).pipe(
-              Effect.mapError(({ cause }) => new LiveActivitySendFailure({ cause })),
-            );
-          },
-          ...(sendAndroidLiveUpdatePush
-            ? {
-                sendAndroid: (push: AndroidLiveUpdateRelayPush) => {
-                  const hostId = options.store.getIdentity()?.serverId;
-                  if (!hostId)
-                    return Effect.fail(
-                      new LiveActivitySendFailure({
-                        cause: new Error(sourceText("error.auth.hostCredentialUnavailable")),
-                      }),
-                    );
-                  return sendAndroidLiveUpdatePush(hostId, push).pipe(
-                    Effect.mapError(({ cause }) => new LiveActivitySendFailure({ cause })),
-                  );
-                },
-              }
+          send: (push) => relayToHost(sendLiveActivityPush, push),
+          ...(sendAndroidLiveUpdate
+            ? { sendAndroid: (push: AndroidRelayPush) => relayToHost(sendAndroidLiveUpdate, push) }
             : {}),
           randomBytes: (size) => new Uint8Array(randomBytes(size)),
           memberActive: (memberId) => {
@@ -440,6 +476,12 @@ export class HostService extends EventEmitter<HostEvents> {
           },
           sideThreadOfTurn: (agentId, turnId) =>
             options.agentTasks?.listTasks(agentId).tasks.find((task) => task.activeTurnId === turnId)?.threadId ?? null,
+          quietAgentIds: (memberId) => {
+            const rules = options.notificationRules?.savedRules(this.#notificationKey(memberId));
+            if (!rules) return new Set();
+            const agentIds = options.agents.listAgents().map((agent) => agent.id);
+            return notificationRulesQuietAgents(rules, agentIds, "phone", Date.now());
+          },
           logger,
         })
       : undefined;
@@ -450,6 +492,11 @@ export class HostService extends EventEmitter<HostEvents> {
         ? new PushNotificationService({
             agents: options.agents,
             ...(options.signInWaits === undefined ? {} : { signInWaits: options.signInWaits }),
+            ...(options.workflowNotices === undefined ? {} : { workflowNotices: options.workflowNotices }),
+            ...(options.agents.followUps && { followUps: options.agents.followUps }),
+            ...(options.taskReports === undefined ? {} : { taskReports: options.taskReports }),
+            workflowDetail: (workflowId) => this.#workflowDetail(workflowId),
+            workflowAllows: (viewer, graph, need) => this.#workflowAllows(viewer, graph, need),
             store: pushNotificationStore,
             send: (request) => {
               const hostId = options.store.getIdentity()?.serverId;
@@ -472,8 +519,10 @@ export class HostService extends EventEmitter<HostEvents> {
             },
             lastUseElsewhere: (memberId, sessionId) => this.#api.lastMemberUseElsewhere(memberId, sessionId),
             ...(options.awayAfterMs === undefined ? {} : { awayAfterMs: options.awayAfterMs }),
-            atHostComputer: (memberId, event) =>
-              memberId === options.store.getOwnerMemberId() && (options.hostComputerInUse?.(event) ?? false),
+            atHostComputer: (memberId, event, awayAfterMs) =>
+              memberId === options.store.getOwnerMemberId() &&
+              (options.hostComputerInUse?.(event, awayAfterMs) ?? false),
+            memberRules: (memberId) => options.notificationRules?.savedRules(this.#notificationKey(memberId)) ?? null,
             memberLevels: (memberId) => {
               const key = this.#notificationKey(memberId);
               return {
@@ -488,6 +537,8 @@ export class HostService extends EventEmitter<HostEvents> {
           })
         : undefined;
     this.#api = new TeamApiServer({
+      ...(options.onMemberUse === undefined ? {} : { onMemberUse: options.onMemberUse }),
+      ...(options.onClientMessage === undefined ? {} : { onClientMessage: options.onClientMessage }),
       appVersion: options.appVersion,
       store: options.store,
       agents: options.agents,
@@ -495,6 +546,7 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.channels === undefined ? {} : { channels: options.channels }),
       ...(options.mcpServers === undefined ? {} : { mcpServers: options.mcpServers }),
       ...(options.mcpServerOwners === undefined ? {} : { mcpServerOwners: options.mcpServerOwners }),
+      ...(options.openbotMcp === undefined ? {} : { openbotMcp: options.openbotMcp }),
       ...(options.mcpAccess === undefined ? {} : { mcpAccess: options.mcpAccess }),
       ...(options.mcpSignIns === undefined ? {} : { mcpSignIns: options.mcpSignIns }),
       ...(options.signInRelay === undefined ? {} : { signInRelay: options.signInRelay }),
@@ -503,6 +555,7 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.bitwardenConnector === undefined ? {} : { bitwardenConnector: options.bitwardenConnector }),
       ...(options.passwordManagers === undefined ? {} : { passwordManagers: options.passwordManagers }),
       ...(options.vault === undefined ? {} : { vault: options.vault }),
+      ...(options.nearWallet === undefined ? {} : { nearWallet: options.nearWallet }),
       ...(options.providerHostSignIns === undefined ? {} : { providerHostSignIns: options.providerHostSignIns }),
       ...(options.providerAccounts === undefined ? {} : { providerAccounts: options.providerAccounts }),
       ...(options.providerUsageResets === undefined ? {} : { providerUsageResets: options.providerUsageResets }),
@@ -512,11 +565,16 @@ export class HostService extends EventEmitter<HostEvents> {
         : { mcpToolRuntimePreparation: options.mcpToolRuntimePreparation }),
       ...(options.storage === undefined ? {} : { storage: options.storage }),
       ...(options.libraryFolders === undefined ? {} : { libraryFolders: options.libraryFolders }),
+      ...(options.dashboard === undefined ? {} : { dashboard: options.dashboard }),
+      ...(options.dashboardPages === undefined ? {} : { dashboardPages: options.dashboardPages }),
+      ...(options.customWidgets === undefined ? {} : { customWidgets: options.customWidgets }),
       ...(options.machine === undefined ? {} : { machine: options.machine }),
       ...(options.backgroundProcesses === undefined ? {} : { backgroundProcesses: options.backgroundProcesses }),
       ...(options.liveVoice === undefined ? {} : { liveVoice: options.liveVoice }),
+      ...(options.geminiLive === undefined ? {} : { geminiLive: options.geminiLive }),
       ...(options.voiceTranscription === undefined ? {} : { voiceTranscription: options.voiceTranscription }),
       ...(options.clientBrowser === undefined ? {} : { clientBrowser: options.clientBrowser }),
+      ...(options.clientComputer === undefined ? {} : { clientComputer: options.clientComputer }),
       ...(options.hostedSites === undefined ? {} : { hostedSites: options.hostedSites }),
       ...(options.events === undefined ? {} : { events: options.events }),
       ...(options.agentImport === undefined ? {} : { agentImport: options.agentImport }),
@@ -524,14 +582,19 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.instanceTransfer === undefined ? {} : { instanceTransfer: options.instanceTransfer }),
       ...(options.routineFlows === undefined ? {} : { routineFlows: options.routineFlows }),
       ...(options.workflows === undefined ? {} : { workflows: options.workflows }),
+      ...(options.workflowBuilder === undefined ? {} : { workflowBuilder: options.workflowBuilder }),
       ...(options.workflowFolders === undefined ? {} : { workflowFolders: options.workflowFolders }),
       ...(options.crm === undefined ? {} : { crm: options.crm }),
+      ...(options.email === undefined ? {} : { email: options.email }),
       ...(options.hiddenAgents === undefined ? {} : { hiddenAgents: options.hiddenAgents }),
       ...(options.routineRunPlaces === undefined ? {} : { routineRunPlaces: options.routineRunPlaces }),
       ...(options.agentNotificationLevels === undefined
         ? {}
         : { agentNotificationLevels: this.#agentNotificationLevels(options.agentNotificationLevels) }),
       ...(options.sidebarPins === undefined ? {} : { sidebarPins: this.#sidebarPins(options.sidebarPins) }),
+      ...(options.notificationRules === undefined
+        ? {}
+        : { notificationRules: this.#notificationRules(options.notificationRules) }),
       ...(options.agentAccess === undefined ? {} : { agentAccess: options.agentAccess }),
       ...(options.serverAudit === undefined ? {} : { serverAudit: options.serverAudit }),
       ...(options.agentTasks === undefined ? {} : { agentTasks: options.agentTasks }),
@@ -551,11 +614,13 @@ export class HostService extends EventEmitter<HostEvents> {
       browserView: this.#browserView,
       remoteScreen: this.#remoteScreen,
       remoteControlAccess: () => this.remoteControlAccess(),
+      localReaderId: () => this.channelActor().id,
       redeemCentralTicket: options.redeemCentralTicket,
       ...(options.chat === undefined ? {} : { chat: options.chat }),
       onPresence: (snapshot) => this.emit("presence", snapshot),
       onDirectMessage: (event) => this.emit("directMessage", event),
       onDirectTyping: (event) => this.emit("directTyping", event),
+      onWorkflowSpot: (event) => this.emit("workflowSpot", event),
       createInvite: (input) => this.createInvite(input),
       updateMember: (input, actor) => this.updateMember(input, actor),
       removeMember: (memberId, actor) => this.removeMember(memberId, actor),
@@ -563,6 +628,9 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(this.#liveActivityPush === undefined ? {} : { liveActivityPush: this.#liveActivityPush }),
       ...(this.#pushNotifications === undefined ? {} : { pushNotifications: this.#pushNotifications }),
       ...(options.focusUse === undefined ? {} : { focusUse: options.focusUse }),
+      ...(options.agentCount === undefined ? {} : { agentCount: options.agentCount }),
+      ...(options.watchRelay === undefined ? {} : { watchRelay: options.watchRelay }),
+      ...(options.pluginCatalogLoaded === undefined ? {} : { pluginCatalogLoaded: options.pluginCatalogLoaded }),
     });
     this.#runtime = ManagedRuntime.make(
       Layer.succeed(
@@ -620,12 +688,14 @@ export class HostService extends EventEmitter<HostEvents> {
               this.#pushNotifications?.reconnected(sessionId);
             }
           },
-          unknownMemberConnected: (membershipId) => this.#dispatch(this.#learnConnectedMember(membershipId)),
+          memberConnected: (membershipId, role) => this.#dispatch(this.#learnConnectedMember(membershipId, role)),
           ...(options.peerMemberChanged ? { peerMemberChanged: options.peerMemberChanged } : {}),
           ...(options.verifyRemoteSessionTicket ? { verifyClientTicket: options.verifyRemoteSessionTicket } : {}),
+          ...(options.teamHostLink ? { link: options.teamHostLink } : {}),
           ...(options.privateNetwork ? { privateNetwork: options.privateNetwork } : {}),
           ...(options.preferredSignalHome ? { preferredSignalHome: options.preferredSignalHome } : {}),
           ...(options.signalHomeAnswers ? { signalHomeAnswers: options.signalHomeAnswers } : {}),
+          ...(options.signalUrlAnswers ? { signalUrlAnswers: options.signalUrlAnswers } : {}),
         })
       : null;
   }
@@ -638,10 +708,22 @@ export class HostService extends EventEmitter<HostEvents> {
     return this.#webRtcOnline ? (this.#webrtcGateway?.signalHome() ?? null) : null;
   }
 
+  localServerPublished(): boolean {
+    return this.#webRtcOnline;
+  }
+
   followSignalHome(): Effect.Effect<void> {
     return Effect.sync(() => {
       if (this.#webRtcOnline) this.#webrtcGateway?.scheduleSignalHomeFollow();
     });
+  }
+
+  watchTeamApi(): WatchRelayTeamApi {
+    return this.#api.watchTeamApi();
+  }
+
+  phase(): HostStatus["phase"] {
+    return this.#status.phase;
   }
 
   getStatus(): HostStatus {
@@ -851,6 +933,8 @@ export class HostService extends EventEmitter<HostEvents> {
       input: ConfigureHostInput,
       background = false,
     ): Effect.fn.Return<HostStatus, RemoteWorkflowError> {
+      if (this.#options.defaultServerDeleted)
+        return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.localServerNotFound")) });
       const optionalRegisterRemoteHost = this.#options.registerRemoteHost;
       const optionalUpdateRemoteHostLogo = this.#options.updateRemoteHostLogo;
       const account = yield* remoteDecode(() => this.#options.getSignedInUser());
@@ -1010,7 +1094,7 @@ export class HostService extends EventEmitter<HostEvents> {
   );
 
   readonly register = Effect.fn("HostService.register")(function* (this: HostService) {
-    if (this.#boundAccountId !== this.#signedInAccountId()) return;
+    if (this.#options.defaultServerDeleted || this.#boundAccountId !== this.#signedInAccountId()) return;
     if (!this.#options.store.configured) {
       yield* this.configure({ serverName: "GoAhead" }, true);
       return;
@@ -1353,6 +1437,10 @@ export class HostService extends EventEmitter<HostEvents> {
     return this.#api.connectedClientCount();
   }
 
+  providerAccountsListening(): boolean {
+    return this.#api.providerAccountsListening();
+  }
+
   lastClientUseAt(): number | null {
     const request = this.#api.lastClientUseAt();
     const view = this.#lastBrowserViewInputAt;
@@ -1378,13 +1466,34 @@ export class HostService extends EventEmitter<HostEvents> {
     );
   }
 
-  readAgentTask(agentId: string, taskId: string) {
-    return this.#options.agents.readTask(agentId, taskId);
+  #routineThreadReader(): string {
+    return this.signedInMessageSenderIds()[0] ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
   }
 
-  readAgentConversationPage(agentId: string, anchor: ConversationPageAnchor = { type: "latest" }, limit = 50) {
+  tasksForCurrentReader<T extends AgentTasksSnapshot | ArchivedAgentTasksPage>(snapshot: T): T {
+    if (!snapshot.tasks.some((task) => task.routineId)) return snapshot;
+    return this.#options.agents.tasksForReader(snapshot, this.#routineThreadReader());
+  }
+
+  readAgentTask(agentId: string, taskId: string, openingChat = false) {
+    return this.#options.agents.readTask(
+      agentId,
+      taskId,
+      openingChat ? "chat" : "background",
+      openingChat ? this.#routineThreadReader() : undefined,
+    );
+  }
+
+  readAgentConversationPage(
+    agentId: string,
+    anchor: ConversationPageAnchor = { type: "latest" },
+    limit = 50,
+    purpose: "chat" | "background" = "background",
+  ) {
     return remoteDecode(() => this.#currentAgentReaderId()).pipe(
-      Effect.flatMap((readerId) => this.#options.agents.readConversationPageFor(agentId, readerId, anchor, limit)),
+      Effect.flatMap((readerId) =>
+        this.#options.agents.readConversationPageFor(agentId, readerId, anchor, limit, undefined, purpose),
+      ),
     );
   }
 
@@ -1464,6 +1573,11 @@ export class HostService extends EventEmitter<HostEvents> {
 
   setDirectTyping(input: DirectTypingInput): void {
     this.#api.setLocalDirectTyping(this.#currentMemberId(), input.memberId, input.typing);
+  }
+
+  setWorkflowSpot(input: WorkflowSpotInput): void {
+    const memberId = this.#findCurrentMemberId();
+    if (memberId) this.#api.setLocalWorkflowSpot(memberId, input);
   }
 
   readonly listInvites = Effect.fn("HostService.listInvites")(
@@ -1596,8 +1710,36 @@ export class HostService extends EventEmitter<HostEvents> {
     (operation) => this.#provide(operation),
   ).bind(this);
 
+  limitEarlierMemberMcpServers(): Effect.Effect<void> {
+    return this.#api.limitEarlierMemberMcpServers();
+  }
+
   copyAgentAccess(sourceAgentId: string, agentId: string): Effect.Effect<void> {
     return this.#api.copyAgentAccess(sourceAgentId, agentId);
+  }
+
+  #workflowDetail(workflowId: string): Effect.Effect<WorkflowPushDetail | null> {
+    const workflows = this.#options.workflows;
+    if (!workflows) return Effect.succeed(null);
+    return workflows.get(workflowId).pipe(
+      Effect.map((detail) => (detail.needsNewerApp ? null : { graph: detail.graph, title: detail.summary.title })),
+      Effect.catch(() => Effect.succeed(null)),
+    );
+  }
+
+  #workflowAllows(viewer: PushNotificationViewer, graph: WorkflowGraph, need: WorkflowPushNeed): boolean {
+    const member = this.#options.store.getMember(viewer.memberId);
+    if (!member || member.disabled) return false;
+    const hiddenAgentIds = this.#api.hiddenAgentIds(viewer.protocol, viewer.capabilities, viewer.memberId);
+    const known = new Set(this.#options.agents.listAgents().map((agent) => agent.id));
+    const admin = canAdministerServer(member.role);
+    if (!workflowGraphVisible({ admin, protocol: viewer.protocol, hiddenAgentIds }, graph, known)) return false;
+    return (
+      need === "view" ||
+      graphAgentIds(graph).every(
+        (agentId) => agentAccessRank(this.#api.agentLevel(viewer.memberId, agentId)) >= agentAccessRank("chat"),
+      )
+    );
   }
 
   #notificationKey(memberId: string): string {
@@ -1617,6 +1759,20 @@ export class HostService extends EventEmitter<HostEvents> {
     };
   }
 
+  #notificationRules(store: NotificationRulesStore): TeamApiNotificationRules {
+    return {
+      rules: (memberId) => store.rules(this.#notificationKey(memberId)),
+      setDefaults: (memberId, defaults) => store.setDefaults(this.#notificationKey(memberId), defaults),
+      setException: (memberId, exception) => store.setException(this.#notificationKey(memberId), exception),
+      removeException: (memberId, input) => store.removeException(this.#notificationKey(memberId), input),
+      subscribe: (listener) =>
+        store.subscribe((key) => {
+          const memberId = key === OWNER_NOTIFICATION_KEY ? this.#options.store.getOwnerMemberId() : key;
+          if (memberId) listener(memberId);
+        }),
+    };
+  }
+
   #sidebarPinKey(memberId: string): string {
     return memberId === this.#options.store.getOwnerMemberId() ? OWNER_PIN_KEY : memberId;
   }
@@ -1624,8 +1780,10 @@ export class HostService extends EventEmitter<HostEvents> {
   #sidebarPins(store: SidebarPinStore): TeamApiSidebarPins {
     return {
       snapshot: (memberId, hidden) => store.snapshot(this.#sidebarPinKey(memberId), hidden),
-      set: (memberId, items, hidden) => store.set(this.#sidebarPinKey(memberId), items, hidden),
-      seed: (memberId, items, hidden) => store.seed(this.#sidebarPinKey(memberId), items, hidden),
+      set: (memberId, items, hidden, folderItems) =>
+        store.set(this.#sidebarPinKey(memberId), items, hidden, folderItems),
+      seed: (memberId, items, hidden, folderItems) =>
+        store.seed(this.#sidebarPinKey(memberId), items, hidden, folderItems),
       subscribe: (listener) =>
         store.subscribe((key) => {
           const memberId = key === OWNER_PIN_KEY ? this.#options.store.getOwnerMemberId() : key;
@@ -1648,9 +1806,16 @@ export class HostService extends EventEmitter<HostEvents> {
 
   #forgetNotificationLevels(memberId: string): Effect.Effect<void> {
     const store = this.#options.agentNotificationLevels;
-    if (!store || memberId === this.#options.store.getOwnerMemberId()) return Effect.void;
+    if (memberId === this.#options.store.getOwnerMemberId()) return Effect.void;
+    try {
+      this.#options.agents.followUps?.forget(memberId);
+    } catch {
+      logger.warn("The removed member's follow-ups could not be deleted.");
+    }
+    if (!store) return Effect.void;
     return store
       .removeMember(memberId)
+      .pipe(Effect.andThen(this.#options.notificationRules?.removeMember(memberId) ?? Effect.void))
       .pipe(
         Effect.catch((error) =>
           Effect.sync(() => logger.warn("The removed member's notification levels did not save.", toLogValue(error))),
@@ -1730,6 +1895,7 @@ export class HostService extends EventEmitter<HostEvents> {
   readonly #learnConnectedMember = Effect.fn("HostService.learnConnectedMember")(function* (
     this: HostService,
     membershipId: string,
+    role: TeamRole,
   ): Effect.fn.Return<void> {
     const hostId = this.#options.store.getIdentity()?.serverId;
     const listRemoteMembers = this.#options.listRemoteMembers;
@@ -1737,7 +1903,7 @@ export class HostService extends EventEmitter<HostEvents> {
     yield* this.#memberWrites
       .withPermit(
         Effect.gen({ self: this }, function* () {
-          if (this.#options.store.getMember(membershipId)) return;
+          if (storedMemberMatches(this.#options.store.getMember(membershipId), role)) return;
           const members = yield* listRemoteMembers(hostId);
           if (!this.#isActiveHost(hostId)) return;
           yield* this.#syncRemoteDirectory(hostId, members);
@@ -2054,6 +2220,24 @@ export class HostService extends EventEmitter<HostEvents> {
       );
   }
 
+  agentChatSoleViewer(personId: string, agentId: string): boolean {
+    if (this.channelPersonIsRemote(personId)) return false;
+    if (!this.#options.store.configured) return true;
+    const localIds = new Set([personId, this.#findCurrentMemberId()]);
+    if (this.#options.passwordOwner === true) localIds.add(this.#options.store.getOwnerMemberId());
+    return this.#options.store
+      .listMembers()
+      .every(
+        (member) => member.disabled || localIds.has(member.id) || this.#api.agentLevel(member, agentId) === "none",
+      );
+  }
+
+  personRole(personId: string): TeamRole | null {
+    if (!this.#options.store.configured) return null;
+    const member = this.#options.store.getMember(personId);
+    return member && !member.disabled ? member.role : null;
+  }
+
   personCanAdminister(personId: string): boolean {
     if (!this.channelPersonIsRemote(personId)) return true;
     const member = this.#options.store.getMember(personId);
@@ -2078,6 +2262,13 @@ export class HostService extends EventEmitter<HostEvents> {
     const store = this.#options.channels?.store;
     const channelId = store?.channelForThread(threadId);
     return store && channelId ? { id: channelId, name: store.get(channelId).name } : null;
+  }
+
+  signedInMessageSenderIds(): string[] {
+    const accountId = this.#signedInAccountId();
+    if (!accountId) return [];
+    const memberId = this.#findCurrentMemberId();
+    return memberId ? [memberId, `local-user:${accountId}`] : [`local-user:${accountId}`];
   }
 
   conversationSender(): ConversationMessageSender | undefined {
@@ -2163,6 +2354,10 @@ function normalizeRemoteDesktopPlatform(platform: NodeJS.Platform): "darwin" | "
   return "linux";
 }
 
+function storedMemberMatches(member: TeamMemberSummary | null, role: TeamRole): boolean {
+  return member !== null && !member.disabled && member.role === role;
+}
+
 function memberChatColorsChanged(before: readonly TeamMemberSummary[], after: readonly TeamMemberSummary[]): boolean {
   const previous = new Map(before.map((member) => [member.id, member.chatColor ?? null]));
   return after.some((member) => (previous.get(member.id) ?? null) !== (member.chatColor ?? null));
@@ -2180,6 +2375,6 @@ function ticketUserId(ticket: string): string | null {
   return Option.getOrNull(decodeTicketClaims(Buffer.from(payload, "base64url").toString("utf8")))?.userId ?? null;
 }
 
-function isHostRemovedRefusal(error: unknown): boolean {
+export function isHostRemovedRefusal(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "host_removed";
 }

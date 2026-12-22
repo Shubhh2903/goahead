@@ -8,6 +8,7 @@ import {
   type AgentRuntimeSnapshot,
   type AgentSessionSettings,
   type AgentStatus,
+  type ArchivedAgentMemory,
   type ClientAgentModelOption,
   type ClientAgentSummary,
   type DuplicateAgentResult,
@@ -29,21 +30,28 @@ import {
   isAgentRuntimeSnapshot,
   isAgentSessionSettings,
   isAgentStatus,
+  isArchivedAgentMemory,
   isClientAgentModelOption,
   isClientAgentSummary,
   isHiddenAgentsSnapshot,
+  isMeetModelId,
+  isNotificationRules,
   isProviderAccountId,
   isProviderAccountPool,
   isProviderAccountStatus,
   isRoutine,
   isRoutineCalendar,
+  isRoutineCalendarWorkflow,
   isRoutineFeed,
   isRoutineRun,
   isRuntimePrompt,
   isSharedTable,
   isSidebarLayoutSnapshot,
   isSidebarPinsSnapshot,
+  isVoiceModelId,
   MAX_PROVIDER_ACCOUNTS,
+  type MeetModelSettings,
+  type NotificationRules,
   type ProviderApiKeyState,
   type ProviderCodeLoginStart,
   type ProviderUsageResetOutcome,
@@ -51,9 +59,22 @@ import {
   type SharedTable,
   type SidebarLayoutSnapshot,
   type SidebarPinsSnapshot,
+  VOICE_MODEL_IDS,
 } from "@openbot/contracts/ipc";
 import { decodeRecord, guardedDecoder, guardedListDecoder } from "@openbot/contracts/ipc-decoding";
 import { isDynamicRecord, isHttpsUrl, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import {
+  type FollowUpServerStatus,
+  type FollowUpSnapshot,
+  type FollowUpStatus,
+  isFollowUpServerStatus,
+  isFollowUpSnapshot,
+  isFollowUpStatus,
+} from "@openbot/contracts/team-protocol/follow-ups-v1";
+import {
+  type AssistanceSnapshot,
+  isAssistanceSnapshot,
+} from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 
 export const decodeRoutine = guardedDecoder(isRoutine, "routine response");
 export const decodeAgentHostSettingsFromMain = guardedDecoder(isAgentHostSettings, "agent host settings response");
@@ -64,6 +85,10 @@ export const decodePendingPrompts = guardedListDecoder(isRuntimePrompt, "pending
 export const decodeAutomationRunCommand = guardedDecoder(isString, "run command response");
 export const decodeSideQuestionAnswer = guardedDecoder(isString, "side question answer");
 export const decodeRoutineCalendar = guardedDecoder(isRoutineCalendar, "routine calendar response");
+export const decodeRoutineCalendarWorkflows = guardedListDecoder(
+  isRoutineCalendarWorkflow,
+  "routine calendar workflows response",
+);
 export const decodeRoutineFeed = guardedDecoder(isRoutineFeed, "routine feed response");
 
 export function decodeProviderApiKeyState(value: unknown): ProviderApiKeyState {
@@ -163,7 +188,8 @@ export function decodeHostProviderAccountsFromMain(value: unknown): HostProvider
   if (!Array.isArray(value.pools)) throw invalid();
   const pools = value.pools.map((row: unknown) => {
     if (!isDynamicRecord(row) || !isAgentProvider(row.provider) || !isProviderAccountPool(row.pool)) throw invalid();
-    return { provider: row.provider, pool: { leftOut: row.pool.leftOut, inUse: row.pool.inUse } };
+    const { leftOut, inUse, strategy } = row.pool;
+    return { provider: row.provider, pool: { leftOut, inUse, ...(strategy ? { strategy } : {}) } };
   });
   return { providers, pools, agents };
 }
@@ -217,6 +243,12 @@ export function decodeMemories(value: unknown): AgentMemory[] {
   return value;
 }
 
+export function decodeArchivedMemories(value: unknown): ArchivedAgentMemory[] {
+  if (!Array.isArray(value) || !value.every(isArchivedAgentMemory))
+    throw new Error("Invalid archived agent memories response.");
+  return value;
+}
+
 export function decodeSidebarLayout(value: unknown): SidebarLayoutSnapshot {
   if (!isSidebarLayoutSnapshot(value)) throw new Error("Invalid sidebar layout response.");
   return value;
@@ -243,6 +275,27 @@ export function decodeMemorySelection(value: unknown): AgentMemorySelectionState
 export function decodeOptionalMemorySelection(value: unknown): AgentMemorySelectionState | null {
   return value === null ? null : decodeMemorySelection(value);
 }
+
+export function decodeMeetModelSettingsFromMain(value: unknown): MeetModelSettings {
+  const { modelId, defaultModelId, available, serverModelName } = decodeRecord(value, "meeting speech models");
+  if (
+    !isMeetModelId(modelId) ||
+    !isMeetModelId(defaultModelId) ||
+    !Array.isArray(available) ||
+    available.length > VOICE_MODEL_IDS.length + 1 ||
+    !available.every(isMeetModelId) ||
+    new Set(available).size !== available.length ||
+    (serverModelName !== null &&
+      (typeof serverModelName !== "string" ||
+        serverModelName.length > 128 ||
+        !serverModelName.trim() ||
+        /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(serverModelName))) ||
+    available.filter((id) => !isVoiceModelId(id)).length !== (serverModelName === null ? 0 : 1)
+  )
+    throw new Error("Invalid meeting speech model response.");
+  return { modelId, defaultModelId, available, serverModelName };
+}
+
 export function decodeAgentSessionSettingsFromMain(value: unknown): AgentSessionSettings {
   if (!isAgentSessionSettings(value)) throw new Error("Invalid session settings response.");
   return value;
@@ -255,6 +308,31 @@ export function decodeHiddenAgentsFromMain(value: unknown): HiddenAgentsSnapshot
 
 export function decodeSidebarPinsFromMain(value: unknown): SidebarPinsSnapshot {
   if (!isSidebarPinsSnapshot(value)) throw new Error("Invalid pinned chats response.");
+  return value;
+}
+
+export function decodeNotificationRulesFromMain(value: unknown): NotificationRules {
+  if (!isNotificationRules(value)) throw new Error("Invalid notification rules response.");
+  return value;
+}
+
+export function decodeFollowUpServerStatusFromMain(value: unknown): FollowUpServerStatus {
+  if (!isFollowUpServerStatus(value)) throw new Error("Invalid follow-up server status.");
+  return value;
+}
+
+export function decodeFollowUpStatusFromMain(value: unknown): FollowUpStatus {
+  if (!isFollowUpStatus(value)) throw new Error("Invalid follow-up status.");
+  return value;
+}
+
+export function decodeAssistanceFromMain(value: unknown): AssistanceSnapshot {
+  if (!isAssistanceSnapshot(value)) throw new Error("Invalid proactive assistance response.");
+  return value;
+}
+
+export function decodeFollowUpsFromMain(value: unknown): FollowUpSnapshot {
+  if (!isFollowUpSnapshot(value)) throw new Error("Invalid follow-ups response.");
   return value;
 }
 

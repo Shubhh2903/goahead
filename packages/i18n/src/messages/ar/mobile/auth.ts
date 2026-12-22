@@ -18,14 +18,9 @@ export const messages = {
   "mobile.auth.scanner.keepCentered": "أبقِ رمز QR في وسط الإطار.",
   "mobile.auth.scanner.connectFallback": "تعذّر على GoAhead ربط هذا الهاتف.",
   "mobile.auth.scanner.cameraFailed": "تعذّر تشغيل الكاميرا. أعد المحاولة.",
-  "mobile.auth.camera.title": "يلزم الوصول إلى الكاميرا",
   "mobile.auth.camera.pairingReason":
     "يستخدم GoAhead الكاميرا فقط لمسح رمز QR لمرة واحدة الظاهر في تطبيق الحاسوب المكتبي.",
   "mobile.auth.camera.invitationReason": "يستخدم GoAhead الكاميرا فقط لمسح رمز QR للدعوة.",
-  "mobile.auth.camera.blocked":
-    "الوصول إلى الكاميرا محظور. فعّله لـ GoAhead في إعدادات الجهاز، ثم ارجع إلى هنا لمسح الرمز.",
-  "mobile.auth.camera.allow": "السماح بالوصول إلى الكاميرا",
-  "mobile.auth.camera.openSettings": "فتح الإعدادات",
   "mobile.auth.signIn.title": "وكلاؤك، في أي مكان.",
   "mobile.auth.signIn.subtitle": "اتصل بـ GoAhead على حاسوبك.",
   "mobile.auth.signIn.helpTitle": "أين رمز QR؟",

@@ -539,9 +539,6 @@ export const messages = {
   "settings.profile.sessions.disconnectConfirm.description":
     "Este dispositivo cierra la sesión de tu cuenta. Debe volver a iniciar sesión para conectarse.",
   "settings.updates.title": "Actualizaciones de GoAhead",
-  "settings.updates.track.title": "Canal de actualizaciones",
-  "settings.updates.track.description": "El canal estable recibe versiones probadas de GoAhead.",
-  "settings.updates.track.stable": "Estable",
   "settings.updates.version": "Versión {version}",
   "settings.updates.versionUnknown": "Desconocida",
   "settings.updates.followsStable": "Las actualizaciones siguen el canal estable.",
@@ -694,8 +691,6 @@ export const messages = {
   "settings.voice.language.description": "El idioma que hablas. Automático lo detecta a partir de la grabación.",
   "settings.voice.language.modelLanguages":
     "El idioma que hablas. Este modelo solo conoce estos idiomas y no detecta el idioma por sí mismo.",
-  "settings.voice.language.modelDetects":
-    "Parakeet detecta el idioma hablado por sí mismo. Para fijar un idioma, usa Whisper, Cohere o ElevenLabs.",
   "settings.voice.language.englishOnly":
     "Bark solo reconoce inglés. Para fijar un idioma, usa Whisper, Cohere o ElevenLabs.",
   "settings.voice.language.parakeetUnifiedEnglishOnly":

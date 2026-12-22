@@ -8,7 +8,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { afterEach, describe, expect, it } from "vitest";
 import { runCauseEffect } from "./effect-boundary";
 import { OpenBotDatabase } from "./openbot-database";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 // Migration 32 (upstream OpenBot migration 28) and the lineage guard. Failure modes, one test each:
 // - an upgrade from a shipped schema (31, 28, 27, and 8 to 26) loses or changes a row;
@@ -23,7 +23,7 @@ import { migrateOpenBotDatabase } from "./openbot-database-schema";
 // - a database that upstream OpenBot wrote is migrated as a GoAhead database;
 // - the lineage guard stops a real GoAhead database.
 
-const LATEST = 74;
+const LATEST = LATEST_SCHEMA_VERSION;
 const STAMP = "2026-10-01T07:00:00.000Z";
 
 const roots: string[] = [];
@@ -227,6 +227,12 @@ const MISSED_RUN_COLUMNS = new Set([
   "group_id",
   "group_start",
   "turn_rank",
+  "check_script",
+  "ends_at",
+  "ended_at",
+  "end_reason",
+  "archived_at",
+  "last_used_at",
 ]);
 
 function withoutMissedRunColumns(row: Record<string, SQLOutputValue>): Record<string, SQLOutputValue> {
@@ -500,16 +506,18 @@ function upstreamDatabaseAt(version: number, path = ":memory:"): DatabaseSync {
 }
 
 describe("lineage guard", () => {
-  // 35 is above the latest GoAhead version: the person must see the lineage error, not the downgrade error.
-  it.each([28, 29, 31, 33, 35])("stops on an upstream OpenBot database at v%i and changes nothing", (version) => {
-    const db = upstreamDatabaseAt(version);
-    const before = allRows(db);
-    const beforeSchema = schema(db);
+  it.each([28, 29, 31, 33, 35, 87, LATEST + 1])(
+    "stops on an upstream OpenBot database at v%i and changes nothing",
+    (version) => {
+      const db = upstreamDatabaseAt(version);
+      const before = allRows(db);
+      const beforeSchema = schema(db);
 
-    expect(() => migrateOpenBotDatabase(db)).toThrow(sourceText("error.storage.upstreamDatabase"));
-    expect(allRows(db)).toEqual(before);
-    expect(schema(db)).toEqual(beforeSchema);
-  });
+      expect(() => migrateOpenBotDatabase(db)).toThrow(sourceText("error.storage.upstreamDatabase"));
+      expect(allRows(db)).toEqual(before);
+      expect(schema(db)).toEqual(beforeSchema);
+    },
+  );
 
   it("stops at startup on an upstream OpenBot file and leaves it unchanged", async () => {
     const root = await tempRoot();

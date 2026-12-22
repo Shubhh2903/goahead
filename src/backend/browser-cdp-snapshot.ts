@@ -1,7 +1,7 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { BrowserElement, BrowserSnapshot, BrowserTarget } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
-import { Effect } from "effect";
+import { Effect, Fiber, Option } from "effect";
 import {
   assertBeforeDeadline,
   automationContextId,
@@ -33,7 +33,44 @@ const MAX_CANDIDATE_PEERS = 500;
 const MAX_SNAPSHOT_ELEMENT_VALUE = 2_000;
 const MAX_FRAME_DOCUMENTS = 12;
 const MAX_SERIALIZED_SNAPSHOT_BYTES = 128 * 1024;
+export const SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE =
+  "The page is too large to list all of its elements in time, so this element list is incomplete. To use an element that is not in the list, use a css target, or read the part of the page that you need with evaluate.";
 type HiddenSubtreeRule = "strict" | "drawn" | "drawn-usable";
+type SnapshotPassKind = "strict" | "drawn" | "hidden-overlays";
+const HIDDEN_OVERLAY_TEXT_LABEL = "Dialog marked aria-hidden:";
+const HIDDEN_OVERLAY_STATE = "aria-hidden:true";
+
+const HIDDEN_OVERLAY_ROOTS = `(() => {
+  const selector = '[role~="dialog" i], [role~="alertdialog" i], [aria-modal="true" i], dialog[open]';
+  let found;
+  try { found = document.querySelectorAll(selector + ', [popover]:popover-open'); } catch { found = document.querySelectorAll(selector); }
+  const view = document.defaultView;
+  const width = view?.innerWidth ?? 0;
+  const height = view?.innerHeight ?? 0;
+  const overlays = [];
+  for (const node of found) {
+    if (overlays.some(overlay => overlay.contains(node))) continue;
+    if (!node.closest('[aria-hidden="true" i]') || node.closest('[inert]')) continue;
+    if (typeof node.checkVisibility === 'function' && !node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    const box = [...node.getClientRects()].find(rect => rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0 && rect.top < height && rect.left < width);
+    if (!box) continue;
+    const left = Math.max(box.left, 0);
+    const top = Math.max(box.top, 0);
+    const spanX = Math.min(box.right, width) - left;
+    const spanY = Math.min(box.bottom, height) - top;
+    const points = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
+    const onTop = points.some(([x, y]) => {
+      const hit = document.elementFromPoint(left + spanX * x, top + spanY * y);
+      return !!hit && node.contains(hit);
+    });
+    if (onTop) overlays.push(node);
+  }
+  return overlays;
+})()`;
+
+function passRoots(pass: SnapshotPassKind): string {
+  return pass === "hidden-overlays" ? HIDDEN_OVERLAY_ROOTS : "[document]";
+}
 
 const SVG_RESOURCE_TAGS = [
   "clipPath",
@@ -95,6 +132,7 @@ export interface TargetRecord {
   visibleText: string;
   drawnOnly?: true;
   ownFrame?: true;
+  unchangedSince?: number;
 }
 
 export interface SnapshotTarget {
@@ -117,10 +155,30 @@ export const collectBoundedSnapshot = Effect.fn("Browser.collectBoundedSnapshot"
   revision: number,
   includeText: boolean,
   deadline?: number,
+  controlDeadline?: number,
 ) {
-  const strict = yield* collectSnapshotPass(send, captures, revision, includeText, false, deadline);
-  if (!includeText || strict.elements.length > 0 || strict.text) return { ...strict, fallback: false };
-  return { ...(yield* collectSnapshotPass(send, captures, revision, includeText, true, deadline)), fallback: true };
+  const strict = yield* collectSnapshotPass(send, captures, revision, includeText, false, deadline, controlDeadline);
+  if (!includeText || strict.controlsIncomplete || strict.hasPageContent) return { ...strict, fallback: false };
+  return {
+    ...(yield* collectSnapshotPass(send, captures, revision, includeText, true, deadline, controlDeadline)),
+    fallback: true,
+  };
+});
+
+const withinControlBudget = Effect.fn("Browser.withinControlBudget")(function* <A, E>(
+  collect: Effect.Effect<A, E>,
+  controlDeadline: number | undefined,
+) {
+  if (controlDeadline === undefined) return Option.some(yield* collect);
+  const remaining = controlDeadline - Date.now();
+  if (remaining <= 0) return Option.none<A>();
+  const collecting = yield* Effect.forkDetach(collect, { startImmediately: true });
+  const collected = yield* Fiber.join(collecting).pipe(
+    Effect.timeoutOption(remaining),
+    Effect.onInterrupt(() => Effect.sync(() => collecting.interruptUnsafe())),
+  );
+  if (Option.isNone(collected)) collecting.interruptUnsafe();
+  return collected;
 });
 
 const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
@@ -130,6 +188,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
   includeText: boolean,
   drawnOnly: boolean,
   deadline?: number,
+  controlDeadline?: number,
 ) {
   const targets = new Map<string, TargetRecord>();
   const elements: BrowserElement[] = [];
@@ -139,6 +198,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
   let hasFrame = captures.length > 1;
   let hasRoot = true;
   let truncated = false;
+  let controlsIncomplete = false;
   const documents: Array<{ capture: SnapshotTarget; contextId?: number }> = [];
   let frameBudget = MAX_FRAME_DOCUMENTS;
   for (const capture of captures) {
@@ -149,80 +209,97 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
     frameBudget -= frames.length;
     documents.push(...frames.map((contextId) => ({ capture, contextId })));
   }
+  let hasPageContent = false;
+  const passes: SnapshotPassKind[] = drawnOnly ? ["drawn"] : ["hidden-overlays", "strict"];
   for (const { capture, contextId } of documents) {
-    yield* browserSync(() => assertBeforeDeadline(deadline));
-    if (includeText) {
-      const remainingText = Math.max(0, MAX_SNAPSHOT_TEXT - textLength);
-      const summary = yield* collectPageSummaryEffect(
-        send,
-        capture.sessionId,
-        remainingText,
-        drawnOnly,
-        contextId,
-      ).pipe(Effect.catch(() => Effect.succeed(null)));
-      if (summary) {
-        if (summary.text) {
-          textParts.push(summary.text);
-          textLength += summary.text.length;
+    for (const pass of passes) {
+      yield* browserSync(() => assertBeforeDeadline(deadline));
+      const overlayPass = pass === "hidden-overlays";
+      let hasOverlays = true;
+      if (includeText) {
+        const label = overlayPass ? `${HIDDEN_OVERLAY_TEXT_LABEL} ` : "";
+        const remainingText = Math.max(0, MAX_SNAPSHOT_TEXT - textLength - label.length);
+        const summary = yield* collectPageSummaryEffect(send, capture.sessionId, remainingText, pass, contextId).pipe(
+          Effect.catch(() => Effect.succeed(null)),
+        );
+        if (summary) {
+          if (summary.text) {
+            textParts.push(`${label}${summary.text}`);
+            textLength += label.length + summary.text.length;
+            if (!overlayPass) hasPageContent = true;
+          }
+          truncated ||= summary.truncated;
+          hasVisualSurface ||= summary.hasVisualSurface;
+          hasFrame ||= summary.hasFrame;
+          hasOverlays = summary.roots > 0;
+          if (!overlayPass && !capture.sessionId && contextId === undefined) hasRoot = summary.hasRoot;
         }
-        truncated ||= summary.truncated;
-        hasVisualSurface ||= summary.hasVisualSurface;
-        hasFrame ||= summary.hasFrame;
-        if (!capture.sessionId && contextId === undefined) hasRoot = summary.hasRoot;
+      }
+      const remainingElements = MAX_SNAPSHOT_ELEMENTS - elements.length;
+      if (remainingElements <= 0 || !hasOverlays) continue;
+      const collected = yield* withinControlBudget(
+        (capture.sessionId || contextId !== undefined) && deadline === undefined
+          ? collectActionableNodesEffect(send, capture, remainingElements, pass, undefined, contextId).pipe(
+              Effect.catch(() => Effect.succeed([])),
+            )
+          : collectActionableNodesEffect(send, capture, remainingElements, pass, deadline, contextId),
+        controlDeadline,
+      );
+      if (Option.isNone(collected)) {
+        controlsIncomplete = true;
+        break;
+      }
+      if (!overlayPass && collected.value.length > 0) hasPageContent = true;
+      for (const candidate of collected.value) {
+        const properties = Array.isArray(candidate.ax.properties) ? candidate.ax.properties.filter(isRecord) : [];
+        const states = properties
+          .filter((property) =>
+            ["checked", "disabled", "expanded", "focused", "pressed", "readonly", "required", "selected"].includes(
+              stringValue(property.name),
+            ),
+          )
+          .map((property) => `${stringValue(property.name)}:${axValue(property.value)}`);
+        if (overlayPass) states.push(HIDDEN_OVERLAY_STATE);
+        const frameId = stringValue(candidate.node.frameId) || capture.targetId || "";
+        const ref = `${revision}:${capture.targetId ?? "main"}:${candidate.backendNodeId}`;
+        const element: BrowserElement = {
+          ref,
+          role: candidate.role,
+          name: candidate.name,
+          description: axValue(candidate.ax.description).slice(0, 500),
+          tag: (stringValue(candidate.node.localName) || stringValue(candidate.node.nodeName)).toLowerCase(),
+          value: (candidate.rangeValue ?? axValue(candidate.ax.value)).slice(0, MAX_SNAPSHOT_ELEMENT_VALUE) || null,
+          states,
+          disabled: states.includes("disabled:true"),
+          bounds: null,
+          frame: frameId ? { id: frameId, url: redactedMetadataUrl(capture.url) } : null,
+        };
+        elements.push(element);
+        targets.set(ref, {
+          backendNodeId: candidate.backendNodeId,
+          ...(capture.targetId === undefined ? {} : { targetId: capture.targetId }),
+          element,
+          visibleText: candidate.visibleText,
+          ...(pass === "strict" ? {} : { drawnOnly: true as const }),
+          ...(contextId === undefined ? {} : { ownFrame: true as const }),
+        });
+        if (elements.length >= MAX_SNAPSHOT_ELEMENTS) break;
       }
     }
-    const remainingElements = MAX_SNAPSHOT_ELEMENTS - elements.length;
-    if (remainingElements <= 0) continue;
-    const candidates =
-      (capture.sessionId || contextId !== undefined) && deadline === undefined
-        ? yield* collectActionableNodesEffect(send, capture, remainingElements, drawnOnly, undefined, contextId).pipe(
-            Effect.catch(() => Effect.succeed([])),
-          )
-        : yield* collectActionableNodesEffect(send, capture, remainingElements, drawnOnly, deadline, contextId);
-    for (const candidate of candidates) {
-      const properties = Array.isArray(candidate.ax.properties) ? candidate.ax.properties.filter(isRecord) : [];
-      const states = properties
-        .filter((property) =>
-          ["checked", "disabled", "expanded", "focused", "pressed", "readonly", "required", "selected"].includes(
-            stringValue(property.name),
-          ),
-        )
-        .map((property) => `${stringValue(property.name)}:${axValue(property.value)}`);
-      const frameId = stringValue(candidate.node.frameId) || capture.targetId || "";
-      const ref = `${revision}:${capture.targetId ?? "main"}:${candidate.backendNodeId}`;
-      const element: BrowserElement = {
-        ref,
-        role: candidate.role,
-        name: candidate.name,
-        description: axValue(candidate.ax.description).slice(0, 500),
-        tag: (stringValue(candidate.node.localName) || stringValue(candidate.node.nodeName)).toLowerCase(),
-        value: axValue(candidate.ax.value).slice(0, MAX_SNAPSHOT_ELEMENT_VALUE) || null,
-        states,
-        disabled: states.includes("disabled:true"),
-        bounds: null,
-        frame: frameId ? { id: frameId, url: redactedMetadataUrl(capture.url) } : null,
-      };
-      elements.push(element);
-      targets.set(ref, {
-        backendNodeId: candidate.backendNodeId,
-        ...(capture.targetId === undefined ? {} : { targetId: capture.targetId }),
-        element,
-        visibleText: candidate.visibleText,
-        ...(drawnOnly ? { drawnOnly: true as const } : {}),
-        ...(contextId === undefined ? {} : { ownFrame: true as const }),
-      });
-      if (elements.length >= MAX_SNAPSHOT_ELEMENTS) break;
-    }
+    if (controlsIncomplete) break;
   }
   const text = textParts.join(" ").replace(/\s+/g, " ").trim();
   return {
     targets,
     elements,
     text: text.slice(0, MAX_SNAPSHOT_TEXT),
-    truncated: truncated || text.length > MAX_SNAPSHOT_TEXT || elements.length >= MAX_SNAPSHOT_ELEMENTS,
+    truncated:
+      truncated || controlsIncomplete || text.length > MAX_SNAPSHOT_TEXT || elements.length >= MAX_SNAPSHOT_ELEMENTS,
+    controlsIncomplete,
     hasVisualSurface,
     hasFrame,
     hasRoot,
+    hasPageContent,
   };
 });
 
@@ -262,7 +339,7 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
   send: SendCommand,
   sessionId: string | undefined,
   maxText: number,
-  drawnOnly: boolean,
+  pass: SnapshotPassKind,
   frameContextId?: number,
 ) {
   const contextId = frameContextId ?? (yield* automationContextId(send, sessionId));
@@ -272,7 +349,8 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
       expression: `(() => {
         const maxNodes = ${MAX_SNAPSHOT_SCANNED_NODES};
         const maxText = ${maxText};
-        const roots = [document];
+        const roots = ${passRoots(pass)};
+        const rootCount = roots.length;
         const seen = new Set();
         const inView = { parts: [], chars: 0 };
         const outside = { parts: [], chars: 0 };
@@ -290,7 +368,7 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
           const root = roots.shift();
           if (!root || seen.has(root)) continue;
           seen.add(root);
-          const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, ${skipHiddenSubtrees(drawnOnly ? "drawn" : "strict")});
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, ${skipHiddenSubtrees(pass === "strict" ? "strict" : "drawn")});
           let node;
           while ((node = walker.nextNode()) && scanned < maxNodes) {
             scanned++;
@@ -332,7 +410,7 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
         if (scanned >= maxNodes) truncated = true;
         const text = [...inView.parts, ...outside.parts].join(' ');
         if (text.length > maxText) truncated = true;
-        return { text: text.slice(0, maxText), truncated, hasVisualSurface, hasFrame, hasRoot: document.documentElement !== null };
+        return { text: text.slice(0, maxText), truncated, hasVisualSurface, hasFrame, hasRoot: document.documentElement !== null, roots: rootCount };
       })()`,
       contextId,
       returnByValue: true,
@@ -346,6 +424,7 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
     hasVisualSurface: value?.hasVisualSurface === true,
     hasFrame: value?.hasFrame === true,
     hasRoot: value?.hasRoot !== false,
+    roots: numberValue(value?.roots),
   };
 });
 
@@ -601,9 +680,11 @@ export const visibleTextObjectMatches = Effect.fn("Browser.visibleTextObjectMatc
   target: Extract<BrowserTarget, { kind: "text" }>,
   deadline?: number,
   limit = MAX_TARGET_CANDIDATES,
+  plainText = false,
 ) {
   yield* browserSync(() => assertBeforeDeadline(deadline));
   const contextId = yield* automationContextId(send, capture.sessionId);
+  const collectLimit = plainText ? MAX_SNAPSHOT_CANDIDATES : limit;
   const collection = yield* send(
     "Runtime.evaluate",
     {
@@ -611,6 +692,7 @@ export const visibleTextObjectMatches = Effect.fn("Browser.visibleTextObjectMatc
         const roles = new Set(${JSON.stringify([...ACTIONABLE_ROLES])});
         const needle = ${JSON.stringify(target.text.trim().toLocaleLowerCase())};
         const exact = ${target.exact === true};
+        const plainText = ${plainText};
         const roots = [document];
         const seenRoots = new Set();
         const matches = [];
@@ -625,7 +707,33 @@ export const visibleTextObjectMatches = Effect.fn("Browser.visibleTextObjectMatc
           if (!semantic && !roles.has(explicitRole)) return false;
           return node.getClientRects().length > 0;
         };
-        while (roots.length && matches.length < ${limit}) {
+        const ownText = node => [...node.childNodes]
+          .filter(child => child.nodeType === 3)
+          .map(child => child.nodeValue)
+          .join('')
+          .replace(/\\s+/g, ' ')
+          .trim()
+          .toLocaleLowerCase();
+        const matchesNeedle = node => {
+          if (plainText) return node.nodeType === 1 && ownText(node) === needle && node.getClientRects().length > 0;
+          if (!isCandidate(node)) return false;
+          const value = String(node.innerText ?? node.textContent ?? '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase();
+          return exact ? value === needle : value.includes(needle);
+        };
+        const isOnTop = node => {
+          const rect = [...node.getClientRects()].find(box => box.width > 0 && box.height > 0);
+          if (!rect) return false;
+          const root = node.getRootNode();
+          const surface = typeof root.elementFromPoint === 'function' ? root : node.ownerDocument;
+          const hit = surface.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          return !!hit && (hit === node || node.contains(hit));
+        };
+        const hasPointer = node => node.ownerDocument.defaultView?.getComputedStyle(node).cursor === 'pointer';
+        const prefer = (list, test) => {
+          const kept = list.filter(test);
+          return kept.length ? kept : list;
+        };
+        while (roots.length && matches.length < ${collectLimit}) {
           if (scanned >= ${MAX_SNAPSHOT_SCANNED_NODES}) {
             truncated = true;
             break;
@@ -634,7 +742,7 @@ export const visibleTextObjectMatches = Effect.fn("Browser.visibleTextObjectMatc
           if (!root || seenRoots.has(root)) continue;
           seenRoots.add(root);
           const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, ${SKIP_HIDDEN_SUBTREES});
-          while (matches.length < ${limit}) {
+          while (matches.length < ${collectLimit}) {
             const node = walker.nextNode();
             if (!node) break;
             if (scanned >= ${MAX_SNAPSHOT_SCANNED_NODES}) {
@@ -646,14 +754,14 @@ export const visibleTextObjectMatches = Effect.fn("Browser.visibleTextObjectMatc
             if (node.localName === 'iframe' || node.localName === 'frame') {
               try { if (node.contentDocument) roots.push(node.contentDocument); } catch {}
             }
-            if (!isCandidate(node)) continue;
-            const value = String(node.innerText ?? node.textContent ?? '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase();
-            if (exact ? value === needle : value.includes(needle)) matches.push(node);
+            if (matchesNeedle(node)) matches.push(node);
           }
           if (truncated) break;
         }
         if (truncated && matches.length < 2) throw new Error('Semantic target uniqueness scan exceeded the safe node limit.');
-        return matches;
+        if (!plainText) return matches;
+        const ranked = matches.length < ${collectLimit} ? prefer(prefer(matches, hasPointer), isOnTop) : matches;
+        return ranked.slice(0, ${limit});
       })()`,
       contextId,
       returnByValue: false,
@@ -767,10 +875,11 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
   send: SendCommand,
   capture: SnapshotTarget,
   limit: number,
-  drawnOnly: boolean,
+  pass: SnapshotPassKind,
   deadline?: number,
   frameContextId?: number,
 ) {
+  const drawnOnly = pass !== "strict";
   yield* browserSync(() => assertBeforeDeadline(deadline));
   yield* Effect.all([send("DOM.enable", {}, capture.sessionId), send("Accessibility.enable", {}, capture.sessionId)], {
     concurrency: "unbounded",
@@ -784,12 +893,13 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
     role: string;
     name: string;
     visibleText: string;
+    rangeValue: string | null;
   }> = [];
   const batchSize = MAX_SNAPSHOT_ELEMENTS;
   const collection = yield* send(
     "Runtime.evaluate",
     {
-      expression: actionableNodesExpression(MAX_SNAPSHOT_CANDIDATES, drawnOnly ? "drawn-usable" : "strict"),
+      expression: actionableNodesExpression(MAX_SNAPSHOT_CANDIDATES, drawnOnly ? "drawn-usable" : "strict", pass),
       contextId,
       returnByValue: false,
     },
@@ -820,7 +930,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
       const resolved = yield* Effect.all(
         batch.map((objectId) =>
           Effect.gen(function* () {
-            const [description, partialAxTree, visibleTextResult] = yield* Effect.all(
+            const [description, partialAxTree, pageReadResult] = yield* Effect.all(
               [
                 send("DOM.describeNode", { objectId, depth: 0 }, capture.sessionId),
                 send("Accessibility.getPartialAXTree", { objectId, fetchRelatives: false }, capture.sessionId),
@@ -828,8 +938,11 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
                   "Runtime.callFunctionOn",
                   {
                     objectId,
-                    functionDeclaration:
-                      "function() { return String(this.innerText ?? this.textContent ?? '').replace(/\\s+/g, ' ').trim().slice(0, 500); }",
+                    functionDeclaration: `function() {
+                      const text = String(this.innerText ?? this.textContent ?? '').replace(/\\s+/g, ' ').trim().slice(0, 500);
+                      const rangeInput = this.localName === 'input' && (this.type === 'number' || this.type === 'range');
+                      return { text, rangeValue: rangeInput ? String(this.value) : null };
+                    }`,
                     returnByValue: true,
                   },
                   capture.sessionId,
@@ -844,10 +957,12 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
             const ax =
               axNodes.find((candidate) => numberValue(candidate.backendDOMNodeId) === backendNodeId) ?? axNodes[0];
             if (!drawnOnly && (!ax || ax.ignored === true)) return null;
-            const visibleText = stringValue(recordValue(visibleTextResult.result)?.value);
+            const pageRead = recordValue(recordValue(pageReadResult.result)?.value);
+            const visibleText = stringValue(pageRead?.text);
+            const rangeValue = isString(pageRead?.rangeValue) ? pageRead.rangeValue : null;
             const { role, name } = controlIdentity(node, ax, visibleText);
             if (!ACTIONABLE_ROLES.has(role)) return null;
-            return { backendNodeId, node, ax: ax ?? {}, role, name, visibleText };
+            return { backendNodeId, node, ax: ax ?? {}, role, name, visibleText, rangeValue };
           }),
         ),
         { concurrency: "unbounded" },
@@ -871,10 +986,10 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
   return results;
 });
 
-function actionableNodesExpression(limit: number, rule: HiddenSubtreeRule): string {
+function actionableNodesExpression(limit: number, rule: HiddenSubtreeRule, pass: SnapshotPassKind): string {
   return `(() => {
     const roles = new Set(${JSON.stringify([...ACTIONABLE_ROLES])});
-    const roots = [document];
+    const roots = ${passRoots(pass)};
     const seenRoots = new Set();
     const inView = [];
     const outside = [];

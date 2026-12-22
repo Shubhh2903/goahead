@@ -154,7 +154,6 @@ export const messages = {
   "error.backend.draftAttachmentLimit": "Оставьте не более {limit} вложений в черновике.",
   "error.backend.recipientRequired": "Нужен хотя бы один получатель.",
   "error.backend.recipientLimit": "В сообщении может быть не более {limit} получателей.",
-  "error.backend.attachmentDraftGone": "Черновика вложения больше нет: {id}",
   "error.backend.attachmentInQueueEdit": "Вложение относится к изменению очереди.",
   "error.backend.messageEmpty": "Сообщение не может быть пустым.",
   "error.backend.attachLimit": "Прикрепите не более {limit} файлов.",
@@ -321,8 +320,6 @@ export const messages = {
     "GoAhead не смог запустить локальное подключение для входа на этот сервер. Перезапустите GoAhead и повторите попытку.",
   "error.backend.mcpOAuthSignInNeeded":
     "Вход на этот MCP-сервер завершён. Пользователю нужно снова войти на него в GoAhead.",
-  "error.backend.mcpOAuthRenewalFailed":
-    "GoAhead не смог сейчас обновить вход на этот MCP-сервер. Вход сохранён, следующий запрос попробует снова. Если ошибка повторяется, пользователь может выйти из сервера в GoAhead и войти снова.",
   "error.backend.mcpServerUnreachable": "GoAhead не смог связаться с сервером. Проверьте URL и сеть.",
   "error.backend.mcpLocalServerOff":
     "На этом компьютере по адресу {address} не отвечает ни один сервер. Запустите сервер или включите его в приложении, которое его запускает, и повторите попытку.",

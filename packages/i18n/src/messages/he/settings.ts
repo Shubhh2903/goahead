@@ -518,9 +518,6 @@ export const messages = {
   "settings.profile.sessions.disconnectConfirm.description":
     "המכשיר הזה יתנתק מהחשבון שלך. כדי להתחבר, עליו להתחבר שוב.",
   "settings.updates.title": "עדכוני GoAhead",
-  "settings.updates.track.title": "מסלול עדכונים",
-  "settings.updates.track.description": "מסלול יציב מקבל גרסאות GoAhead שנבדקו.",
-  "settings.updates.track.stable": "יציב",
   "settings.updates.version": "גרסה {version}",
   "settings.updates.versionUnknown": "לא ידוע",
   "settings.updates.followsStable": "העדכונים עוקבים אחר המסלול היציב.",
@@ -668,8 +665,6 @@ export const messages = {
   "settings.voice.language.description": "השפה שבה מדברים. אוטומטי מזהה אותה מההקלטה.",
   "settings.voice.language.modelLanguages":
     "השפה שבה מדברים. המודל הזה מכיר רק את השפות האלה ואינו מזהה את השפה בעצמו.",
-  "settings.voice.language.modelDetects":
-    "Parakeet מזהה בעצמו את השפה המדוברת. כדי להגדיר שפה, יש להשתמש ב-Whisper, ב-Cohere או ב-ElevenLabs.",
   "settings.voice.language.englishOnly":
     "Bark מזהה אנגלית בלבד. כדי להגדיר שפה, יש להשתמש ב-Whisper, ב-Cohere או ב-ElevenLabs.",
   "settings.voice.language.parakeetUnifiedEnglishOnly":

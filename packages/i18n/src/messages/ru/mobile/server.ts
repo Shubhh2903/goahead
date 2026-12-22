@@ -118,19 +118,7 @@ export const messages = {
   "mobile.server.hosted.intro.title": "Ваши агенты всегда на связи",
   "mobile.server.hosted.intro.description":
     "Облачный сервер выполняет ваших агентов и регулярные задачи, когда компьютер выключен. GoAhead настраивает его и поддерживает в рабочем состоянии.",
-  "mobile.server.hosted.planFacts": "{members} · {storage} · {sites} · {speed}",
-  "mobile.server.hosted.steps.title": "Добавьте его на компьютере",
-  "mobile.server.hosted.steps.open": "Откройте GoAhead на компьютере.",
-  "mobile.server.hosted.steps.settings": "Перейдите в «Настройки» → «Облачные серверы».",
-  "mobile.server.hosted.steps.add": "Выберите «Добавить сервер» и тариф.",
-  "mobile.server.hosted.plansToggle": "Что входит в каждый тариф",
-  "mobile.server.hosted.computer.add": "Добавить облачный сервер",
-  "mobile.server.hosted.computer.addHint":
-    "В GoAhead откройте «Настройки» → «Облачные серверы» и выберите «Добавить сервер».",
-  "mobile.server.hosted.computer.change": "Сменить тариф",
-  "mobile.server.hosted.computer.changeHint": "В GoAhead откройте «Настройки» → «Оплата».",
   "mobile.server.hosted.yourServers": "Ваши серверы",
-  "mobile.server.hosted.currentPlan": "Ваш тариф",
   "mobile.server.hosted.soldOut": "Распродано",
   "mobile.server.hosted.serverPlan": "{plan} · {interval}",
   "mobile.server.hosted.serverPlanEnds": "{plan} · {interval} · Заканчивается {date}",
@@ -229,15 +217,8 @@ export const messages = {
   "mobile.server.routines.status.failed": "Ошибка",
   "mobile.server.routines.status.completed": "Завершена",
   "mobile.server.threads.unsupported": "Этот хост не поддерживает ветки. Обновите GoAhead на хосте.",
-  "mobile.server.threads.ask": "Что нужно сделать?",
-  "mobile.server.threads.chooseAgent": "Начать ветку с",
   "mobile.server.threads.agentLabel": "Начать ветку с {name}",
-  "mobile.server.threads.start": "Начать ветку",
   "mobile.server.threads.section.needsYou": "Ждёт вас",
-  "mobile.server.threads.section.working": "Работает",
-  "mobile.server.threads.section.waiting": "Ожидает",
-  "mobile.server.threads.section.unread": "Непрочитанные",
-  "mobile.server.threads.section.read": "Прочитанные",
   "mobile.server.threads.section.closed": "В архиве",
   "mobile.server.threads.showAll": { one: "Показать все ({count})", other: "Показать все ({count})" },
   "mobile.server.drawer.threadsUnread": {
@@ -370,11 +351,8 @@ export const messages = {
     many: "{count} из {limit} участников",
     other: "{count} из {limit} участников",
   },
-  "mobile.server.members.loadFailed": "Не удалось загрузить участников. Обновите экран и повторите попытку.",
   "mobile.server.members.empty": "Участников нет.",
   "mobile.server.members.loading": "Загрузка участников…",
-  "mobile.server.members.invitationsLoadFailed":
-    "Не удалось загрузить приглашения. Обновите экран и повторите попытку.",
   "mobile.server.members.permanentInviteRow": "{role} · Без срока · Присоединений: {uses} · Нажмите, чтобы отозвать",
   "mobile.server.members.inviteRow": "{role} · Нажмите, чтобы отозвать",
   "mobile.server.members.revokeTitle": "Отозвать приглашение?",
@@ -407,7 +385,6 @@ export const messages = {
   "mobile.server.storage.measuring": "Подсчёт…",
   "mobile.server.storage.measureAgain": "Пересчитать",
   "mobile.server.storage.loadFailed": "Не удалось подсчитать занятое место.",
-  "mobile.server.storage.retry": "Повторить",
   "mobile.server.storage.removedAgent": "Удалённый агент",
   "mobile.server.storage.chatCount": {
     one: "{count} чат",
@@ -478,7 +455,6 @@ export const messages = {
   "mobile.server.members.rowLabel": "{name}, {role}",
   "mobile.server.members.you": "{name} (вы)",
   "mobile.server.members.invited": "Приглашён",
-  "mobile.server.members.retry": "Повторить",
   "mobile.server.members.inviteNotAllowed": "Приглашать людей может только владелец или администратор.",
   "mobile.server.members.inviting": "Приглашение…",
   "mobile.server.members.newLink": "Новая ссылка",
@@ -494,7 +470,6 @@ export const messages = {
   "mobile.server.members.removeBody": "Доступ к {server} будет закрыт. Чтобы вернуться, понадобится новое приглашение.",
   "mobile.server.members.expires": "Истекает",
   "mobile.server.members.revokeInvitation": "Отозвать приглашение",
-  "mobile.server.settings.yourRole": "Ваша роль",
   "mobile.server.settings.memberCount": {
     one: "{count} из {limit}",
     few: "{count} из {limit}",
@@ -518,8 +493,6 @@ export const messages = {
   "mobile.server.settings.timezoneLoading": "Загрузка часового пояса…",
   "mobile.server.settings.timezoneLoadFailed": "Не удалось загрузить часовой пояс сервера.",
   "mobile.server.settings.timezoneSaveFailed": "Не удалось сохранить часовой пояс. Повторите попытку.",
-  "mobile.server.settings.timezoneUnavailable":
-    "Подключитесь к этому серверу как владелец или администратор, чтобы изменить его часовой пояс.",
   "mobile.server.settings.timezoneUnsupported":
     "Обновите GoAhead на этом сервере, чтобы изменить здесь его часовой пояс.",
   "mobile.server.settings.signalHomeAutomatic": "Автоматически",
@@ -527,8 +500,6 @@ export const messages = {
   "mobile.server.settings.signalHomeInUse": "Используется: {name}",
   "mobile.server.settings.signalHomeLoading": "Измерение серверов Signal…",
   "mobile.server.settings.signalHomeSaveFailed": "Не удалось сменить сервер Signal. Попробуйте ещё раз.",
-  "mobile.server.settings.signalHomeUnavailable":
-    "Подключитесь к этому серверу как владелец или администратор, чтобы сменить его сервер Signal.",
   "mobile.server.settings.signalHomeUnsupported":
     "Обновите GoAhead на этом сервере, чтобы сменить здесь его сервер Signal.",
   "mobile.server.settings.signalHomeDescription":
@@ -542,7 +513,6 @@ export const messages = {
   "mobile.server.settings.signalHomeNoAnswer": "Нет ответа",
   "mobile.server.settings.signalHomePlaceHelsinki1": "Хельсинки 1",
   "mobile.server.settings.signalHomePlaceHelsinki2": "Хельсинки 2",
-  "mobile.server.settings.signalHomePlaceSanJose": "Сан-Хосе",
   "mobile.server.settings.signalHomePlaceSydney": "Сидней",
   "mobile.server.settings.signalHomePlaceSingapore": "Сингапур",
   "mobile.server.settings.voiceModelDescription":
@@ -558,7 +528,6 @@ export const messages = {
   "mobile.server.settings.voiceModelDownload": "Скачать",
   "mobile.server.settings.voiceModelCancel": "Остановить",
   "mobile.server.settings.voiceModelRemove": "Удалить",
-  "mobile.server.settings.keySection": "Ключ сервера",
   "mobile.server.settings.keyChanged": "Последнее изменение",
   "mobile.server.settings.keyChange": "Сменить ключ",
   "mobile.server.settings.keyChanging": "Смена ключа…",
@@ -566,9 +535,6 @@ export const messages = {
   "mobile.server.settings.keyConfirmBody":
     "Сервер создаст новый ключ. Текущий и новый ключ оба подпишут изменение, поэтому связанные приложения останутся связанными и перейдут на новый ключ при следующем подключении. Ссылки Mobile Connect, созданные до изменения, перестанут работать. Сделайте это, если файл ключа сервера был скопирован или раскрыт.",
   "mobile.server.settings.keyConfirm": "Сменить",
-  "mobile.server.settings.keyDescription":
-    "Смените ключ, если файл ключа сервера был скопирован или раскрыт. Участники останутся связанными.",
-  "mobile.server.settings.keySigned": "Предыдущий и новый ключи подписали это изменение.",
   "mobile.server.settings.keyChangedNow":
     "Ключ сервера изменён. Приложения участников перейдут на новый ключ при следующем подключении.",
   "mobile.server.settings.keyFollowing":
@@ -614,8 +580,6 @@ export const messages = {
   "mobile.server.settings.personalitySaveFailed": "Не удалось сохранить стиль ответов. Повторите попытку.",
   "mobile.server.settings.personalityUnsupported":
     "Обновите GoAhead на этом сервере, чтобы изменить здесь его стиль ответов.",
-  "mobile.server.settings.agentsUnavailable":
-    "Подключитесь к этому серверу как владелец или администратор, чтобы изменить настройки агентов.",
   "mobile.server.route.browserProfiles": "Профили браузера",
   "mobile.server.browserProfiles.unavailable":
     "Управлять профилями браузера сервера в сети может только владелец или администратор.",
@@ -1367,8 +1331,6 @@ export const messages = {
   "mobile.server.providers.startsWith": "Новые агенты запускаются с {name}.",
   "mobile.server.providers.connectFirst": "Сначала подключите {name}.",
   "mobile.server.mcp.unsupported": "Обновите GoAhead на этом сервере, чтобы управлять его серверами MCP здесь.",
-  "mobile.server.mcp.unavailable":
-    "Подключитесь к этому серверу как владелец или администратор, чтобы управлять его серверами MCP.",
   "mobile.server.mcp.accessUnsupported":
     "Обновите GoAhead на этом сервере, чтобы выбирать, кто получает его серверы MCP.",
   "mobile.server.mcp.loading": "Загрузка серверов MCP…",
@@ -1452,8 +1414,6 @@ export const messages = {
   "mobile.server.mcp.access.hint":
     "Участник получает самый высокий уровень из «Все» и своих ролей. Владельцы, администраторы и тот, кто добавил сервер, всегда могут им управлять.",
   "mobile.server.mcp.access.loadFailed": "Не удалось загрузить, кто получает этот сервер MCP.",
-  "mobile.server.mcp.access.unavailable":
-    "Выбрать, кто получает этот сервер MCP, может только владелец или администратор сервера в сети.",
   "mobile.server.usage.agents": "Агенты",
   "mobile.server.usage.agentLine": "{tokens} токенов · {cost} · {percent}",
   "mobile.server.usage.noAgents": "За этот период использования агентами нет.",
@@ -1598,7 +1558,6 @@ export const messages = {
   "mobile.server.sites.empty": "На этом сервере пока нет размещённого сайта. Попросите агента опубликовать его.",
   "mobile.server.sites.loading": "Загрузка сайтов…",
   "mobile.server.sites.loadFailed": "Не удалось загрузить размещённые сайты.",
-  "mobile.server.sites.retry": "Повторить",
   "mobile.server.sites.expires": "Истекает {date}",
   "mobile.server.sites.blocked": "Заблокирован",
   "mobile.server.sites.unlinked": "Не привязан к серверу",
@@ -1613,20 +1572,16 @@ export const messages = {
   "mobile.server.roles.description":
     "Выберите агентов, которыми могут пользоваться участники. Владельцы и администраторы могут пользоваться всеми агентами.",
   "mobile.server.roles.unsupported": "Обновите GoAhead на этом сервере, чтобы управлять ролями.",
-  "mobile.server.roles.unavailable": "Управлять ролями может только владелец или администратор сервера в сети.",
   "mobile.server.roles.loading": "Загрузка ролей…",
   "mobile.server.roles.loadFailed": "Не удалось загрузить роли этого сервера.",
   "mobile.server.roles.saveFailed": "Не удалось сохранить роли. Попробуйте снова.",
   "mobile.server.roles.gone": "Этой роли больше нет.",
   "mobile.server.roles.everyone": "Все",
   "mobile.server.roles.everyoneHint": "Каждый участник получает этот доступ к каждому агенту.",
-  "mobile.server.roles.roleHint":
-    "Участники с этой ролью тоже получают этот доступ. Участник получает наивысший доступ из роли «Все» и своих ролей.",
   "mobile.server.roles.title": "Роли",
   "mobile.server.roles.empty": "Ролей нет. Нажмите +, чтобы создать роль.",
   "mobile.server.roles.assignHint": "Чтобы выдать роль участнику, откройте его в разделе «Участники».",
   "mobile.server.roles.create": "Создать роль",
-  "mobile.server.roles.newRole": "Новая роль",
   "mobile.server.roles.name": "Название роли",
   "mobile.server.roles.agents": "Агенты",
   "mobile.server.roles.noAgents": "На этом сервере нет агентов.",
@@ -1643,10 +1598,6 @@ export const messages = {
     other: "{count} участника",
   },
   "mobile.server.roles.agentLevel": "Доступ роли {role} к агенту {agent}",
-  "mobile.server.roles.changeInEveryone": "Изменить в «Все»",
-  "mobile.server.roles.setAll": "Задать всем",
-  "mobile.server.roles.setAllLabel": "Задать всем: доступ {role} ко всем агентам",
-  "mobile.server.roles.mixed": "Разный",
   "mobile.server.roles.delete": "Удалить роль",
   "mobile.server.roles.deleteTitle": "Удалить {name}?",
   "mobile.server.roles.deleteBody": "Участники с этой ролью потеряют агентов, которых она им даёт.",
@@ -1663,7 +1614,6 @@ export const messages = {
   "mobile.server.audit.description":
     "Изменения участников, ролей и доступа к агентам этого сервера, сначала новые. Хост хранит 500 последних изменений.",
   "mobile.server.audit.unsupported": "Обновите GoAhead на этом сервере, чтобы увидеть журнал аудита.",
-  "mobile.server.audit.unavailable": "Журнал аудита видит только владелец или администратор сервера в сети.",
   "mobile.server.audit.loading": "Загрузка изменений…",
   "mobile.server.audit.loadFailed": "Не удалось загрузить журнал аудита этого сервера.",
   "mobile.server.audit.filter": "Тип изменения",
@@ -1807,7 +1757,6 @@ export const messages = {
     "API-ключи, входы в аккаунты, коннекторы, настройки приложения и история чатов не переносятся. Настройте их заново на новом сервере.",
   "mobile.server.transfer.loading": "Чтение агентов…",
   "mobile.server.transfer.loadFailed": "Не удалось прочитать агентов этого сервера.",
-  "mobile.server.transfer.retry": "Повторить",
   "mobile.server.transfer.contains": "Что содержит файл",
   "mobile.server.transfer.filesSize": "Файлы: {size}",
   "mobile.server.transfer.noFiles": "Нет файлов",

@@ -27,6 +27,9 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
     navigateBrowserTab: (input) => mock.api.browser.navigate(input),
     reloadBrowserTab: (tabId) => mock.api.browser.reload(tabId),
     stopBrowserTab: (tabId) => mock.api.browser.stop(tabId),
+    answerBrowserHttpSignIn: (input) => mock.api.browser.answerHttpSignIn(input),
+    changeBrowserElementNotes: (change) => mock.api.browser.changeElementNotes(change),
+    takeBrowserElementNotes: (tabId) => mock.api.browser.takeElementNotes(tabId),
     closeBrowserTab: (tabId) => mock.api.browser.close(tabId),
     takeBrowserControl: (tabId) => mock.api.browser.takeControl(tabId),
     releaseBrowserControl: (tabId) => mock.api.browser.releaseControl(tabId),
@@ -96,6 +99,7 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
     },
     stop: (agentId, turnId) => agent.interrupt({ agentId, turnId }),
     setTyping: () => {},
+    setWorkflowSpot: () => {},
     queue: (agentId) => agent.listQueue(agentId),
     activeQueues: async (agentIds) => (await agent.listActiveQueues(agentIds)) ?? { queues: [], omitted: agentIds },
     editQueue: (input) => agent.editQueuedMessage(input),
@@ -119,6 +123,8 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
     sharedFile: async () => ({ name: "preview.txt", mimeType: "text/plain", base64: btoa("GoAhead file preview") }),
     workspaceFile: async () => ({ name: "preview.txt", mimeType: "text/plain", base64: btoa("GoAhead file preview") }),
     workspaceDirectory: (agentId, path) => agent.listWorkspaceDirectory({ agentId, path }),
+    readSpreadsheetCell: (input) => agent.readSpreadsheetCell(input),
+    editSpreadsheetCell: (input) => agent.editSpreadsheetCell(input),
     react: (input) => agent.setMessageReaction(input),
     setAvatar: async (agentId, image) => {
       await agent.setAvatar({ agentId, image });

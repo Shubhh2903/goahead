@@ -73,14 +73,54 @@ interface StorageUsageState {
   error: string | null;
 }
 
+const USAGE_CACHE_LIMIT = 16;
+const usageCache = new Map<string, StorageUsage>();
+const prefetching = new Set<string>();
+
+export const LIBRARY_FILES_INPUT: GetStorageUsageInput = { scope: "host", filesOnly: true };
+
+function rememberUsage(key: string, usage: StorageUsage | null): void {
+  usageCache.delete(key);
+  if (!usage) return;
+  usageCache.set(key, usage);
+  while (usageCache.size > USAGE_CACHE_LIMIT) {
+    const oldest = usageCache.keys().next().value;
+    if (oldest === undefined) break;
+    usageCache.delete(oldest);
+  }
+}
+
+export function clearStorageUsageCache(): void {
+  usageCache.clear();
+  prefetching.clear();
+}
+
 export interface StorageFileHandlers {
   onShowInChat: (file: StoredFileRow) => void;
 }
 
+function sameFiles(shown: StorageUsage | null, next: StorageUsage | null): boolean {
+  if (!shown || !next || shown.scannedAt !== next.scannedAt || shown.files.length !== next.files.length) return false;
+  return shown.files.every((file, index) => file.id === next.files[index]?.id);
+}
+
 function targetKey(target: StorageTarget | null): string | null {
   if (!target) return null;
-  const { scope, agentId, conversationId } = target.input;
-  return JSON.stringify([target.serverId, scope, agentId ?? null, conversationId ?? null]);
+  const { scope, agentId, conversationId, filesOnly } = target.input;
+  return JSON.stringify([target.serverId, scope, agentId ?? null, conversationId ?? null, filesOnly === true]);
+}
+
+export function prefetchStorageUsage(target: StorageTarget, calls: () => FilesPort = filesPort): void {
+  const key = targetKey(target);
+  if (key === null || usageCache.has(key) || prefetching.has(key)) return;
+  prefetching.add(key);
+  calls()
+    .storage.getUsage(target.input, target.serverId)
+    .then((usage) => {
+      if (prefetching.has(key) && !usageCache.has(key)) rememberUsage(key, usage);
+    })
+    .catch(() => undefined)
+    .finally(() => prefetching.delete(key));
 }
 
 export function createStorageUsage(target: () => StorageTarget | null, calls: () => FilesPort = filesPort) {
@@ -112,8 +152,11 @@ export function createStorageUsage(target: () => StorageTarget | null, calls: ()
       const input = force ? { ...current.input, force: true } : current.input;
       const usage = await calls().storage.getUsage(input, current.serverId);
       if (id !== request) return;
+      const key = targetKey(current);
+      if (key) rememberUsage(key, usage);
+      const unchanged = sameFiles(state.usage, usage);
       setState((draft) => {
-        draft.usage = usage;
+        if (!unchanged) draft.usage = usage;
         draft.loaded = true;
         draft.loading = false;
       });
@@ -129,10 +172,11 @@ export function createStorageUsage(target: () => StorageTarget | null, calls: ()
 
   createEffect(
     () => targetKey(target()),
-    () => {
+    (key) => {
+      const cached = key ? usageCache.get(key) : undefined;
       setState((draft) => {
-        draft.usage = null;
-        draft.loaded = false;
+        draft.usage = cached ?? null;
+        draft.loaded = cached !== undefined;
       });
       void untrack(() => refresh());
     },
@@ -166,7 +210,7 @@ export function createStorageUsage(target: () => StorageTarget | null, calls: ()
     if (action === "retry") return refresh(true);
     if (action === "show-in-chat") return handlers.onShowInChat(file);
     try {
-      await calls().storage.openFile({ fileId: file.id, action }, current.serverId);
+      await calls().storage.openFile({ fileId: file.id, action, size: file.size }, current.serverId);
     } catch (error) {
       const text = currentText();
       actionToast.error(text.t("files.storage.openFailed", { name: file.name }), {

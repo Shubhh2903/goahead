@@ -1,21 +1,24 @@
 # Self-hosted remote access
 
 This guide tells you how to run your own account service (the Account API Worker), Signal and TURN
-for remote access. Use it when you do not want `api.openbot.run` and `signal.openbot.run` to carry
+for remote access. Use it when you do not want `goahead-api.multicodegenius.com` and `goahead-signal.multicodegenius.com` to carry
 your account and connection set-up.
 
 Our Worker does not issue a ticket for another Signal. A ticket gives access to a host, and our key
 signs it, so a ticket for your Signal would also open our Signal. Thus a self-hosted Signal needs a
 self-hosted account service with its own keys. See
-[issue #1263](https://github.com/nightly-labs/openbot/issues/1263).
+[issue #1263](https://github.com/openbot-hub/openbot/issues/1263).
 
 ## What changes
 
-- Accounts on your service are separate from accounts on `openbot.run`. Each person signs in again.
+- Accounts on your service are separate from accounts on `goahead.multicodegenius.com`. Each person signs in again.
 - Each desktop and phone that connects to a host must use the same service.
+- In the [Obsidian plugin](../apps/obsidian-plugin/README.md), open **Account service URL**
+  before sign-in. Enter the HTTPS origin of your account service, for example
+  `https://api.example.com`. The service supplies the Signal address.
 - Invitations are `openbot://join` links. Copy a link from the app and send it yourself. The app
   does not send an invitation by email.
-- The browser client at `openbot.run/app` does not work with your service.
+- The browser client at `goahead.multicodegenius.com/app` does not work with your service.
 - Hosted servers, the GoAhead GitHub App, Slack, the GoAhead Telegram bot and the iPhone Live
   Activity relay stay off. Each needs secrets that only we have.
 - The other network connections in [PRIVACY.md](../PRIVACY.md) do not change.
@@ -69,6 +72,9 @@ Keep the private JWK secret. With it, a person can open each host that uses your
    - `r2_buckets`: set the bucket names, if you used other names.
    - `vars`:
      - `EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USERNAME`, `EMAIL_FROM`: your SMTP account.
+     - `EMAIL_SMTP_OVERFLOW_USERNAME`, `EMAIL_SMTP_OVERFLOW_2_USERNAME`, `EMAIL_SMTP_OVERFLOW_3_USERNAME`:
+       empty, or backup mailboxes that send when the SMTP account refuses a message. Put their host
+       after a comma in `EMAIL_SMTP_HOST` when it is not the same host.
      - `EMAIL_REPLY_TO`: the inbox for replies and contact form messages, or empty to use `EMAIL_FROM`.
      - `EMAIL_LICENSE_FROM`: the sender of license emails, or empty to use `EMAIL_FROM`.
      - `EMAIL_LICENSE_REPLY_TO`: the address for replies to license emails, or empty to use their sender.
@@ -91,7 +97,7 @@ Keep the private JWK secret. With it, a person can open each host that uses your
 4. Deploy. The script puts the secrets, applies the D1 migrations, builds and deploys the Worker:
 
    ```sh
-   bunx dotenvx run -f .env.self-hosted -- bun ../../scripts/deploy-auth-api.ts
+   bunx dotenvx run -f .env.self-hosted -- bun ../../scripts/deploy-auth-api.ts --production
    ```
 
 5. Check the service. Each command must return `200`:
@@ -126,7 +132,7 @@ Keep the private JWK secret. With it, a person can open each host that uses your
 
 Do these steps on each computer that hosts or connects.
 
-1. If you signed in to `openbot.run` before, sign out in the app. Otherwise the app sends the old
+1. If you signed in to `goahead.multicodegenius.com` before, sign out in the app. Otherwise the app sends the old
    session token to your service.
 2. Quit the app. Then start it with the two variables. `OPENBOT_REMOTE_SIGNAL_URL` must be equal to
    the `REMOTE_SIGNAL_URL` of your Worker.
@@ -162,8 +168,8 @@ Do these steps on each computer that hosts or connects.
    service of that desktop. Email sign-in on the phone always uses `goahead.multicodegenius.com`, so it cannot
    connect to a self-hosted service.
 
-Set the variables each time that you start the app. Without them, the app uses `openbot.run` and
-sends your session token there. To go back to `openbot.run`, sign out first.
+Set the variables each time that you start the app. Without them, the app uses `goahead.multicodegenius.com` and
+sends your session token there. To go back to `goahead.multicodegenius.com`, sign out first.
 
 The app does not start, and shows an error, if `OPENBOT_REMOTE_SIGNAL_URL` is not a `wss:` URL, has
 a user name or password, or is set without `OPENBOT_AUTH_API_URL`.

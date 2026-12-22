@@ -9,7 +9,6 @@ import {
   type AgentTemplateDetail,
   type AgentTemplatePreview,
   type AgentTemplatePublication,
-  type AvatarImageInput,
   GITHUB_SKILL_INSTRUCTIONS_MAX_LENGTH,
   GITHUB_SKILLS_PER_LINK,
   type GithubSkill,
@@ -20,12 +19,14 @@ import {
   isAgentTemplateDetail,
   isAgentTemplateRoutine,
   isAgentTemplateSkill,
+  isAvatarColor,
   isAvatarHue,
   isAvatarSeed,
   isGithubCommit,
   isRoutineSchedule,
   isSkillCategory,
   isSkillNote,
+  type LibrarySkill,
   type MarketplaceAgentDetail,
   type MarketplaceAgentPage,
   type MarketplaceAgentSummary,
@@ -44,6 +45,7 @@ import {
   requiredNumber,
   requiredString,
 } from "@openbot/contracts/ipc-decoding";
+import { decodePluginCatalog, type PluginCatalog } from "@openbot/contracts/plugin-catalog";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { decodeAgent } from "./agent-decoding";
 
@@ -71,6 +73,10 @@ export function decodeSkillPage(value: unknown): MarketplaceSkillPage {
   const page = decodeRecord(value, "marketplace page");
   if (!Array.isArray(page.skills)) throw new Error("Invalid marketplace skills.");
   return { skills: page.skills.map(decodeSkillSummary), nextCursor: nullableString(page, "nextCursor") };
+}
+
+export function decodeNullablePluginCatalog(value: unknown): PluginCatalog | null {
+  return value === null ? null : decodePluginCatalog(value);
 }
 
 export function decodeSkillDetails(value: unknown): MarketplaceSkillDetail[] {
@@ -195,6 +201,21 @@ export function decodeGithubSkillSourceFromMain(value: unknown): GithubSkillSour
     path: requiredString(item, "path"),
     skills: item.skills.map(decodeGithubSkill),
   };
+}
+
+export function decodeLibrarySkillsFromMain(value: unknown): LibrarySkill[] {
+  if (!Array.isArray(value)) throw new Error("Invalid library skills.");
+  return value.map((entry) => {
+    const item = decodeRecord(entry, "library skill");
+    if (!isString(item.description) || !Array.isArray(item.agentIds) || !item.agentIds.every(isString))
+      throw new Error("Invalid library skill.");
+    return {
+      id: requiredString(item, "id"),
+      name: requiredString(item, "name"),
+      description: item.description,
+      agentIds: [...item.agentIds],
+    };
+  });
 }
 
 export function decodeInstalledSkillsFromMain(value: unknown): InstalledSkill[] {
@@ -363,6 +384,7 @@ export function decodeAgentTemplatePreview(value: unknown): AgentTemplatePreview
   if (
     !isAvatarSeed(item.avatarSeed) ||
     (item.avatarHue !== null && !isAvatarHue(item.avatarHue)) ||
+    (item.avatarColor !== undefined && item.avatarColor !== null && !isAvatarColor(item.avatarColor)) ||
     !Array.isArray(item.skills) ||
     !item.skills.every(isAgentTemplateSkill) ||
     !Array.isArray(item.routines) ||
@@ -381,23 +403,12 @@ export function decodeAgentTemplatePreview(value: unknown): AgentTemplatePreview
   return {
     ...snapshot,
     agentId: requiredString(item, "agentId"),
+    avatarColor: item.avatarColor ?? null,
     avatarUrl: nullableString(item, "avatarUrl"),
-    avatarImage: decodePreviewAvatarImage(item.avatarImage),
     updatedAt: nullableString(item, "updatedAt"),
     publication: item.publication === null ? null : decodeAgentTemplatePublication(item.publication),
     skillsError: nullableString(item, "skillsError"),
   };
-}
-
-function decodePreviewAvatarImage(value: unknown): AvatarImageInput | null {
-  if (value === null) return null;
-  if (
-    !isDynamicRecord(value) ||
-    !isOneOf(["image/png", "image/jpeg", "image/webp"] as const, value.mimeType) ||
-    !(value.bytes instanceof Uint8Array)
-  )
-    throw new Error("Invalid agent template avatar.");
-  return { mimeType: value.mimeType, bytes: value.bytes };
 }
 
 export function decodeAgentTemplateDetail(value: unknown): AgentTemplateDetail {

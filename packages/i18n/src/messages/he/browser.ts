@@ -180,7 +180,6 @@ export const messages = {
   "browser.signIn.sending": "שולח אל {server}…",
   "browser.signIn.sent": "התחברת אל {site} ב-{server}",
   "browser.signIn.notFound": "GoAhead לא מצא התחברות אל {site}. יש להתחבר בחלון ואז לבחור ב״סיום״.",
-  "browser.signIn.stillSignedOut": "{server} עדיין מציג דף התחברות אל {site}. יש להשלים את ההתחברות בחלון.",
   "browser.signIn.failed": "GoAhead לא הצליח לשלוח את ההתחברות.",
   "browser.profiles.title": "פרופילי דפדפן",
   "browser.profiles.subtitle": "כל פרופיל שומר התחברויות, קובצי cookie ונתוני אתרים משלו במחשב שמריץ את GoAhead.",

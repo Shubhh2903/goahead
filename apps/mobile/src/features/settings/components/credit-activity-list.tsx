@@ -1,18 +1,20 @@
 import type { CreditActivityEntry, CreditsState } from "@openbot/contracts/credits";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { Chip, Typography } from "heroui-native";
-import type { LucideIcon } from "lucide-react-native";
-import ArrowDown from "lucide-react-native/icons/arrow-down";
-import ArrowUp from "lucide-react-native/icons/arrow-up";
-import CreditCard from "lucide-react-native/icons/credit-card";
-import Gift from "lucide-react-native/icons/gift";
-import Hourglass from "lucide-react-native/icons/hourglass";
-import RotateCcw from "lucide-react-native/icons/rotate-ccw";
-import Sparkles from "lucide-react-native/icons/sparkles";
 import { View } from "react-native";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { useText } from "@/shared/lib/text";
+import {
+  ArrowDown,
+  ArrowUp,
+  CreditCard,
+  Gift,
+  Hourglass,
+  type OpenBotIcon,
+  RotateCcw,
+  Sparkles,
+} from "@/shared/ui/icons";
 
 const STATUS_TEXT = {
   running: "mobile.settings.credits.activity.running",
@@ -48,7 +50,7 @@ function activityDays(entries: readonly CreditActivityEntry[]): ActivityDay[] {
   return days;
 }
 
-function activityIcon(entry: CreditActivityEntry): LucideIcon {
+function activityIcon(entry: CreditActivityEntry): OpenBotIcon {
   switch (entry.kind) {
     case "generation":
       return Sparkles;
@@ -94,7 +96,7 @@ export function CreditActivityDays({
   ));
 }
 
-export function CreditActivityRow({
+function CreditActivityRow({
   entry,
   state,
   withDay = false,
@@ -158,9 +160,13 @@ export function CreditActivityRow({
       case "purchase":
         return t("mobile.settings.credits.activity.bought");
       case "free":
-        return t("mobile.settings.credits.activity.free");
+        return item.source === "license"
+          ? t("mobile.settings.credits.activity.license")
+          : t("mobile.settings.credits.activity.free");
       case "expired":
-        return t("mobile.settings.credits.activity.expired");
+        return item.source === "license"
+          ? t("mobile.settings.credits.activity.licenseExpired")
+          : t("mobile.settings.credits.activity.expired");
       case "refund":
         return t("mobile.settings.credits.activity.refund");
       case "move":

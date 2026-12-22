@@ -64,8 +64,6 @@ export const messages = {
   "mobile.marketplace.facts.accessNone": "로그인 없음",
   "mobile.marketplace.facts.accessMac": "Mac 전용",
   "mobile.marketplace.permission.admin": "마켓플레이스에서는 소유자와 관리자만 설치할 수 있어요.",
-  "mobile.marketplace.permission.unavailable":
-    "이 서버가 오프라인이거나 서버의 GoAhead 버전이 너무 오래되었어요. 서버를 실행하는 컴퓨터에서 GoAhead을 업데이트해 주세요.",
   "mobile.marketplace.error.agentUnsupported":
     "마켓플레이스에서 에이전트를 추가하려면 서버의 GoAhead을 업데이트해 주세요.",
   "mobile.marketplace.error.agentUpdateUnsupported":
@@ -118,8 +116,6 @@ export const messages = {
     "이 앱은 브라우저 로그인이 필요해요. 서버의 GoAhead을 업데이트하거나 컴퓨터에서 앱을 연결하세요.",
   "mobile.marketplace.app.waiting": "로그인 페이지를 기다리는 중…",
   "mobile.marketplace.app.openAgain": "로그인 페이지 다시 열기",
-  "mobile.marketplace.app.pasteHint":
-    "마지막에 페이지가 로드되지 않는 주소를 열어요. 그 주소를 복사해 아래에 붙여넣으세요.",
   "mobile.marketplace.app.pasteLabel": "로그인 후 주소",
   "mobile.marketplace.app.pasteInvalid": "이 주소는 이번 로그인의 마지막 단계 주소가 아니에요.",
   "mobile.marketplace.app.finishSignIn": "로그인 완료",

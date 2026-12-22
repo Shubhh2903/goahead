@@ -26,6 +26,7 @@ import { MessagingAutoReplyStore } from "./messaging/messaging-auto-reply-store"
 import { MessagingDraftStore } from "./messaging/messaging-draft-store";
 import { MessagingStore } from "./messaging/messaging-store";
 import { OpenBotDatabase } from "./openbot-database";
+import { LATEST_SCHEMA_VERSION } from "./openbot-database-schema";
 
 const roots: string[] = [];
 
@@ -197,6 +198,24 @@ describe("OpenBotDatabase", () => {
       { version: 72 },
       { version: 73 },
       { version: 74 },
+      { version: 75 },
+      { version: 76 },
+      { version: 77 },
+      { version: 78 },
+      { version: 79 },
+      { version: 80 },
+      { version: 81 },
+      { version: 82 },
+      { version: 83 },
+      { version: 84 },
+      { version: 85 },
+      { version: 86 },
+      { version: 87 },
+      { version: 88 },
+      { version: 89 },
+      { version: 90 },
+      { version: 91 },
+      { version: 92 },
     ]);
     database.close();
   });
@@ -1546,6 +1565,24 @@ describe("OpenBotDatabase", () => {
       { version: 72 },
       { version: 73 },
       { version: 74 },
+      { version: 75 },
+      { version: 76 },
+      { version: 77 },
+      { version: 78 },
+      { version: 79 },
+      { version: 80 },
+      { version: 81 },
+      { version: 82 },
+      { version: 83 },
+      { version: 84 },
+      { version: 85 },
+      { version: 86 },
+      { version: 87 },
+      { version: 88 },
+      { version: 89 },
+      { version: 90 },
+      { version: 91 },
+      { version: 92 },
     ]);
     expect(migrated.connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     migrated.close();
@@ -1707,7 +1744,7 @@ describe("OpenBotDatabase", () => {
         .get(),
     ).toMatchObject({ sql: expect.not.stringContaining("CHECK(provider") });
     expect(migrated.connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-      version: 74,
+      version: LATEST_SCHEMA_VERSION,
     });
     migrated.close();
   });
@@ -1756,7 +1793,7 @@ describe("OpenBotDatabase", () => {
       { name: "Filesystem" },
     ]);
     expect(reopened.connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-      version: 74,
+      version: LATEST_SCHEMA_VERSION,
     });
     reopened.close();
   });
@@ -1830,7 +1867,7 @@ describe("OpenBotDatabase", () => {
       expect(migrated.listAgents()).toEqual([agent]);
       expect(migrated.readConversation(agent.id, agent.threadId).messages).toEqual(conversation.messages);
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 74,
+        version: LATEST_SCHEMA_VERSION,
       });
       expect(connection.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -1959,7 +1996,7 @@ describe("OpenBotDatabase", () => {
         connection.prepare("SELECT link_id, thread_key, history_cursor FROM projection_messaging_threads").all(),
       ).toEqual([{ link_id: "link-1", thread_key: "direct", history_cursor: "100.000" }]);
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 74,
+        version: LATEST_SCHEMA_VERSION,
       });
       expect(connection.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -2071,7 +2108,7 @@ describe("OpenBotDatabase", () => {
       const connection = migrated.connection;
       expect(migrated.listAgents()).toEqual([agent]);
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 74,
+        version: LATEST_SCHEMA_VERSION,
       });
       expect(connection.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -2263,7 +2300,7 @@ describe("OpenBotDatabase", () => {
       const connection = migrated.connection;
       expect(migrated.listAgents()).toEqual([agent]);
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 74,
+        version: LATEST_SCHEMA_VERSION,
       });
       expect(connection.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -2428,7 +2465,7 @@ describe("OpenBotDatabase", () => {
       const connection = migrated.connection;
       expect(migrated.listAgents()).toEqual([agent]);
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 74,
+        version: LATEST_SCHEMA_VERSION,
       });
       expect(connection.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -2671,6 +2708,24 @@ describe("OpenBotDatabase", () => {
       { version: 72 },
       { version: 73 },
       { version: 74 },
+      { version: 75 },
+      { version: 76 },
+      { version: 77 },
+      { version: 78 },
+      { version: 79 },
+      { version: 80 },
+      { version: 81 },
+      { version: 82 },
+      { version: 83 },
+      { version: 84 },
+      { version: 85 },
+      { version: 86 },
+      { version: 87 },
+      { version: 88 },
+      { version: 89 },
+      { version: 90 },
+      { version: 91 },
+      { version: 92 },
     ]);
     migrated.close();
   });
@@ -2803,6 +2858,24 @@ describe("OpenBotDatabase", () => {
       { version: 72 },
       { version: 73 },
       { version: 74 },
+      { version: 75 },
+      { version: 76 },
+      { version: 77 },
+      { version: 78 },
+      { version: 79 },
+      { version: 80 },
+      { version: 81 },
+      { version: 82 },
+      { version: 83 },
+      { version: 84 },
+      { version: 85 },
+      { version: 86 },
+      { version: 87 },
+      { version: 88 },
+      { version: 89 },
+      { version: 90 },
+      { version: 91 },
+      { version: 92 },
     ]);
     retried.close();
   });
@@ -3601,7 +3674,7 @@ describe("OpenBotDatabase", () => {
       expect(migrated.connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(migrated.connection.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
       expect(migrated.connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 74,
+        version: LATEST_SCHEMA_VERSION,
       });
       expect(
         migrated.connection.prepare("SELECT provider_session_id FROM projection_turns WHERE turn_id = ?").get("turn-1"),
@@ -3737,7 +3810,7 @@ describe("OpenBotDatabase", () => {
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(connection.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 74,
+        version: LATEST_SCHEMA_VERSION,
       });
       expect(
         connection.prepare("SELECT provider_session_id FROM projection_turns WHERE turn_id = ?").get("turn-1"),
@@ -3894,7 +3967,7 @@ describe("OpenBotDatabase", () => {
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(connection.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 74,
+        version: LATEST_SCHEMA_VERSION,
       });
       expect(
         connection.prepare("SELECT provider_session_id FROM projection_turns WHERE turn_id = ?").get("turn-1"),
@@ -4064,7 +4137,7 @@ describe("OpenBotDatabase", () => {
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(connection.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 74,
+        version: LATEST_SCHEMA_VERSION,
       });
       expect(
         connection.prepare("SELECT provider_session_id FROM projection_turns WHERE turn_id = ?").get("turn-1"),
@@ -4229,7 +4302,7 @@ describe("OpenBotDatabase", () => {
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(connection.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 74,
+        version: LATEST_SCHEMA_VERSION,
       });
       const agentRoutines = new AgentRoutineStore(migrated);
       expect(agentRoutines.get(agent.id, agentRoutine.id)?.limitPolicy).toBe("wait");
@@ -4389,7 +4462,7 @@ describe("OpenBotDatabase", () => {
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(connection.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 74,
+        version: LATEST_SCHEMA_VERSION,
       });
       expect(
         connection.prepare("SELECT provider_session_id FROM projection_turns WHERE turn_id = ?").get("turn-1"),
@@ -4609,7 +4682,7 @@ describe("OpenBotDatabase", () => {
       expect(migrated.readConversation(agent.id, agent.threadId).messages).toEqual(conversation.messages);
       expect(routineRows(connection)).toEqual(original);
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 74,
+        version: LATEST_SCHEMA_VERSION,
       });
       expect(connection.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);

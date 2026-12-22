@@ -149,6 +149,11 @@ export function androidLiveUpdateResponseUrl(data: unknown, actionIdentifier: st
   return isString(link) && isLiveActivityLink(link) ? link : tap;
 }
 
+export async function retireAndroidLiveUpdate(): Promise<void> {
+  await saveAndroidLiveUpdateKeys(null);
+  await Notifications.dismissNotificationAsync(NOTIFICATION_ID);
+}
+
 /** Whether the ongoing notification is on screen now. The user can remove it on newer Android versions. */
 export async function androidLiveUpdateShown(): Promise<boolean> {
   const shown = await Notifications.getPresentedNotificationsAsync();

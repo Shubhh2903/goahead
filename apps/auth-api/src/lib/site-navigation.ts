@@ -1,3 +1,4 @@
+import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
 import type { LandingIconName } from "../components/landing/LandingIcon";
 import { BRAND_ROUTE } from "./brand-page";
 import { CHANGELOG_ROUTE } from "./changelog";
@@ -86,5 +87,5 @@ export interface SiteNavigationLink {
 
 export const SITE_NAVIGATION_LINKS: readonly SiteNavigationLink[] = [
   { id: "teams", to: TEAMS_ROUTE },
-  { id: "pricing", to: PRICING_ROUTE },
+  ...(PRODUCT_IDENTITY.cloudServices ? [{ id: "pricing", to: PRICING_ROUTE } as const] : []),
 ];

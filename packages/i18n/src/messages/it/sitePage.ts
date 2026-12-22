@@ -185,7 +185,6 @@ export const messages = {
     "App e strumenti che un agente GoAhead può usare. Apri un’app in GoAhead e scegli lì a cosa si collega.",
   "sitePage.marketplace.agentTitle": "{name} — agente GoAhead",
   "sitePage.marketplace.skillTitle": "{name} — skill GoAhead",
-  "sitePage.marketplace.agentImageAlt": "{name}, un agente GoAhead di {creator}",
   "sitePage.marketplace.skillImageAlt": "{name}, una skill GoAhead di {creator}",
   "sitePage.marketplace.categories": "Categorie",
   "sitePage.marketplace.allCategories": "Tutte",

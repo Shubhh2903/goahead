@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  isRoutineCheckScriptName,
   isRoutineSchedule,
   ROUTINE_LIMIT_POLICIES,
   ROUTINE_MINIMUM_INTERVAL_MINUTES,
@@ -15,6 +16,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { isRecord } from "../protocol";
 import { routineScheduleZodSchema } from "../routine-tool-schema";
+import { ROUTINE_CHECK_SCRIPT_FOLDER } from "./routine-check-script";
 
 export function routineToolArguments(value: unknown, allowedKeys: readonly string[]): DynamicRecord {
   if (!isRecord(value)) throw new RoutineInputError("Routine tool arguments are required.");
@@ -59,6 +61,52 @@ export function routineToolRunPlace(args: DynamicRecord): { runIn?: RoutineRunPl
     throw new RoutineInputError(`runIn must be one of: ${ROUTINE_RUN_PLACES.join(", ")}.`);
   }
   return { runIn };
+}
+
+function checkScriptName(value: unknown): string {
+  if (!isRoutineCheckScriptName(value)) {
+    throw new RoutineInputError(
+      `checkScript must be the file name of a script in the agent's ${ROUTINE_CHECK_SCRIPT_FOLDER} folder, with no folder part.`,
+    );
+  }
+  return value;
+}
+
+export function routineToolCreatedCheckScript(args: DynamicRecord): { checkScript?: string } {
+  return args.checkScript === undefined ? {} : { checkScript: checkScriptName(args.checkScript) };
+}
+
+export function routineToolCheckScript(args: DynamicRecord): { checkScript?: string | null } {
+  const { checkScript } = args;
+  if (checkScript === undefined) return {};
+  if (checkScript === null || checkScript === "") return { checkScript: null };
+  return { checkScript: checkScriptName(checkScript) };
+}
+
+export const COMPLETE_ROUTINE_TOOL = "complete_routine";
+
+const ROUTINE_END_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+function endTimeValue(value: unknown): string {
+  if (!isString(value) || !ROUTINE_END_TIME_PATTERN.test(value) || Number.isNaN(Date.parse(value))) {
+    throw new RoutineInputError(
+      "endsAt must be an ISO 8601 date and time with an offset, for example 2026-12-24T18:00:00+01:00.",
+    );
+  }
+  return value;
+}
+
+export function routineToolCreatedEndTime(args: DynamicRecord): { endsAt?: string } {
+  return args.endsAt === undefined || args.endsAt === null || args.endsAt === ""
+    ? {}
+    : { endsAt: endTimeValue(args.endsAt) };
+}
+
+export function routineToolEndTime(args: DynamicRecord): { endsAt?: string | null } {
+  const { endsAt } = args;
+  if (endsAt === undefined) return {};
+  if (endsAt === null || endsAt === "") return { endsAt: null };
+  return { endsAt: endTimeValue(endsAt) };
 }
 
 export function siteToolString(value: unknown, field: string, limit: number): string {

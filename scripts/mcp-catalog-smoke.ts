@@ -9,6 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
+import { GOOGLE_MCP_SCOPES } from "@openbot/contracts/google-mcp";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { secureOAuthFetch } from "../src/backend/mcp-oauth-provider";
@@ -38,7 +39,8 @@ interface OpenDetails {
 }
 
 interface LinkDetails {
-  challenge: string;
+  publicInitialize: boolean;
+  challenge: string | null;
   resourceMetadataUrl: string | null;
   issuer: string;
   registrationEndpoint: string | null;
@@ -55,6 +57,7 @@ interface Skipped {
 function scope(app: PluginApp): { kind: Kind; url: string } | { reason: string } {
   const server = app.server;
   if (server.transport !== "http") return { reason: "stdio server" };
+  if (Object.hasOwn(GOOGLE_MCP_SCOPES, server.url)) return { reason: "GoAhead's own Google sign-in app" };
   const kinds = new Set((server.auth ?? []).map((flow) => flow.kind));
   if (kinds.has("link")) return { kind: "link", url: server.url };
   if (kinds.size === 0) return { kind: "open", url: server.url };
@@ -144,12 +147,16 @@ async function checkLink(url: string, requests: string[]): Promise<LinkDetails> 
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   await answer.body?.cancel();
-  check(answer.status === 401, `initialize with no sign-in answered ${answer.status}, not 401`);
-  const challenge = answer.headers.get("www-authenticate") ?? "";
-  check(/^bearer\b/i.test(challenge), "the 401 has no Bearer challenge");
+  const publicInitialize = answer.ok;
+  check(
+    publicInitialize || answer.status === 401,
+    `initialize with no sign-in answered ${answer.status}, not 401 or 200`,
+  );
+  const challenge = publicInitialize ? null : (answer.headers.get("www-authenticate") ?? "");
+  check(challenge === null || /^bearer\b/i.test(challenge), "the 401 has no Bearer challenge");
 
   const oauthFetch = recording(secureOAuthFetch({ resource: url }), url, requests);
-  const resourceMetadataUrl = extractResourceMetadataUrl(answer);
+  const resourceMetadataUrl = publicInitialize ? undefined : extractResourceMetadataUrl(answer);
   const resource = await discoverOAuthProtectedResourceMetadata(
     url,
     resourceMetadataUrl ? { resourceMetadataUrl } : undefined,
@@ -186,6 +193,7 @@ async function checkLink(url: string, requests: string[]): Promise<LinkDetails> 
     check(addresses.length > 0 && addresses.every(isPublicAddress), `${target.origin} is on a private network`);
   }
   return {
+    publicInitialize,
     challenge,
     resourceMetadataUrl: resourceMetadataUrl?.toString() ?? null,
     issuer,

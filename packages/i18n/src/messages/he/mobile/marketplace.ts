@@ -64,8 +64,6 @@ export const messages = {
   "mobile.marketplace.facts.accessNone": "ללא התחברות",
   "mobile.marketplace.facts.accessMac": "Mac בלבד",
   "mobile.marketplace.permission.admin": "רק בעלים ומנהלים יכולים להתקין מהחנות.",
-  "mobile.marketplace.permission.unavailable":
-    "השרת הזה לא מקוון, או שגרסת GoAhead שלו ישנה מדי לכך. יש לעדכן את GoAhead במחשב שמריץ אותו.",
   "mobile.marketplace.error.agentUnsupported": "יש לעדכן את GoAhead בשרת כדי להוסיף סוכנים מהחנות.",
   "mobile.marketplace.error.agentUpdateUnsupported": "יש לעדכן את GoAhead בשרת כדי לעדכן סוכנים מהחנות.",
   "mobile.marketplace.error.signInUnsupported": "יש לעדכן את GoAhead בשרת כדי להתחבר לאפליקציות מהטלפון.",
@@ -116,8 +114,6 @@ export const messages = {
     "האפליקציה הזו דורשת התחברות בדפדפן. יש לעדכן את GoAhead בשרת, או לחבר את האפליקציה במחשב.",
   "mobile.marketplace.app.waiting": "ממתין לדף ההתחברות…",
   "mobile.marketplace.app.openAgain": "פתיחת דף ההתחברות שוב",
-  "mobile.marketplace.app.pasteHint":
-    "בסוף התהליך הדף פותח כתובת שלא נטענת. יש להעתיק את הכתובת הזו ולהדביק אותה למטה.",
   "mobile.marketplace.app.pasteLabel": "הכתובת אחרי ההתחברות",
   "mobile.marketplace.app.pasteInvalid": "הכתובת הזו אינה סוף ההתחברות הזו.",
   "mobile.marketplace.app.finishSignIn": "סיום ההתחברות",

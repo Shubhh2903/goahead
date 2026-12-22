@@ -410,7 +410,6 @@ export const messages = {
   "server.settings.signalHomeNoAnswer": "Sin respuesta",
   "server.settings.signalHomePlaceHelsinki1": "Helsinki 1",
   "server.settings.signalHomePlaceHelsinki2": "Helsinki 2",
-  "server.settings.signalHomePlaceSanJose": "San José",
   "server.settings.signalHomePlaceSydney": "Sídney",
   "server.settings.signalHomePlaceSingapore": "Singapur",
   "server.settings.voiceModel.section": "Reconocimiento de voz",

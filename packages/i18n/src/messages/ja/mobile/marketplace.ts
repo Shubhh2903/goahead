@@ -64,8 +64,6 @@ export const messages = {
   "mobile.marketplace.facts.accessNone": "サインイン不要",
   "mobile.marketplace.facts.accessMac": "Mac のみ",
   "mobile.marketplace.permission.admin": "マーケットプレイスからインストールできるのはオーナーと管理者のみです。",
-  "mobile.marketplace.permission.unavailable":
-    "このサーバーはオフラインか、GoAhead が古すぎます。サーバーを実行しているコンピューターで GoAhead をアップデートしてください。",
   "mobile.marketplace.error.agentUnsupported":
     "マーケットプレイスからエージェントを追加するには、サーバーの GoAhead をアップデートしてください。",
   "mobile.marketplace.error.agentUpdateUnsupported":
@@ -124,8 +122,6 @@ export const messages = {
     "このアプリにはブラウザーでのサインインが必要です。サーバーの GoAhead をアップデートするか、コンピューターでアプリを接続してください。",
   "mobile.marketplace.app.waiting": "サインインページを待っています…",
   "mobile.marketplace.app.openAgain": "サインインページをもう一度開く",
-  "mobile.marketplace.app.pasteHint":
-    "最後に、ページは読み込まれないアドレスを開きます。そのアドレスをコピーして、下に貼り付けてください。",
   "mobile.marketplace.app.pasteLabel": "サインイン後のアドレス",
   "mobile.marketplace.app.pasteInvalid": "このアドレスはこのサインインの最後のアドレスではありません。",
   "mobile.marketplace.app.finishSignIn": "サインインを完了",

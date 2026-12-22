@@ -1,30 +1,32 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { BrowserSignInCookie } from "@openbot/contracts/team-protocol/browser-sign-in-v1";
 import { redactText } from "@openbot/logging";
-import { app, BrowserWindow, session, type WebContents, webContents } from "electron";
+import { app, type BrowserWindow, session, type WebContents, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { LocalSignInWindows } from "../src/main/local-sign-in-window";
+import {
+  argument,
+  destroyFixture,
+  fixturePaths,
+  fixtureProgress,
+  hiddenFixtureWindow,
+  launchFixture,
+  listenOnLoopback,
+  writeFixtureReport,
+} from "./browser-electron-fixture";
 
 function assertSandboxed(contents: WebContents, name: string): void {
-  if (process.platform === "linux") return;
   const metric = app.getAppMetrics().find((entry) => entry.pid === contents.getOSProcessId());
   assert.equal(metric?.sandboxed, true, `${name} is not in a sandbox.`);
 }
 
-const argument = (name: string) => {
-  const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
-  if (!value) throw new Error(`Missing ${name}.`);
-  return value;
-};
-const fixtureRoot = argument("fixture-root");
-const reportPath = argument("report-path");
+const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 
-const cases: string[] = [];
+const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
 const SESSION_VALUE = "fixture-session";
 const TOKEN_VALUE = "fixture-token";
 
@@ -46,12 +48,24 @@ const server = createServer((request, response) => {
   }
   if (url.pathname === "/welcome") {
     response.end(
-      `<!doctype html><meta charset="utf-8"><title>Welcome</title><form method="post" action="/account"><input type="password" name="secret" value="fixture"></form>`,
+      `<!doctype html><meta charset="utf-8"><title>Welcome</title><form method="post" action="/account"><input type="password" name="secret" value="fixture"></form><script>setTimeout(() => { document.title = "welcome-ready"; }, 1500);</script>`,
     );
     return;
   }
   if (url.pathname === "/account" && request.method === "POST") {
-    response.writeHead(302, { "Set-Cookie": `session=${SESSION_VALUE}; Path=/; HttpOnly`, Location: "/feed" });
+    response.writeHead(302, { "Set-Cookie": `session=${SESSION_VALUE}; Path=/; HttpOnly`, Location: "/code" });
+    response.end();
+    return;
+  }
+  if (url.pathname === "/code" && request.method === "GET") {
+    response.setHeader("Set-Cookie", "step=code; Path=/; HttpOnly");
+    response.end(
+      `<!doctype html><meta charset="utf-8"><title>code</title><form method="post" action="/code"><input name="code" inputmode="numeric"></form><script>setTimeout(() => { document.title = "code-ready"; }, 1500);</script>`,
+    );
+    return;
+  }
+  if (url.pathname === "/code" && request.method === "POST") {
+    response.writeHead(302, { Location: "/feed" });
     response.end();
     return;
   }
@@ -67,36 +81,18 @@ const server = createServer((request, response) => {
 let browser: BrowserHost | undefined;
 let window: BrowserWindow | undefined;
 const signIns = new LocalSignInWindows();
-let currentPhase = "entry";
 
-void main().catch((error) => {
-  process.stderr.write(`${redactText(String(error))}\n`);
-  app.exit(1);
-});
+void launchFixture(fixtureRoot, main);
 
 async function main(): Promise<void> {
-  app.setPath("userData", join(fixtureRoot, "profile"));
-  app.setPath("sessionData", join(fixtureRoot, "session"));
-  if (process.platform === "darwin") app.setActivationPolicy("accessory");
   phase("entry-start");
   try {
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", resolve);
-    });
-    const address = server.address();
-    assert(address && typeof address === "object", "Fixture server address missing.");
-    const origin = `http://127.0.0.1:${address.port}`;
-    const otherOrigin = `http://localhost:${address.port}`;
+    const fixturePort = await listenOnLoopback(server);
+    const origin = `http://127.0.0.1:${fixturePort}`;
+    const otherOrigin = `http://localhost:${fixturePort}`;
     await app.whenReady();
     phase("electron-ready");
-    window = new BrowserWindow({
-      show: false,
-      width: 1024,
-      height: 768,
-      focusable: false,
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
-    });
+    window = hiddenFixtureWindow();
     browser = new BrowserHost(window, join(fixtureRoot, "downloads"), join(fixtureRoot, "tabs.json"), {
       browserProfile: (agentId) => (agentId === "own-session-agent" ? { kind: "agent" } : { kind: "shared" }),
     });
@@ -119,12 +115,15 @@ async function main(): Promise<void> {
     assert.notEqual(signInSession, session.defaultSession, "The sign-in used the app session.");
     assert.notEqual(signInSession, tabContents.session, "The sign-in used the server browser session.");
     assert.equal(signInSession.isPersistent(), false, "The sign-in session is on disk.");
-    assertSandboxed(contents, "The sign-in page");
+    if (process.platform !== "linux") {
+      assertSandboxed(contents, "The sign-in page");
+      recordCases("window-sandboxed");
+    }
     assert.equal(await contents.executeJavaScript("typeof require"), "undefined");
     assert.deepEqual(await signInSession.cookies.get({ name: "session", url: origin }).then(names), ["session"]);
     assert.deepEqual(await session.defaultSession.cookies.get({ url: origin }).then(names), []);
     assert.deepEqual(await tabContents.session.cookies.get({ url: origin }).then(names), []);
-    recordCases("window-own-memory-session", "window-sandboxed", "app-and-tab-sessions-untouched");
+    recordCases("window-own-memory-session", "window-no-node-require", "app-and-tab-sessions-untouched");
 
     assert.equal(
       await contents.executeJavaScript(
@@ -139,7 +138,7 @@ async function main(): Promise<void> {
     const popup = await popupCreated;
     assert.equal(popup.webContents.session, signInSession, "The popup has another session.");
     assert.equal(await popup.webContents.executeJavaScript("typeof require"), "undefined");
-    assertSandboxed(popup.webContents, "The popup");
+    if (process.platform !== "linux") assertSandboxed(popup.webContents, "The popup");
     assert.equal(await contents.executeJavaScript("window.open('about:blank') === null", true), true);
     recordCases("popup-same-session", "popup-other-scheme-refused");
 
@@ -242,7 +241,7 @@ async function main(): Promise<void> {
     const firstSession = firstWindow.webContents.session;
     const secondCreated = nextWindow();
     const second = runCauseEffect(signIns.open({ ...target, tabId: "other-tab" }, `${origin}/home`));
-    assert.equal(await first, "closed");
+    await first;
     assert.equal(firstWindow.isDestroyed(), true);
     const secondWindow = await secondCreated;
     assert.notEqual(secondWindow.webContents.session, firstSession, "The other tab reused the sign-in session.");
@@ -251,33 +250,39 @@ async function main(): Promise<void> {
     await second;
     recordCases("other-tab-replaces-sign-in");
 
-    const autoTarget = { ...target, tabId: "auto-tab" };
-    const autoCreated = nextWindow();
-    const autoOpened = runCauseEffect(signIns.open(autoTarget, `${origin}/welcome`));
-    const autoWindow = await autoCreated;
-    const autoContents = autoWindow.webContents;
-    await loaded(autoContents);
-    await submitWhenSignInSeen(autoContents);
-    assert.equal(await autoOpened, "signed-in");
-    assert.equal(autoWindow.isDestroyed(), false, "The window closed after the sign-in.");
-    assert.equal(new URL(autoContents.getURL()).pathname, "/feed");
-    assert.deepEqual(await autoContents.session.cookies.get({ name: "session" }).then(names), ["session"]);
-    recordCases("auto-sign-in-ends-wait", "auto-sign-in-keeps-window");
+    const waitTarget = { ...target, tabId: "wait-tab" };
+    const waitCreated = nextWindow();
+    let waitEnded = false;
+    const waitOpened = runCauseEffect(signIns.open(waitTarget, `${origin}/welcome`)).then(() => {
+      waitEnded = true;
+    });
+    const waitWindow = await waitCreated;
+    const waitContents = waitWindow.webContents;
+    await titled(waitContents, "welcome-ready");
+    const codeReady = titled(waitContents, "code-ready");
+    await submitAndLoad(waitContents);
+    assert.equal(new URL(waitContents.getURL()).pathname, "/code");
+    await codeReady;
+    assert.equal(waitEnded, false, "The wait ended at the code step.");
+    assert.equal(waitWindow.isDestroyed(), false, "The window closed at the code step.");
+    recordCases("code-step-keeps-window");
 
-    const again = runCauseEffect(signIns.open(autoTarget, `${origin}/welcome`));
-    assert.equal(autoWindow.isDestroyed(), false);
-    await Promise.all([loaded(autoContents), autoContents.loadURL(`${origin}/welcome`)]);
-    await submitWhenSignInSeen(autoContents);
-    assert.equal(await again, "signed-in");
-    recordCases("auto-sign-in-waits-again");
+    await submitAndLoad(waitContents);
+    assert.equal(new URL(waitContents.getURL()).pathname, "/feed");
+    assert.equal(waitContents.getTitle(), "signed-in");
+    assert.deepEqual(await waitContents.session.cookies.get({ name: "session" }).then(names), ["session"]);
+    assert.equal(waitEnded, false, "The wait ended without Done.");
+    assert.equal(waitWindow.isDestroyed(), false, "The window closed without Done.");
+    recordCases("signed-in-page-keeps-window");
 
-    const autoClosed = closed(autoWindow);
-    const ended = runCauseEffect(signIns.open(autoTarget, `${origin}/feed`));
-    autoWindow.close();
-    await autoClosed;
-    assert.equal(await ended, "closed");
+    const waitClosed = closed(waitWindow);
+    waitWindow.close();
+    await waitClosed;
+    await waitOpened;
+    assert.equal(waitEnded, true);
+    assert.deepEqual(names(await runCauseEffect(signIns.collect())), ["session", "step"]);
     await runCauseEffect(signIns.discard());
-    recordCases("auto-sign-in-close-ends-wait");
+    recordCases("close-ends-wait", "close-keeps-session-for-done");
 
     const report = {
       status: "passed",
@@ -290,20 +295,21 @@ async function main(): Promise<void> {
       scope:
         "Owned hidden native process, temporary profile, and loopback pages on two host names. The sign-in window on this computer and BrowserHost.importSignIn. No Team API transport, no remote host, no real site.",
     };
-    await mkdir(dirname(reportPath), { recursive: true });
-    await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+    await writeFixtureReport(reportPath, report);
   } catch (error) {
-    await mkdir(dirname(reportPath), { recursive: true });
-    await writeFile(
-      reportPath,
-      `${JSON.stringify({ status: "failed", runId, sourceSha: argument("source-sha"), phase: currentPhase, cases, reason: redactText(String(error)) }, null, 2)}\n`,
-    );
+    await writeFixtureReport(reportPath, {
+      status: "failed",
+      runId,
+      sourceSha: argument("source-sha"),
+      phase: currentPhase(),
+      cases,
+      reason: redactText(String(error)),
+    });
     process.exitCode = 1;
   } finally {
     phase("native-cleanup");
     await runCauseEffect(signIns.discard());
-    if (browser) await runCauseEffect(browser.destroy());
-    if (window && !window.isDestroyed()) window.destroy();
+    await destroyFixture(browser, window);
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     app.exit(Number(process.exitCode ?? 0));
@@ -322,31 +328,23 @@ function loaded(contents: WebContents): Promise<void> {
   return new Promise((resolve) => contents.once("did-finish-load", () => resolve()));
 }
 
-async function submitWhenSignInSeen(contents: WebContents): Promise<void> {
-  await new Promise<void>((resolve) => {
-    const poll = setInterval(() => {
-      if (!signIns.signInSeen()) return;
-      clearInterval(poll);
-      resolve();
-    }, 50);
-  });
-  const navigated = new Promise<void>((resolve) => contents.once("did-navigate", () => resolve()));
+async function submitAndLoad(contents: WebContents): Promise<void> {
+  const done = loaded(contents);
   await contents.executeJavaScript("document.forms[0].submit(); true");
-  await navigated;
+  await done;
+}
+
+function titled(contents: WebContents, title: string): Promise<void> {
+  return new Promise((resolve) => {
+    const listener = (_event: Electron.Event, value: string) => {
+      if (value !== title) return;
+      contents.off("page-title-updated", listener);
+      resolve();
+    };
+    contents.on("page-title-updated", listener);
+  });
 }
 
 function closed(window: BrowserWindow): Promise<void> {
   return new Promise((resolve) => window.once("closed", () => resolve()));
-}
-
-function phase(name: string): void {
-  currentPhase = name;
-  process.stdout.write(`${JSON.stringify({ runId, phase: name, status: "running" })}\n`);
-}
-
-function recordCases(...names: string[]): void {
-  for (const name of names) {
-    cases.push(name);
-    process.stdout.write(`${JSON.stringify({ runId, case: name, status: "passed" })}\n`);
-  }
 }

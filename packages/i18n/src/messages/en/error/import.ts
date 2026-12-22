@@ -69,6 +69,10 @@ export const messages = defineMessages("error.import", {
   "error.import.transferEmpty": "The file contains no agents and no settings.",
   "error.import.transferTooLarge":
     "A transfer file must be under 2 GB and 50,000 files. Turn off workspace files, or export fewer agents.",
+  "error.import.transferOverLimit":
+    "A transfer file must be under 64 GB and 500,000 files. Turn off workspace files, or export fewer agents.",
+  "error.import.transferHostUpdate":
+    "This server takes transfer files under 2 GB and 50,000 files. Update the server to send a larger file.",
   "error.import.transferAgentInvalid": "Agent {number} in the file is invalid, so it is skipped.",
   "error.import.transferSettingsInvalid": "The app settings in the file are invalid, so they are not imported.",
   "error.import.transferModelMissing":
@@ -99,6 +103,8 @@ export const messages = defineMessages("error.import", {
   "error.import.transferAgentEnv": "{name}: enter the values of {names} again in Settings.",
   "error.import.transferMcpValues":
     "{name}: the MCP server is added turned off. Check its command, enter its values and full address again, and turn it on in Marketplace, Apps.",
+  "error.import.transferMcpSignIn":
+    "{name}: the app is added turned off. Connect it again and turn it on in Marketplace, Apps.",
   "error.import.transferValuesCleared":
     "{name}: values that can hold a secret were removed from its arguments or address. Enter them again in Settings.",
   "error.import.transferSharedKept":
@@ -134,6 +140,8 @@ export const messages = defineMessages("error.import", {
     "{name}: it used {number} folders outside its workspace. Add them again in its settings, in Folders.",
   "error.import.transferPartsClosed": "The transfer with the server stopped. Try again.",
   "error.import.transferPartInvalid": "Part of the transfer file did not arrive correctly. Try again.",
+  "error.import.transferStalled":
+    "The upload stopped because the server did not answer. Check the connection and try again.",
   "error.import.transferStepFailed": "This server did not save it.",
   "error.import.transferNoSpace": "There is not enough free disk space on the server for this transfer file.",
 });

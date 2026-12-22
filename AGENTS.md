@@ -20,7 +20,8 @@ Check the evidence in each subagent's report before you accept it. Finish with o
 Mark each claim that you could not confirm, and say where you looked.
 
 **Non-negotiable** rules protect user data, released contracts, and security. Change them only on
-an explicit developer decision. All other rules are defaults: follow the developer's preference
+an explicit developer decision. A rule with "Decided by OpenBot" came with the merge of
+OpenBot v0.94; the GoAhead developer has not confirmed it. All other rules are defaults: follow the developer's preference
 and state which default you set aside. Do not argue by citing this file.
 
 ## Non-negotiable
@@ -38,7 +39,16 @@ and state which default you set aside. Do not argue by citing this file.
 - **Redact secrets** on every log, export, and send path, including diagnostics and analytics.
   Exception: an agent's chat-app post (`redactPostText`) masks known key formats and a saved secret
   only as a whole token, not inside a word, an email address or a domain, and not labeled passwords
-  that are not saved. Decided by the developer on 2026-11-22.
+  that are not saved. Decided by the developer on 2026-11-22. The agent's instruction file, when
+  GoAhead sends it to the model, uses the same rule. Decided by OpenBot on 2026-11-26. The reply
+  and thinking text of a Pi agent in the chat also uses it. Decided by OpenBot on 2026-11-26. The
+  reply and thinking text of every other agent in the chat also uses it. Decided by OpenBot on 2026-12-05. The reply and thinking text of an agent in the chat does not mask a saved app server
+  address: an `http` or `https` origin with no path, query, user name or password, saved under a
+  setting or header name that is not a secret name (`mcpShownServerOrigins`). Logs, exports and the
+  other send paths still mask it. Decided by OpenBot on 2026-12-14. The reply and thinking text
+  of an agent in the chat masks the values of its app servers (setting, header and address query
+  values) only as whole tokens, not inside a word, an email address or a domain (`wholeTokenMask`).
+  Logs, exports and the other send paths still mask them everywhere. Decided by OpenBot on 2026-12-16.
 - **Keep PolyForm Noncommercial 1.0.0.** Do not add incompatible dependencies or relicense files.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md#security-sensitive-changes) when a change touches the trust
@@ -55,10 +65,53 @@ adding a module or moving ownership between workspaces.
   The phone also keeps the newest backdrop page that an agent set for its user with `set_backdrop`
   (`apps/mobile/src/features/settings/model/chat-backdrop.ts`); sign-out, session expiry and server
   removal delete it too.
+  The phone also keeps the chat and Library files that it downloaded, up to 512 MB, in its system
+  cache (`apps/mobile/src/features/chat/model/chat-media-folder.ts`), so it does not download them
+  again after a start. Sign-out, session expiry and server removal delete them. Decided by OpenBot on 2026-12-04.
+  On iPhone, the Notification Service Extension can store up to 20 sealed previews of replies
+  from the main chat in the App Group folder `push-notification-inbox/`. This lets the app show
+  a reply when the user taps its notification, before the server connection is ready.
+  See `apps/mobile/plugins/notification-service/NotificationService.swift` and
+  `apps/mobile/src/features/push-notifications/push-notification-inbox.ts`.
+  When the app opens, it deletes all preview files and displays only previews up to 24 hours old.
+  Each time the extension saves a preview, it deletes files older than 24 hours. An older file
+  can remain only if the app stays closed and no new reply arrives. Sign-out and session expiry
+  delete the previews. Removal of a server deletes its previews.
+  The iPhone share extension keeps the names of the servers, agents and channels, the agent pictures
+  and the servers' public keys in the App Group (`apps/mobile/src/features/share/model/share-extension.ts`),
+  so it can send a share without the app. Sign-out and session expiry delete them, and server
+  removal removes the data of that server. The channel names were decided by OpenBot on 2026-12-08.
+  The paired Apple Watch keeps a copy of the agents, their states and the requests they wait on, and
+  of the channels with the start of their last message (`apps/mobile/src/features/watch/`), also with
+  the app lock on. It gets them from the iPhone app or
+  directly from the host through Signal, end to end encrypted (`docs/architecture/watch-relay.md`).
+  It keeps a watch session token and the hosts' public watch keys in its Keychain. Sign-out deletes
+  all of it. Decided by OpenBot on 2026-11-25.
+  The watch also keeps the logo picture of each server (the plush or the uploaded logo, which the iPhone
+  draws into `watch-server-pictures` in the App Group), its color and its shape. Sign-out deletes them
+  with the other watch pictures. Decided by OpenBot on 2026-11-27.
+  A Wear OS watch (`apps/mobile/wear`) keeps the same copy as the Apple Watch, in its app storage. It
+  gets it from the Android phone app over the Wearable Data Layer, or directly from the host through
+  Signal. Its signing key and the key that encrypts its watch session token are in the Android
+  Keystore. Sign-out deletes all of it. Decided by OpenBot on 2026-11-30.
   A desktop or browser client also keeps a copy of the agent and channel pictures that it loaded from a
   joined server (`src/main/remote-picture-cache.ts`,
   `src/renderer/src/features/web-client/web-agent-pictures.ts`), so the saved workspace shows the agent
   pictures while the host is offline. Sign-out, server removal and the end of access delete it.
+  The Home Screen and Lock Screen widgets of the phone (`apps/mobile/src/features/widgets/`) keep a
+  copy of the agents and their pictures and states, the requests they wait on, the start of their
+  last reply, and the names and times of the next routine runs, in the App Group on iOS and in the
+  app storage on Android. With the app lock on, the widgets keep no agent data. Sign-out and session
+  expiry delete it, and server removal removes the data of that server. Decided by OpenBot on 2026-11-30.
+  The custom Home Screen widget of the phone also keeps a copy of each widget that an agent made for
+  its user (`home_screen_widget`): its name, layout or design, values, background pictures, the
+  pictures that the phone draws for the Android widget, update time, the widget that the user chose
+  for the Android widget, and the Apple Health values that the iPhone reads for a widget with a Health
+  refresh, in `custom-widgets.json` in the App Group on iOS and in the app
+  storage on Android (`apps/mobile/src/features/widgets/model/custom-widget-cache.ts`). The host keeps the widgets in `openbot-custom-widgets-v1.json`
+  with the refresh command of each widget, and their pictures in `custom-widgets/`, and is the source of truth. With the app lock on, the widgets keep no widget data. Sign-out and
+  session expiry delete it, server removal removes the data of that server, and widget removal
+  removes that widget. Decided by OpenBot on 2026-12-15.
 - Cloudflare holds accounts, avatars, host configuration, memberships, invitations, and logical
   sessions; it does not hold chats, files, or commands. It also holds the signed JavaScript bundles
   of mobile over-the-air updates (`apps/mobile-updates`), which are public code and have no user data.
@@ -67,6 +120,15 @@ adding a module or moving ownership between workspaces.
   back the same way. The account service passes them through in transit only: it does not store or
   log them, and keeps only the credit hold record. Keep the processor's name, address, key and model
   mapping in secrets and D1, never in the repository.
+  Exception: an MCP sign-in of a joined server that starts in the web client or the phone app returns
+  to `goahead.multicodegenius.com/mcp-sign-in/web` or `/mcp-sign-in/app` (`apps/auth-api/src/routes/mcp-sign-in/`)
+  with the provider's grant and state in the address. The site passes them to the browser tab or the
+  app in transit only and does not store or log them. Decided by OpenBot on 2026-12-17.
+  Exception: the crypto wallet sends its NEAR Intents Agent API calls through the account service
+  (`/v1/near/*`), which adds the partner key (`NEAR_INTENTS_PARTNER_KEY`, a secret). It passes them
+  through in transit only, and keeps only the wallet ID, its owner and its creation time in D1. It
+  also keeps the request ID of each wallet action with its owner and time for 30 days, and a
+  reservation for each wallet that is being made for 5 minutes.
 - The user's SQLite database is the source of truth, not a remote cache.
 - Agents keep their workspace, thread, and identity across provider switches and restarts.
   Do not reset an agent to simplify state.
@@ -117,7 +179,7 @@ windows, its OS dialogs or its native notifications.
 - Keep business authorization and validation in domain operations, and centralize public error mapping.
 - The database host may import `effect` in addition to `node:*`. It remains a separate killable process
   and must not import Electron or the application database. Effect cannot interrupt blocked SQLite.
-- Test through injected boundaries and include affected tests in CI selections. Mobile and browser
+- Test through injected boundaries and run the affected tests locally. Mobile and browser
   application workflow migration is outside this change; shared package consumers still need checks.
 
 ## Shared UI
@@ -140,17 +202,18 @@ Read [packages/ui/AGENTS.md](packages/ui/AGENTS.md) before changing shared UI.
 Phones use the native app (`apps/mobile`). The desktop renderer, the web client and `packages/ui`
 are designed for a computer screen only.
 
-- Do not design, style, write stories or take screenshots for these surfaces at a phone width, and
-  do not list phone gaps in reports. A narrow desktop window and the compact sidebar stay in scope.
-  The narrowest window is the `minWidth` in `src/main/main-window.ts`: 960 px for the main window
-  and 380 px for a separate chat window. Design the web client for 960 px and wider too.
-  On a tiling Linux desktop (`src/main/linux-tiling-desktop.ts`) the compositor sets the size and
-  the windows have no minimum. Below 721 px the main window zooms out, so its layout stays at
-  least 721 CSS px wide and keeps the desktop layout.
+- Do not design for a phone and do not list phone gaps in reports. A narrow window stays in scope.
+  The narrowest main window and chat window are 380 px wide (`NARROWEST_LAYOUT_WIDTH` in
+  `src/main/linux-tiling-desktop.ts`). Below 721 px the main window of the desktop app and the web
+  client show one pane at a time: the agent list or the chat (`narrow-window.ts` and the
+  `data-narrow-pane` rules in `features/window/window.css`). Keep it working on both. The desktop
+  main window and the web client keep their window frame and their page rail at every width
+  (`app-frame-edge-layout`); the rail's Agents button changes the pane. The chat windows drop the
+  frame below 721 px. On a tiling Linux desktop (`src/main/linux-tiling-desktop.ts`) the
+  compositor sets the size and the windows have no minimum. Below 380 px the main window zooms
+  out, so its layout stays at least 380 CSS px wide.
 - On a phone (narrow screen and touch pointer), the web client opens on `WebPhoneAppScreen`, which
-  links to the App Store and Google Play. "Continue in browser" keeps the old phone layout
-  (`WebMobileNavigation` and the `max-width: 720px` rules in `web-client.css`). Keep it working;
-  do not add to it.
+  links to the App Store and Google Play. "Continue in browser" uses the narrow layout.
 - Put a phone feature in `apps/mobile`. [Joined servers](#joined-servers) says when one is needed.
 - The public site (`apps/auth-api` pages other than `/app`) stays responsive: phone visitors read it.
 
@@ -196,7 +259,8 @@ as a routine completion or PR step.
    mobile typecheck, or parallel checks. Leave broad type validation to CI and state what remains
    unverified.
 4. Do not run `bun run format`: it rewrites the whole repository. Use
-   `biome check --write --max-diagnostics=none <paths>` for changed files.
+   `biome check --write --max-diagnostics=none <paths>` for changed files. It skips the rules that
+   scan the whole project; `bun run lint` runs them from `biome.full.json`.
 5. The pre-commit hook (`.githooks/pre-commit`) runs `check:staged`, `check:ui`, and
    `scripts/staged-typecheck.ts` when the commit stages code. The script runs, one at a time, only
    the `typecheck:*` projects that can see a staged file; a root `package.json`, `tsconfig*.json` or
@@ -282,6 +346,9 @@ See [account service setup](apps/auth-api/README.md) for loading and deployment 
 - Reuse a running dev instance. `bun run dev` opens a profile tied to this worktree; `--shared`
   opens the shared `OpenBot Dev` profile. Use the ports the stack reports rather than a fixed port.
 
+When a dev command or the dev app does not behave as expected, read
+[Development environment](docs/development-environment.md) before you report a product bug.
+
 See [README.md — Commands](README.md#commands) for the flags these commands take, and
 [docs/architecture/change-rules.md](docs/architecture/change-rules.md#change-rules) for why the registry works this way, when a dev command
 does not behave as expected.
@@ -329,6 +396,8 @@ risks since the last release.
   `scripts/*-e2e.ts` or `scripts/*-smoke.ts`) that drives the real app, process or service. At the
   end, it writes a verifiable and repeatable artifact, such as a JSON report or a screenshot under
   `.openbot-build/`.
+- GoAhead has no `.github/workflows` folder. Run the E2E tests that a change affects locally, and name
+  them in the PR or in the final answer.
 - Vitest files are permitted only for these protected areas:
   - Database migrations: data-preservation fixtures for every affected released schema, plus the
     failure and rollback cases that [src/backend/AGENTS.md](src/backend/AGENTS.md) lists. A
@@ -362,6 +431,8 @@ They describe the enforced syntax, fixture behavior, and reasons for removed rul
 ## Pull requests
 
 - Open a PR only when asked.
+- Text that you post with `gh` (PR and issue comments, review replies) shows under the developer's
+  account. Do not state a decision that the developer has not made.
 - Write the PR body from `.github/PULL_REQUEST_TEMPLATE.md`. Organization members and users with
   write access do not sign the Contributor License Agreement. An author who must sign sends a signed
   PDF by email. Never sign, fill in, or send the agreement for the author.

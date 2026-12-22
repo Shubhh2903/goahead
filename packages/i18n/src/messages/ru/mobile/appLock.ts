@@ -73,7 +73,6 @@ export const messages = {
   "mobile.appLock.lock.signOutTitle": "Выйти из GoAhead?",
   "mobile.appLock.lock.signOutBody":
     "Блокировка приложения будет снята, и вы выйдете из аккаунта на этом телефоне. Чтобы подключиться снова, отсканируйте новый код в GoAhead на компьютере.",
-  "mobile.appLock.lock.signedOut": "Слишком много неверных PIN-кодов. GoAhead выполнил выход на этом телефоне.",
   "mobile.appLock.lock.delete": "Удалить цифру",
   "mobile.appLock.lock.progress": {
     one: "Введена {count} цифра из 4",

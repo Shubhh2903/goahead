@@ -16,6 +16,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
 import { Button, Field, Input, Textarea } from "@openbot/ui";
+import { createHotkey } from "@tanstack/solid-hotkeys";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import {
   AVATAR_COLOR_CHOICES,
@@ -26,6 +27,7 @@ import {
   type SupportedAvatarSilhouetteId,
 } from "../../bloub-avatar";
 import { ProviderModelPicker } from "../../components/ProviderModelPicker";
+import { createRecentInput, type RecentInputEvent } from "../../recent-input";
 import { currentText, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "./AgentAvatar";
@@ -187,8 +189,27 @@ function matchesSuggestion(draft: FirstAgentDraft, suggestion: FirstAgentSuggest
   );
 }
 
+const PAGE_INPUT_EVENTS: readonly RecentInputEvent[] = [
+  "pointerover",
+  "pointermove",
+  "pointerdown",
+  "keydown",
+  "wheel",
+  "scroll",
+  "focusin",
+  "focusout",
+];
+
 export function FirstAgentSetup(props: FirstAgentSetupProps) {
   const { t, sourceText } = useText();
+  let panel: HTMLElement | undefined;
+  const pageInUse = createRecentInput({
+    area: () => panel,
+    events: PAGE_INPUT_EVENTS,
+    inUseAtStart: true,
+    inputOutsideAreaStops: false,
+  });
+  const motionPaused = () => !pageInUse();
   let suggestionList: HTMLUListElement | undefined;
   let activeSuggestionPointer: number | null = null;
   let suggestionDragStartX = 0;
@@ -245,15 +266,23 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
     suggestionMomentumFrame = requestAnimationFrame(move);
   }
 
+  createHotkey(
+    "Escape",
+    (event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      props.onCancel?.();
+    },
+    () => ({
+      enabled: props.mode === "additional" && !props.submitting && Boolean(props.onCancel),
+      preventDefault: false,
+      stopPropagation: false,
+    }),
+  );
+
   onSettled(() => {
     updateSuggestionFades();
     const observer = new ResizeObserver(updateSuggestionFades);
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (props.mode !== "additional" || props.submitting || !props.onCancel) return;
-      event.preventDefault();
-      props.onCancel();
-    };
     const list = suggestionList;
     const scrollOnWheel = (event: WheelEvent) => {
       if (event.ctrlKey) return;
@@ -270,11 +299,9 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
       observer.observe(list);
       list.addEventListener("wheel", scrollOnWheel, { passive: false });
     }
-    document.addEventListener("keydown", closeOnEscape);
     return () => {
       observer.disconnect();
       list?.removeEventListener("wheel", scrollOnWheel);
-      document.removeEventListener("keydown", closeOnEscape);
       stopSuggestionMomentum();
     };
   });
@@ -378,7 +405,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
   }
 
   return (
-    <main class="conversation-panel first-agent-setup-panel" aria-labelledby="first-agent-setup-title">
+    <main ref={panel} class="conversation-panel first-agent-setup-panel" aria-labelledby="first-agent-setup-title">
       <header class="window-drag first-agent-setup-header">
         <div
           class="first-agent-header-identity"
@@ -390,6 +417,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
             hue={props.value.avatarHue}
             color={props.value.avatarColor ?? null}
             motion="idle"
+            paused={motionPaused()}
           />
           <h1 aria-live="polite">{displayName()}</h1>
         </div>
@@ -442,6 +470,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
               color={props.value.avatarColor ?? null}
               motion="idle"
               animationOffset={0.4}
+              paused={motionPaused()}
             />
           </div>
 
@@ -506,6 +535,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
                       motion="idle"
                       animationOffset={index() * 0.16}
                       eyeScale={FACE_CHOICE_EYE_SCALE}
+                      paused={motionPaused()}
                     />
                   </Button>
                 )}
@@ -628,6 +658,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
                         hue={suggestion.avatarHue}
                         motion="always"
                         animationOffset={suggestion.animationOffset}
+                        paused={motionPaused()}
                       />
                       <span>
                         <strong>{t(suggestion.nameKey)}</strong>

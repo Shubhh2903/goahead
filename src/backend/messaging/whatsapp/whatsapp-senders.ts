@@ -1,14 +1,16 @@
 import { randomInt } from "node:crypto";
-import { MESSAGING_LIMITS, type WhatsAppPairingRequest } from "@openbot/contracts/ipc";
+import { MESSAGING_LIMITS, type MessagingStatusTexts, type WhatsAppPairingRequest } from "@openbot/contracts/ipc";
 
 const PAIRING_REQUEST_TTL_MS = 60 * 60 * 1000;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export interface WhatsAppSenderRules {
+  statusTexts?: MessagingStatusTexts | undefined;
   ownNumber: boolean;
   contacts: ReadonlyMap<string, string>;
   groups: ReadonlySet<string>;
   readOnly: ReadonlySet<string>;
+  everyMessage: ReadonlySet<string>;
 }
 
 export type SenderDecision = { type: "allow" } | { type: "pair" } | { type: "save" } | { type: "ignore" };
@@ -17,6 +19,7 @@ export interface SenderFacts {
   isGroup: boolean;
   chatJid: string;
   authorNumber: string | null;
+  contactNumber: string | null;
   isSelfChat: boolean;
   fromMe: boolean;
 }
@@ -24,7 +27,8 @@ export interface SenderFacts {
 export function senderDecision(rules: WhatsAppSenderRules, facts: SenderFacts): SenderDecision {
   if (facts.isSelfChat) return { type: "allow" };
   const allowedGroup = facts.isGroup && rules.groups.has(facts.chatJid);
-  if (facts.fromMe) return allowedGroup ? { type: "save" } : { type: "ignore" };
+  const allowedContact = !facts.isGroup && facts.contactNumber !== null && allowsContact(rules, facts.contactNumber);
+  if (facts.fromMe) return allowedGroup || allowedContact ? { type: "save" } : { type: "ignore" };
   if (facts.isGroup) {
     if (!allowedGroup) return { type: "ignore" };
     return rules.readOnly.has(facts.chatJid) ? { type: "save" } : { type: "allow" };
@@ -33,6 +37,10 @@ export function senderDecision(rules: WhatsAppSenderRules, facts: SenderFacts): 
     return readOnlyContact(rules, facts.authorNumber) ? { type: "save" } : { type: "allow" };
   if (rules.ownNumber || !facts.authorNumber) return { type: "ignore" };
   return { type: "pair" };
+}
+
+export function answersEveryMessage(rules: WhatsAppSenderRules, groupJid: string): boolean {
+  return rules.everyMessage.has(groupJid) && !rules.readOnly.has(groupJid);
 }
 
 export function isReadOnlyChat(rules: WhatsAppSenderRules, chatJid: string): boolean {
@@ -47,9 +55,18 @@ function readOnlyContact(rules: WhatsAppSenderRules, number: string): boolean {
 
 export function whatsAppNumberForms(number: string): string[] {
   const brazil = /^55([1-9]{2})(9?)([6-9][0-9]{7})$/u.exec(number);
-  if (!brazil) return [number];
-  const [, area, nine, local] = brazil;
-  return [number, nine ? `55${area}${local}` : `55${area}9${local}`];
+  if (brazil) {
+    const [, area, nine, local] = brazil;
+    return [number, nine ? `55${area}${local}` : `55${area}9${local}`];
+  }
+  const mexico = /^52(1?)([2-9][0-9]{9})$/u.exec(number);
+  if (!mexico) return [number];
+  const [, one, local] = mexico;
+  return [number, one ? `52${local}` : `521${local}`];
+}
+
+export function lacksCountryCode(number: string): boolean {
+  return number.startsWith("0");
 }
 
 export function allowsContact(rules: WhatsAppSenderRules, number: string): boolean {

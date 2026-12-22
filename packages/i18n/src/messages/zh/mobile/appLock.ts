@@ -45,7 +45,6 @@ export const messages = {
   "mobile.appLock.lock.signOutTitle": "退出登录 GoAhead？",
   "mobile.appLock.lock.signOutBody":
     "这会移除应用锁，并在这台手机上退出登录。你可通过扫描桌面端 GoAhead 生成的新二维码重新连接。",
-  "mobile.appLock.lock.signedOut": "PIN 错误次数过多，GoAhead 已在这台手机上退出登录。",
   "mobile.appLock.lock.delete": "删除数字",
   "mobile.appLock.lock.progress": { other: "已输入 {count}/4 位" },
 } as const satisfies PartialTranslation<typeof source>;

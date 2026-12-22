@@ -18,14 +18,9 @@ export const messages = {
   "mobile.auth.scanner.keepCentered": "QR 코드를 프레임 중앙에 맞춰 주세요.",
   "mobile.auth.scanner.connectFallback": "GoAhead이 이 휴대폰을 연결할 수 없어요.",
   "mobile.auth.scanner.cameraFailed": "카메라를 시작할 수 없어요. 다시 시도해 주세요.",
-  "mobile.auth.camera.title": "카메라 접근 권한이 필요해요",
   "mobile.auth.camera.pairingReason":
     "GoAhead은 데스크톱 앱에 표시된 일회용 QR 코드를 스캔하는 데만 카메라를 사용해요.",
   "mobile.auth.camera.invitationReason": "GoAhead은 초대 QR 코드를 스캔하는 데만 카메라를 사용해요.",
-  "mobile.auth.camera.blocked":
-    "카메라 접근이 차단되어 있어요. 기기 설정에서 GoAhead의 카메라 접근을 허용한 다음 여기로 돌아와 코드를 스캔해 주세요.",
-  "mobile.auth.camera.allow": "카메라 접근 허용",
-  "mobile.auth.camera.openSettings": "설정 열기",
   "mobile.auth.signIn.title": "어디서나 내 에이전트와 함께.",
   "mobile.auth.signIn.subtitle": "컴퓨터의 GoAhead에 연결하세요.",
   "mobile.auth.signIn.helpTitle": "QR 코드는 어디에 있나요?",

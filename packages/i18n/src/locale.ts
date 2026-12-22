@@ -21,22 +21,26 @@ export const TRANSLATED_LOCALES = [
 
 export type TranslatedLocale = (typeof TRANSLATED_LOCALES)[number];
 
-/**
- * The locales the interface draws in. GoAhead is English only for now. The other catalogs stay in
- * the build, but a saved preference or a computer language that names one of them reads English.
- */
 const OFFERED_LOCALES: readonly TranslatedLocale[] = TRANSLATED_LOCALES;
 
 function isOfferedLocale(value: string): value is TranslatedLocale {
   return OFFERED_LOCALES.some((locale) => locale === value);
 }
 
+export function localeSubtags(tag: string): readonly string[] {
+  return tag.toLowerCase().split(/[-_]/u);
+}
+
+function systemTranslatedLocale(systemLocale: string): TranslatedLocale {
+  const language = localeSubtags(systemLocale)[0] ?? "";
+  return isOfferedLocale(language) ? language : "en";
+}
+
 export function resolveLocale(language: AppLanguage, systemLocale: string): TranslatedLocale {
   if (language !== "system") {
     return isOfferedLocale(language) ? language : "en";
   }
-  const subtag = systemLocale.split("-")[0]?.toLowerCase() ?? "";
-  return isOfferedLocale(subtag) ? subtag : "en";
+  return systemTranslatedLocale(systemLocale);
 }
 
 export function formatLocale(language: AppLanguage, systemLocale: string, hourCycle?: HourCycle): string {
@@ -54,8 +58,7 @@ export function withHourCycle(tag: string, hourCycle: HourCycle | undefined): st
 
 function dateLocale(language: AppLanguage, systemLocale: string): string {
   const locale = resolveLocale(language, systemLocale);
-  const subtag = systemLocale.split("-")[0]?.toLowerCase() ?? "";
-  if (language !== "system" && subtag !== locale) return locale;
+  if (language !== "system" && localeSubtags(systemLocale)[0] !== locale) return locale;
   try {
     return Intl.getCanonicalLocales(systemLocale)[0] ?? locale;
   } catch {

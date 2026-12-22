@@ -19,13 +19,22 @@ declare namespace chrome {
   export namespace sidePanel {
     function setPanelBehavior(behavior: { openPanelOnActionClick: boolean }): Promise<void>;
     function open(options: { tabId: number } | { windowId: number }): Promise<void>;
+    function setOptions(options: { tabId?: number; enabled?: boolean; path?: string }): Promise<void>;
+    function getOptions(options: { tabId?: number }): Promise<{ enabled?: boolean; path?: string }>;
   }
   export namespace runtime {
     const id: string;
     function getURL(path: string): string;
+    function getManifest(): {
+      version: string;
+      content_scripts?: { matches: string[]; js?: string[]; css?: string[] }[];
+    };
+    function reload(): void;
+    const onUpdateAvailable: { addListener(listener: (details: { version: string }) => void): void };
     interface MessageSender {
       tab?: tabs.Tab;
       url?: string;
+      origin?: string;
     }
     function sendMessage(message: object): Promise<unknown>;
     type MessageListener = (
@@ -34,6 +43,10 @@ declare namespace chrome {
       sendResponse: (response: object) => void,
     ) => boolean | undefined;
     const onMessage: {
+      addListener(listener: MessageListener): void;
+      removeListener(listener: MessageListener): void;
+    };
+    const onMessageExternal: {
       addListener(listener: MessageListener): void;
       removeListener(listener: MessageListener): void;
     };
@@ -48,26 +61,58 @@ declare namespace chrome {
     function connect(info: { name: string }): Port;
     const onConnect: { addListener(listener: (port: Port) => void): void };
     const onStartup: { addListener(listener: () => void): void };
-    const onInstalled: { addListener(listener: () => void): void };
+    const onInstalled: {
+      addListener(listener: (details: { reason: string; previousVersion?: string }) => void): void;
+    };
   }
   export namespace alarms {
     interface Alarm {
       name: string;
     }
-    function create(name: string, info: { when: number }): Promise<void>;
+    function create(name: string, info: { when: number } | { delayInMinutes: number }): Promise<void>;
     function clear(name: string): Promise<boolean>;
     const onAlarm: { addListener(listener: (alarm: Alarm) => void): void };
   }
   export namespace notifications {
     function create(
       id: string,
-      options: { type: "basic"; iconUrl: string; title: string; message: string },
+      options: { type: "basic"; iconUrl: string; title: string; message: string; requireInteraction?: boolean },
     ): Promise<string>;
     function clear(id: string): Promise<boolean>;
     const onClicked: { addListener(listener: (id: string) => void): void };
   }
+  export namespace action {
+    function setBadgeText(details: { text: string }): Promise<void>;
+    const onClicked: { addListener(listener: (tab: tabs.Tab) => void): void };
+  }
   export namespace windows {
     const WINDOW_ID_CURRENT: number;
+    const WINDOW_ID_NONE: number;
+    type WindowType = "normal" | "popup" | "panel" | "app" | "devtools";
+    interface Window {
+      id?: number;
+      focused: boolean;
+      type: WindowType;
+      tabs?: tabs.Tab[];
+    }
+    interface Filter {
+      windowTypes: WindowType[];
+    }
+    function get(windowId: number, filter?: Filter): Promise<Window>;
+    function getAll(options?: Partial<Filter> & { populate?: boolean }): Promise<Window[]>;
+    function getLastFocused(filter?: Filter): Promise<Window>;
+    function getCurrent(): Promise<Window>;
+    function create(options: {
+      url: string;
+      type: "normal" | "popup";
+      focused?: boolean;
+      width?: number;
+      height?: number;
+    }): Promise<Window | undefined>;
+    function update(windowId: number, properties: { focused?: boolean }): Promise<Window>;
+    const onCreated: { addListener(listener: (window: Window) => void, filter?: Filter): void };
+    const onRemoved: { addListener(listener: (windowId: number) => void, filter?: Filter): void };
+    const onFocusChanged: { addListener(listener: (windowId: number) => void, filter?: Filter): void };
   }
   export namespace offscreen {
     function createDocument(details: { url: string; reasons: string[]; justification: string }): Promise<void>;
@@ -84,11 +129,23 @@ declare namespace chrome {
       groupId: number;
       status?: string;
       lastAccessed?: number;
+      discarded?: boolean;
     }
-    function create(properties: { url: string; windowId?: number; active?: boolean }): Promise<Tab>;
+    function create(properties: {
+      url: string;
+      windowId?: number;
+      active?: boolean;
+      openerTabId?: number;
+    }): Promise<Tab>;
     function getCurrent(): Promise<Tab | undefined>;
     function get(tabId: number): Promise<Tab>;
-    function query(filter: { groupId?: number; active?: boolean; lastFocusedWindow?: boolean }): Promise<Tab[]>;
+    function query(filter: {
+      url?: string[];
+      groupId?: number;
+      active?: boolean;
+      lastFocusedWindow?: boolean;
+      currentWindow?: boolean;
+    }): Promise<Tab[]>;
     function update(tabId: number, properties: { url?: string; active?: boolean }): Promise<Tab | undefined>;
     function remove(tabId: number): Promise<void>;
     function goBack(tabId: number): Promise<void>;
@@ -100,17 +157,30 @@ declare namespace chrome {
       createProperties?: { windowId: number };
     }): Promise<number>;
     function ungroup(tabIds: number[]): Promise<void>;
+    interface TabChange {
+      url?: string;
+      title?: string;
+      groupId?: number;
+      status?: string;
+    }
+    type TabUpdatedListener = (tabId: number, change: TabChange, tab: Tab) => void;
     const onUpdated: {
-      addListener(
-        listener: (
-          tabId: number,
-          change: { url?: string; title?: string; groupId?: number; status?: string },
-          tab: Tab,
-        ) => void,
-      ): void;
+      addListener(listener: TabUpdatedListener): void;
+      removeListener(listener: TabUpdatedListener): void;
     };
-    const onRemoved: { addListener(listener: (tabId: number) => void): void };
+    const onRemoved: {
+      addListener(listener: (tabId: number) => void): void;
+      removeListener(listener: (tabId: number) => void): void;
+    };
     const onActivated: { addListener(listener: (info: { tabId: number; windowId: number }) => void): void };
+    const onCreated: { addListener(listener: (tab: Tab) => void): void };
+    const onAttached: {
+      addListener(listener: (tabId: number, info: { newWindowId: number; newPosition: number }) => void): void;
+    };
+  }
+  export namespace scripting {
+    function executeScript(injection: { target: { tabId: number }; files: string[] }): Promise<unknown[]>;
+    function insertCSS(injection: { target: { tabId: number }; files: string[] }): Promise<void>;
   }
   export namespace tabGroups {
     const TAB_GROUP_ID_NONE: number;
@@ -127,6 +197,7 @@ declare namespace chrome {
   namespace _debugger {
     interface Debuggee {
       tabId: number;
+      sessionId?: string;
     }
     function attach(target: Debuggee, version: string): Promise<void>;
     function detach(target: Debuggee): Promise<void>;
@@ -134,8 +205,10 @@ declare namespace chrome {
     type Params = { readonly [key: string]: ParamValue };
     function sendCommand(target: Debuggee, method: string, params?: Params): Promise<unknown>;
     const onDetach: { addListener(listener: (source: { tabId?: number }, reason: string) => void): void };
+    type EventListener = (source: Partial<Debuggee>, method: string, params?: unknown) => void;
     const onEvent: {
-      addListener(listener: (source: { tabId?: number }, method: string, params?: unknown) => void): void;
+      addListener(listener: EventListener): void;
+      removeListener(listener: EventListener): void;
     };
   }
 
@@ -151,7 +224,16 @@ declare namespace chrome {
     function cancel(downloadId: number): Promise<void>;
     const onDeterminingFilename: {
       addListener(listener: (item: DownloadItem, suggest: () => void) => boolean | undefined): void;
+      removeListener(listener: (item: DownloadItem, suggest: () => void) => boolean | undefined): void;
     };
+  }
+  export namespace permissions {
+    interface Permissions {
+      origins?: string[];
+      permissions?: string[];
+    }
+    function contains(permissions: Permissions): Promise<boolean>;
+    function request(permissions: Permissions): Promise<boolean>;
   }
   export namespace identity {
     function launchWebAuthFlow(details: {

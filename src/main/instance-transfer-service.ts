@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { type AgentProviderId, MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
 import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
@@ -40,12 +40,16 @@ import {
   isChannelBrowser,
   isChannelDraft,
   isChannelIcon,
+  isChannelParallelLimit,
+  isCodexLiveVoice,
   isCustomProviderContextWindow,
   isCustomProviderHarness,
   isCustomProviderInputs,
   isCustomProviderMaxOutput,
   isCustomProviderModelEfforts,
+  isRoutineEndTime,
   isServerNotificationLevel,
+  isSpeechVoice,
   type ListChannelRoutineRunsInput,
   type ListRoutineRunsInput,
   type McpServerConfig,
@@ -65,8 +69,11 @@ import {
   type SidebarLayoutAction,
   type SidebarLayoutSnapshot,
   type SidebarPinKind,
+  sidebarFolderParents,
+  sidebarFolderTreeOrder,
   type UpdateAgentInput,
   type UpdateHostIdentityInput,
+  withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
 import {
   type EventRoutine,
@@ -74,22 +81,23 @@ import {
   isEventRoutineTriggerInput,
   type SaveEventRoutineInput,
 } from "@openbot/contracts/ipc-events";
+import { withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
 import { isDynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
+import { INSTANCE_TRANSFER_CHUNKS_V1_LIMITS } from "@openbot/contracts/team-protocol/instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_REMOTE_BYTES } from "@openbot/contracts/team-protocol/instance-transfer-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { copyManifestBytes, copyTail, ZIP_TAIL_BYTES, zipDirectory } from "@openbot/team-client/instance-transfer-copy";
-import { Cause, Deferred, Effect, Exit, Result } from "effect";
-import { Zip, ZipPassThrough, zipSync } from "fflate";
+import { Cause, Deferred, Effect, Result } from "effect";
+import { zipSync } from "fflate";
 import { isMissingFileError } from "../backend/file-errors";
-import { isPathInside } from "../backend/path-containment";
 import type { ImportedRoutineRun } from "../backend/routine-store";
+import { diskSpace } from "../backend/storage-usage";
 import {
   type ArchiveFile,
   type ArchiveLimits,
   avatarImage,
   extractEntryEffect,
-  isUnsafeEntry,
   MANIFEST_MAX_BYTES,
   readArchiveEffect,
   readAtEffect,
@@ -102,7 +110,7 @@ import {
 import type { AgentImportSkills, ChannelActor } from "./agent-import-service";
 import { validTimezone } from "./agent-marketplace-service";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } from "./archive-effects";
-import { InstanceTransferChunks } from "./instance-transfer-chunks";
+import { FREE_SPACE_MARGIN_BYTES, InstanceTransferChunks } from "./instance-transfer-chunks";
 import {
   decodeChannelFiles,
   exportChannelMessages,
@@ -123,6 +131,7 @@ import {
   SERVER_FOLDER,
   SHARED_FOLDER,
   SHARED_SKILL_BYTES,
+  TRANSFER_ARCHIVED_MEMORIES,
   TRANSFER_CHANNELS,
   TRANSFER_SHARED_SKILLS,
   type TransferAgent,
@@ -144,23 +153,32 @@ import {
   readServerPreferences,
   type TransferServerPreferencePort,
 } from "./instance-transfer-server-preferences";
+import { checkImportSpace, isSharedData, sharedFileTarget, type TransferStorage } from "./instance-transfer-space";
 import { exportWorkflows, importWorkflows, type TransferWorkflowPort } from "./instance-transfer-workflows";
 import { parseAvatarImage } from "./ipc/avatar-inputs";
 import { parseHostIdentity } from "./ipc/server-inputs";
 import { OWNERSHIP_MARKER } from "./managed-skill-service";
 import { readPackFolders } from "./skill-marketplace-service";
 import { isUnsafeArchivePath, normalizedFiles } from "./skill-package";
+import { type TransferZipEntry, TransferZipWriter } from "./transfer-zip-writer";
 
 const ARCHIVE: ArchiveLimits = {
   files: INSTANCE_TRANSFER_LIMITS.files,
-  bytes: { limit: INSTANCE_TRANSFER_LIMITS.archiveBytes, tooLarge: sourceText("error.import.transferTooLarge") },
+  bytes: { limit: INSTANCE_TRANSFER_LIMITS.archiveBytes, tooLarge: sourceText("error.import.transferOverLimit") },
+  expandedTooLarge: sourceText("error.import.transferOverLimit"),
+  invalid: sourceText("error.import.transferNotFile"),
+};
+const V1_ARCHIVE: ArchiveLimits = {
+  files: INSTANCE_TRANSFER_CHUNKS_V1_LIMITS.files,
+  bytes: {
+    limit: INSTANCE_TRANSFER_CHUNKS_V1_LIMITS.archiveBytes,
+    tooLarge: sourceText("error.import.transferTooLarge"),
+  },
   expandedTooLarge: sourceText("error.import.transferTooLarge"),
   invalid: sourceText("error.import.transferNotFile"),
 };
-const SHARED_DATA = "data";
-const SHARED_TRANSFERS = "transfers";
 const REMOTE_ARCHIVE: ArchiveLimits = {
-  files: INSTANCE_TRANSFER_LIMITS.files,
+  files: INSTANCE_TRANSFER_CHUNKS_V1_LIMITS.files,
   bytes: { limit: INSTANCE_TRANSFER_REMOTE_BYTES, tooLarge: sourceText("error.import.transferRemoteTooLarge") },
   expandedTooLarge: sourceText("error.import.transferRemoteTooLarge"),
   invalid: sourceText("error.import.transferNotFile"),
@@ -173,6 +191,7 @@ export interface MemberPreferences<Id> {
   server: ServerNotificationLevel | null;
   agents: { agentId: Id; level: ServerNotificationLevel }[];
   pins: { kind: SidebarPinKind; id: Id }[];
+  folderPins: { kind: SidebarPinKind; id: Id }[];
 }
 const UPLOAD_TTL_MS = 30 * 60_000;
 const SKILL_STAGING = ".openbot/import-skills";
@@ -185,8 +204,11 @@ const AVATAR_EXTENSIONS: Record<AvatarImageInput["mimeType"], string> = {
 
 interface InstanceTransferAgents extends TransferPreferenceAgents, TransferHistoryAgents {
   listAgents(): AgentSummary[];
+  agentLimit(): number;
   listRoutines(agentId: string): Routine[];
   listMemories(agentId: string): AgentMemory[];
+  listArchivedMemories(agentId: string): AgentMemory[];
+  importArchivedMemories(agentId: string, texts: readonly string[]): unknown;
   getMemorySelection(agentId: string): Pick<AgentMemorySelectionState, "selections">;
   setMemoryInclusion(input: SetAgentMemoryInclusionInput): unknown;
   resolveAvatar(agentId: string): { path: string; mimeType: AvatarImageInput["mimeType"] } | null;
@@ -221,8 +243,14 @@ interface InstanceTransferAgents extends TransferPreferenceAgents, TransferHisto
   deleteChannel(channelId: string): Effect.Effect<void, unknown>;
 }
 
+interface ListedMcpServer {
+  name: string;
+  url: string;
+}
+
 interface InstanceTransferSettings {
   mcpServers(): McpServerConfig[];
+  listedMcpServers?(): readonly ListedMcpServer[];
   saveMcpServer(config: McpServerConfig): Effect.Effect<unknown, unknown>;
   customProviders(): CustomProviderSummary[];
   saveCustomProvider(input: SaveCustomProviderInput): Effect.Effect<unknown, unknown>;
@@ -249,13 +277,13 @@ interface TransferWebhookRoutine {
   limitPolicy?: string;
   missedPolicy?: string;
   runIn?: string;
+  endsAt?: string;
 }
 
-export interface InstanceTransferOptions {
+export interface InstanceTransferOptions extends TransferStorage {
   agents: InstanceTransferAgents;
   skills: AgentImportSkills;
   settings: InstanceTransferSettings;
-  sharedRoot: string;
   channelActor: () => ChannelActor;
   preferences?: TransferPreferencePort;
   serverPreferences?: TransferServerPreferencePort;
@@ -311,7 +339,7 @@ export class InstanceTransferService {
     person === undefined || person === LOCAL_OWNER || (person !== "" && person === this.options.ownerMemberId?.());
   readonly #timezone: () => string;
   readonly #now: () => Date;
-  #uploadDirectoryReady: Deferred.Deferred<void, ArchiveOperationError> | null = null;
+  #uploadDirectory: Effect.Effect<string, ArchiveOperationError> | undefined;
   readonly chunks: InstanceTransferChunks;
 
   constructor(private readonly options: InstanceTransferOptions) {
@@ -321,11 +349,12 @@ export class InstanceTransferService {
       directory: () => {
         const directory = options.uploadDirectory;
         if (!directory) return Effect.fail(archiveFailure(new Error("Instance transfer uploads are not available.")));
-        return this.#prepareUploadDirectory(directory).pipe(Effect.as(directory));
+        return this.#prepareUploadDirectory(directory);
       },
       stage: (path, owner) => this.#stageFile(path, owner, true, ARCHIVE),
       staged: (token) => this.#staged.has(token),
-      exportTo: (path, input, exporter) => this.exportTo(path, input, ARCHIVE, exporter),
+      exportTo: (path, input, exporter, size) =>
+        this.exportTo(path, input, size === "large" ? ARCHIVE : V1_ARCHIVE, exporter),
     });
   }
 
@@ -333,7 +362,7 @@ export class InstanceTransferService {
     this: InstanceTransferService,
   ): Effect.fn.Return<InstanceTransferSummary, ArchiveOperationError> {
     const agents: InstanceTransferAgent[] = [];
-    for (const agent of this.options.agents.listAgents()) {
+    for (const agent of withoutWorkflowBuilder(this.options.agents.listAgents())) {
       const files = yield* workspaceFiles(agent.workspacePath).pipe(Effect.orElseSucceed(() => []));
       const skills = yield* skillFolders(agent.workspacePath).pipe(Effect.orElseSucceed(() => []));
       agents.push({
@@ -345,7 +374,8 @@ export class InstanceTransferService {
         avatarUrl: agent.avatarUrl,
         skillCount: skills.length,
         routineCount: this.options.agents.listRoutines(agent.id).length,
-        memoryCount: this.options.agents.listMemories(agent.id).length,
+        memoryCount:
+          this.options.agents.listMemories(agent.id).length + this.options.agents.listArchivedMemories(agent.id).length,
         fileCount: files.length,
         fileBytes: files.reduce((total, file) => total + file.size, 0),
       });
@@ -370,7 +400,7 @@ export class InstanceTransferService {
     exporter?: string,
     options: { sharedSkills?: boolean } = {},
   ): Effect.fn.Return<PreparedExport, ArchiveOperationError> {
-    const all = this.options.agents.listAgents();
+    const all = withoutWorkflowBuilder(this.options.agents.listAgents());
     const selected = input.agentIds.map((id) => all.find((agent) => agent.id === id));
     if (selected.some((agent) => !agent))
       return yield* archiveFailure(new Error(sourceText("error.import.agentNotInExport")));
@@ -410,7 +440,7 @@ export class InstanceTransferService {
         skills.push(folder);
         for (const file of skill.files) {
           bytes += file.size;
-          entries.push({ name: `${folder}/${file.name}`, read: () => readFile(file.path) });
+          entries.push({ name: `${folder}/${file.name}`, path: file.path });
         }
       }
 
@@ -423,7 +453,7 @@ export class InstanceTransferService {
             bytes += file.size;
             entries.push({
               name: `${files}/${file.name}`,
-              read: () => readFile(file.path),
+              path: file.path,
               executable: file.executable,
             });
           }
@@ -468,6 +498,8 @@ export class InstanceTransferService {
         avatarHue: agent.avatarHue,
         ...(agent.avatarColor ? { avatarColor: agent.avatarColor } : {}),
         ...(agent.chatColor ? { chatColor: agent.chatColor } : {}),
+        ...(agent.liveVoice ? { liveVoice: agent.liveVoice } : {}),
+        ...(agent.spokenVoice ? { spokenVoice: agent.spokenVoice } : {}),
         avatar,
         provider: agent.provider,
         model: agent.model,
@@ -483,6 +515,7 @@ export class InstanceTransferService {
           const inclusion = selections.get(memory.id);
           return { text: memory.text, ...(inclusion ? { inclusion } : {}) };
         }),
+        ...transferArchivedMemories(this.options.agents.listArchivedMemories(agent.id)),
         ...(preferences ? { preferences } : {}),
         ...(history ? { history } : {}),
         ...(webhookRoutines.length > 0 ? { webhookRoutines } : {}),
@@ -539,6 +572,7 @@ export class InstanceTransferService {
         ...(channel.isolated === undefined ? {} : { isolated: channel.isolated }),
         ...(channel.browser ? { browser: transferBrowser(channel.browser, (agentId) => keys.get(agentId)) } : {}),
         ...(channel.icon ? { icon: channel.icon } : {}),
+        ...(channel.parallelLimit === undefined ? {} : { parallelLimit: channel.parallelLimit }),
         image,
         archived: channel.archived,
         memories: this.options.agents.listChannelMemories(channel.id).map((memory) => memory.text),
@@ -570,7 +604,7 @@ export class InstanceTransferService {
         bytes += file.size;
         entries.push({
           name: `${SHARED_FOLDER}/${file.name}`,
-          read: () => readFile(file.path),
+          path: file.path,
           executable: file.executable,
         });
       }
@@ -609,7 +643,7 @@ export class InstanceTransferService {
     entries.unshift({ name: INSTANCE_TRANSFER_MANIFEST, read: () => Promise.resolve(manifestBytes) });
     return {
       write: (path: string) =>
-        writeZipEffect(path, entries).pipe(
+        writeZipEffect(path, entries, limits).pipe(
           Effect.map((gone) => ({
             saved: true,
             fileName: basename(path),
@@ -627,8 +661,7 @@ export class InstanceTransferService {
   ): Effect.fn.Return<string, ArchiveOperationError> {
     const directory = this.options.uploadDirectory;
     if (!directory) return yield* archiveFailure(new Error("Instance transfer uploads are not available."));
-    yield* this.#prepareUploadDirectory(directory);
-    const path = join(directory, `${randomUUID()}.zip`);
+    const path = yield* this.#newArchivePath(directory);
     yield* this.exportTo(path, input, REMOTE_ARCHIVE, memberId).pipe(
       Effect.tapError(() => archiveCall(() => rm(path, { force: true })).pipe(Effect.ignore)),
     );
@@ -657,6 +690,7 @@ export class InstanceTransferService {
       for (const link of yield* settings.routineFlowLinks(agentId).pipe(Effect.mapError(failure)))
         links.set(link.id, link);
     const redact = createRedaction();
+    const listed = settings.listedMcpServers?.() ?? [];
     const positions: NonNullable<TransferSettings["routineFlowPositions"]>[number][] = [];
     if (settings.routineFlowPositions)
       for (const [agentId, agentKey] of keys)
@@ -678,12 +712,13 @@ export class InstanceTransferService {
       ...layout.agentOrder,
       ...Object.keys(layout.agentAssignments).filter((id) => !layout.agentOrder.includes(id)),
     ];
+    const parents = sidebarFolderParents(layout);
     return {
       mcpServers: settings.mcpServers().map((server) => ({
         ...server,
         id: "",
         args: redact.args(server.name, server.args),
-        url: redact.origin(server.name, server.url),
+        url: isListedMcpUrl(server.url, listed) ? server.url : redact.origin(server.name, server.url),
         env: server.env.map(({ key }) => ({ key, value: "" })),
         headers: server.headers.map(({ key }) => ({ key, value: "" })),
       })),
@@ -704,13 +739,25 @@ export class InstanceTransferService {
         args: redact.args(agent.name, agent.args),
         envNames: agent.envNames,
       })),
-      sidebarSections: layout.sections.map((section) => ({
-        name: section.name,
-        agentKeys: order.flatMap((agentId) => {
-          const key = keys.get(agentId);
-          return key && layout.agentAssignments[agentId] === section.id ? [key] : [];
-        }),
-      })),
+      sidebarSections: sidebarFolderTreeOrder(layout.order, parents).flatMap((sectionId) => {
+        const section = layout.sections.find((candidate) => candidate.id === sectionId);
+        if (!section) return [];
+        const keysIn = (chatKeys: ReadonlyMap<string, string>) =>
+          order.flatMap((chatId) => {
+            const key = chatKeys.get(chatId);
+            return key && layout.agentAssignments[chatId] === section.id ? [key] : [];
+          });
+        const channelKeysIn = keysIn(channelKeys);
+        const parent = layout.sections.find((candidate) => candidate.id === parents.get(section.id));
+        return [
+          {
+            name: section.name,
+            agentKeys: keysIn(keys),
+            ...(channelKeysIn.length > 0 ? { channelKeys: channelKeysIn } : {}),
+            ...(parent ? { parent: parent.name } : {}),
+          },
+        ];
+      }),
       routineFlows: [...links.values()].flatMap((link) => {
         const fromAgentKey = keys.get(link.fromAgentId);
         const toAgentKey = keys.get(link.toAgentId);
@@ -778,8 +825,7 @@ export class InstanceTransferService {
     const directory = this.options.uploadDirectory;
     if (!directory) return yield* archiveFailure(new Error("Instance transfer uploads are not available."));
     const bytes = yield* archiveCall(() => read());
-    yield* this.#prepareUploadDirectory(directory);
-    const path = join(directory, `${randomUUID()}.zip`);
+    const path = yield* this.#newArchivePath(directory);
     yield* archiveCall(() => writeFile(path, bytes, { flag: "wx", mode: 0o600 }));
     return yield* this.#stageFile(path, owner, true, REMOTE_ARCHIVE).pipe(
       Effect.tapError(() => archiveCall(() => rm(path, { force: true })).pipe(Effect.ignore)),
@@ -909,6 +955,10 @@ export class InstanceTransferService {
         const key = keyOf(kind, id);
         return key ? [{ kind, id: key }] : [];
       }),
+      folderPins: member.folderPins.flatMap(({ kind, id }) => {
+        const key = keyOf(kind, id);
+        return key ? [{ kind, id: key }] : [];
+      }),
     }));
     return exported.length > 0 ? { memberPreferences: exported } : {};
   }
@@ -938,6 +988,10 @@ export class InstanceTransferService {
               return id ? [{ agentId: id, level }] : [];
             }),
             pins: member.pins.flatMap(({ kind, id }) => {
+              const mapped = idOf(kind, id);
+              return mapped ? [{ kind, id: mapped }] : [];
+            }),
+            folderPins: member.folderPins.flatMap(({ kind, id }) => {
               const mapped = idOf(kind, id);
               return mapped ? [{ kind, id: mapped }] : [];
             }),
@@ -1002,22 +1056,29 @@ export class InstanceTransferService {
       warnings.push(sourceText("error.import.transferSettingSkipped", { name, reason: message(result.failure) }));
   });
 
+  #newArchivePath(directory: string) {
+    return this.#prepareUploadDirectory(directory).pipe(Effect.map((root) => join(root, `${randomUUID()}.zip`)));
+  }
+
   readonly #prepareUploadDirectory = Effect.fn("InstanceTransfer.prepareUploadDirectory")(function* (
     this: InstanceTransferService,
     directory: string,
   ) {
-    if (this.#uploadDirectoryReady) return yield* Deferred.await(this.#uploadDirectoryReady);
-    const ready = Deferred.makeUnsafe<void, ArchiveOperationError>();
-    this.#uploadDirectoryReady = ready;
-    const exit = yield* Effect.exit(
-      Effect.gen(function* () {
-        yield* archiveCall(() => rm(directory, { recursive: true, force: true }));
-        yield* archiveCall(() => mkdir(directory, { recursive: true, mode: 0o700 }));
-      }),
+    if (this.#uploadDirectory) return yield* this.#uploadDirectory;
+    const completion = Deferred.makeUnsafe<string, ArchiveOperationError>();
+    const pending = Deferred.await(completion);
+    this.#uploadDirectory = pending;
+    const prepare = archiveCall(() => rm(directory, { recursive: true, force: true })).pipe(
+      Effect.andThen(archiveCall(() => mkdir(directory, { recursive: true, mode: 0o700 }))),
+      Effect.as(directory),
+      Effect.onError(() =>
+        Effect.sync(() => {
+          this.#uploadDirectory = undefined;
+        }),
+      ),
     );
-    yield* Deferred.done(ready, exit);
-    if (Exit.isFailure(exit)) this.#uploadDirectoryReady = null;
-    return yield* exit;
+    yield* Deferred.complete(completion, prepare);
+    return yield* pending;
   }, Effect.uninterruptible);
 
   readonly #stageFile = Effect.fn("InstanceTransfer.stageFile")(function* (
@@ -1084,7 +1145,7 @@ export class InstanceTransferService {
           avatarUrl: avatar ? `data:${avatar.mimeType};base64,${Buffer.from(avatar.bytes).toString("base64")}` : null,
           skillCount: agent.skills.length,
           routineCount: transferRoutines(agent).length,
-          memoryCount: agent.memories.length,
+          memoryCount: agent.memories.length + (agent.archivedMemories?.length ?? 0),
           fileCount: files.length,
           fileBytes: files.reduce((total, [, entry]) => total + entry.size, 0),
           nameExists: existing.has(agent.name.toLowerCase()),
@@ -1147,13 +1208,26 @@ export class InstanceTransferService {
     const selected = staged.manifest.agents.filter((agent) => input.keys.includes(agent.key));
     if (selected.length !== input.keys.length)
       return yield* archiveFailure(new Error(sourceText("error.import.agentNotInExport")));
-    if (this.options.agents.listAgents().length + selected.length > INPUT_LIMITS.agents)
-      return yield* archiveFailure(
-        new Error(sourceText("error.import.serverAgentLimit", { limit: INPUT_LIMITS.agents })),
-      );
+    const agentLimit = this.options.agents.agentLimit();
+    if (withoutWorkflowBuilder(this.options.agents.listAgents()).length + selected.length > agentLimit)
+      return yield* archiveFailure(new Error(sourceText("error.import.serverAgentLimit", { limit: agentLimit })));
     const archive = yield* readArchiveEffect(staged.path, staged.limits);
     if (archive.fingerprint !== staged.fingerprint)
       return yield* archiveFailure(new Error(sourceText("error.import.exportChanged")));
+
+    const uploads = this.options.uploadDirectory;
+    const scratch = uploads
+      ? yield* this.#prepareUploadDirectory(uploads).pipe(
+          Effect.as(uploads),
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              logger.warn("The transfer upload folder could not be prepared.", toLogValue(error.cause));
+              return tmpdir();
+            }),
+          ),
+        )
+      : tmpdir();
+    yield* checkImportSpace(archive, staged.manifest, input, this.options, scratch);
 
     const warnings: string[] = [];
     const settings = input.includeSettings ? staged.manifest.settings : null;
@@ -1182,18 +1256,6 @@ export class InstanceTransferService {
         agentIds.set(agent.key, result.success.id);
       }
     }
-    const uploads = this.options.uploadDirectory;
-    const scratch = uploads
-      ? yield* this.#prepareUploadDirectory(uploads).pipe(
-          Effect.as(uploads),
-          Effect.catch((error) =>
-            Effect.sync(() => {
-              logger.warn("The transfer upload folder could not be prepared.", toLogValue(error.cause));
-              return tmpdir();
-            }),
-          ),
-        )
-      : tmpdir();
     for (const agent of selected) {
       const agentId = agentIds.get(agent.key);
       if (!agentId || !agent.history) continue;
@@ -1246,7 +1308,7 @@ export class InstanceTransferService {
       yield* optional(
         importWorkflows(settings.workflows, this.options.settings.workflows, agentIds, channelIds, warnings),
       );
-    if (settings) yield* optional(this.#applyLayout(settings, agentIds, routineIds, warnings));
+    if (settings) yield* optional(this.#applyLayout(settings, agentIds, channelIds, routineIds, warnings));
     if (input.includeServerPreferences && staged.manifest.memberPreferences.length > 0)
       yield* optional(
         this.#importMemberPreferences(
@@ -1338,10 +1400,16 @@ export class InstanceTransferService {
     }
 
     const servers = new Set(port.mcpServers().map((server) => server.name.toLowerCase()));
+    const listed = port.listedMcpServers?.() ?? [];
     for (const server of settings.mcpServers) {
       if (servers.has(server.name.toLowerCase())) continue;
-      const saved = yield* attempt(named(server.name), port.saveMcpServer({ ...server, id: "", enabled: false }));
-      if (saved) warnings.push(sourceText("error.import.transferMcpValues", { name: server.name }));
+      const url = cleared.has(server.name) ? (listedUrlOfOrigin(server, listed) ?? server.url) : server.url;
+      const saved = yield* attempt(named(server.name), port.saveMcpServer({ ...server, url, id: "", enabled: false }));
+      if (!saved) continue;
+      const app = server.transport === "http" && isListedMcpUrl(url, listed);
+      warnings.push(
+        sourceText(app ? "error.import.transferMcpSignIn" : "error.import.transferMcpValues", { name: server.name }),
+      );
     }
   });
 
@@ -1349,21 +1417,46 @@ export class InstanceTransferService {
     this: InstanceTransferService,
     settings: TransferSettings,
     agentIds: ReadonlyMap<string, string>,
+    channelIds: ReadonlyMap<string, string>,
     routineIds: ReadonlyMap<string, string>,
     warnings: string[],
   ) {
     const port = this.options.settings;
     let layout = port.sidebar();
-    for (const section of settings.sidebarSections) {
-      const members = section.agentKeys.flatMap((key) => {
-        const id = agentIds.get(key);
-        return id ? [id] : [];
-      });
-      if (members.length === 0) continue;
+    const sections = new Map(settings.sidebarSections.map((section) => [section.name.toLowerCase(), section]));
+    const membersOf = (section: TransferSettings["sidebarSections"][number]) => [
+      ...section.agentKeys.flatMap((key) => agentIds.get(key) ?? []),
+      ...(section.channelKeys ?? []).flatMap((key) => channelIds.get(key) ?? []),
+    ];
+    const ancestors = (name: string) => {
+      const chain: string[] = [];
+      for (
+        let parent = sections.get(name)?.parent?.toLowerCase();
+        parent !== undefined && sections.has(parent) && parent !== name && !chain.includes(parent);
+        parent = sections.get(parent)?.parent?.toLowerCase()
+      )
+        chain.push(parent);
+      return chain;
+    };
+    const needed = new Set(
+      settings.sidebarSections.flatMap((section) =>
+        membersOf(section).length > 0 ? [section.name.toLowerCase(), ...ancestors(section.name.toLowerCase())] : [],
+      ),
+    );
+    const folderIds = new Map<string, string>();
+    for (const section of settings.sidebarSections
+      .filter((candidate) => needed.has(candidate.name.toLowerCase()))
+      .sort((left, right) => ancestors(left.name.toLowerCase()).length - ancestors(right.name.toLowerCase()).length)) {
+      const members = membersOf(section);
       let target = layout.sections.find((candidate) => candidate.name.toLowerCase() === section.name.toLowerCase());
       if (!target) {
         const before = new Set(layout.sections.map((candidate) => candidate.id));
-        const created = yield* Effect.result(port.mutateSidebar({ type: "create", name: section.name }));
+        const parentId = section.parent ? folderIds.get(section.parent.toLowerCase()) : undefined;
+        let created = yield* Effect.result(
+          port.mutateSidebar({ type: "create", name: section.name, ...(parentId ? { parentId } : {}) }),
+        );
+        if (Result.isFailure(created) && parentId)
+          created = yield* Effect.result(port.mutateSidebar({ type: "create", name: section.name }));
         if (Result.isFailure(created)) {
           warnings.push(
             sourceText("error.import.transferSettingSkipped", {
@@ -1377,6 +1470,7 @@ export class InstanceTransferService {
         target = layout.sections.find((candidate) => !before.has(candidate.id));
       }
       if (!target) continue;
+      folderIds.set(section.name.toLowerCase(), target.id);
       for (const agentId of members) {
         const assigned = yield* Effect.result(port.mutateSidebar({ type: "assign", agentId, sectionId: target.id }));
         if (Result.isSuccess(assigned)) layout = assigned.success;
@@ -1416,15 +1510,14 @@ export class InstanceTransferService {
     warnings: string[],
   ) {
     const files = [...archive.entries.values()].filter((entry) => entry.name.startsWith(`${folder}/`));
-    const base = resolve(this.options.sharedRoot);
+    const { sharedRoot } = this.options;
     let kept = 0;
     if (files.length)
       yield* withArchive(archive.path, (handle) =>
         Effect.gen(function* () {
           for (const entry of files) {
-            const inner = entry.name.slice(folder.length + 1);
-            const target = resolve(base, inner);
-            if (isUnsafeEntry(inner) || isSharedData(inner) || !isPathInside(base, target)) continue;
+            const target = sharedFileTarget(sharedRoot, entry.name.slice(folder.length + 1));
+            if (!target) continue;
             const written = yield* Effect.result(
               Effect.gen(function* () {
                 yield* archiveCall(() => mkdir(dirname(target), { recursive: true }));
@@ -1459,6 +1552,7 @@ export class InstanceTransferService {
               ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
               ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
               ...(routine.runIn ? { runIn: routine.runIn } : {}),
+              ...(owner.kind === "agent" && routine.endsAt ? { endsAt: routine.endsAt } : {}),
             },
           ]
         : [],
@@ -1480,17 +1574,20 @@ export class InstanceTransferService {
     for (const value of values) {
       const routine = decodeWebhookRoutine(value);
       if (!routine) continue;
+      const endsAt = owner.kind === "agent" ? routine.endsAt : undefined;
+      const endOpen = endsAt !== undefined && Date.parse(endsAt) > this.#now().getTime();
       const saved = yield* Effect.result(
         port.save({
           owner,
           name: routine.name,
           instruction: routine.instruction,
-          active: routine.active && !routinesOff,
+          active: routine.active && !routinesOff && (endsAt === undefined || endOpen),
           timezone: validTimezone(routine.timezone) ? routine.timezone : fallbackTimezone,
           trigger: routine.trigger,
           ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
           ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
           ...(owner.kind === "agent" && routine.runIn ? { runIn: routine.runIn } : {}),
+          ...(endsAt && endOpen ? { endsAt } : {}),
         }),
       );
       if (Result.isFailure(saved)) {
@@ -1558,6 +1655,18 @@ export class InstanceTransferService {
       (channel) =>
         Effect.gen({ self: this }, function* () {
           if (image) yield* port.channels.setImage(channel.id, image).pipe(Effect.mapError(failure));
+          if (isChannelParallelLimit(source.parallelLimit))
+            yield* port.channels
+              .command(
+                {
+                  type: "set-parallel-limit",
+                  operationId: randomUUID(),
+                  channelId: channel.id,
+                  limit: source.parallelLimit,
+                },
+                actor,
+              )
+              .pipe(Effect.mapError(failure));
           for (const text of source.memories)
             yield* archiveSync(() => port.createChannelMemory({ channelId: channel.id, text })).pipe(Effect.ignore);
           for (const routine of source.routines) {
@@ -1605,6 +1714,8 @@ export class InstanceTransferService {
             const lead = source.lead ? agentIds.get(source.lead) : undefined;
             yield* importChannelMessages(archive, port.channels, {
               channelId: channel.id,
+              channelName: source.name,
+              warnings,
               parts: source.messages,
               files: decodeChannelFiles(source.files, channelPrefix(source.key)),
               prefix: channelPrefix(source.key),
@@ -1718,18 +1829,21 @@ export class InstanceTransferService {
 
           const routinesOff = hiddenAgentWasStopped(source.preferences);
           for (const routine of transferRoutines(source)) {
+            const endOpen = routine.endsAt !== undefined && Date.parse(routine.endsAt) > this.#now().getTime();
             const created = yield* archiveSync(() =>
               this.options.agents.createRoutine(
                 {
                   agentId: agent.id,
                   name: routine.name,
                   instruction: routine.instruction,
-                  active: routine.active && !routinesOff,
+                  active: routine.active && !routinesOff && (routine.endsAt === undefined || endOpen),
                   timezone: validTimezone(routine.timezone) ? routine.timezone : fallbackTimezone,
                   schedule: routine.schedule,
                   ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
                   ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
                   ...(routine.runIn ? { runIn: routine.runIn } : {}),
+                  ...(routine.checkScript ? { checkScript: routine.checkScript } : {}),
+                  ...(routine.endsAt && endOpen ? { endsAt: routine.endsAt } : {}),
                 },
                 { recordConversationEvent: false },
               ),
@@ -1775,6 +1889,10 @@ export class InstanceTransferService {
             }),
           );
           yield* archiveSync(() => this.options.agents.initializeMemorySelection(agent.id));
+          if (source.archivedMemories?.length)
+            yield* archiveSync(() =>
+              this.options.agents.importArchivedMemories(agent.id, source.archivedMemories ?? []),
+            );
           if (chosen.length > 0) {
             const revisions = new Map(
               this.options.agents
@@ -1798,6 +1916,8 @@ export class InstanceTransferService {
               ...(source.busyMessageMode ? { busyMessageMode: source.busyMessageMode } : {}),
               ...(source.taskLimit === undefined ? {} : { taskLimit: source.taskLimit }),
               ...(isAvatarColor(source.chatColor) ? { chatColor: source.chatColor } : {}),
+              ...(isCodexLiveVoice(source.liveVoice) ? { liveVoice: source.liveVoice } : {}),
+              ...(isSpeechVoice(source.spokenVoice) ? { spokenVoice: source.spokenVoice } : {}),
             })
             .pipe(Effect.mapError(failure));
           yield* applyPreferences(
@@ -1953,13 +2073,33 @@ export function createRedaction() {
   };
 }
 
+function isListedMcpUrl(url: string, listed: readonly ListedMcpServer[]): boolean {
+  const address = withoutMcpAccountFragment(url);
+  return address !== "" && listed.some((server) => server.url === address);
+}
+
+function listedUrlOfOrigin(server: McpServerConfig, listed: readonly ListedMcpServer[]): string | null {
+  if (server.transport !== "http") return null;
+  return (
+    listed.find((entry) => {
+      if (entry.name !== server.name) return false;
+      try {
+        return new URL(entry.url).origin === server.url;
+      } catch {
+        return false;
+      }
+    })?.url ?? null
+  );
+}
+
 function named(name: string): (reason: string) => string {
   return (reason) => sourceText("error.import.transferSettingSkipped", { name, reason });
 }
 
 function decodeWebhookRoutine(value: unknown) {
   if (!isDynamicRecord(value)) return null;
-  const { key, name, instruction, active, timezone, eventType, filters, limitPolicy, missedPolicy, runIn } = value;
+  const { key, name, instruction, active, timezone, eventType, filters, limitPolicy, missedPolicy, runIn, endsAt } =
+    value;
   const trigger = { kind: "webhook" as const, eventType, filters };
   if (
     typeof key !== "string" ||
@@ -1981,6 +2121,7 @@ function decodeWebhookRoutine(value: unknown) {
     limitPolicy: ROUTINE_LIMIT_POLICIES.find((known) => known === limitPolicy),
     missedPolicy: ROUTINE_MISSED_POLICIES.find((known) => known === missedPolicy),
     runIn: ROUTINE_RUN_PLACES.find((known) => known === runIn),
+    endsAt: isRoutineEndTime(endsAt) ? endsAt : undefined,
   };
 }
 
@@ -2008,6 +2149,8 @@ function transferRoutine(routine: Routine | ChannelRoutine): TransferAgent["rout
     ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
     ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
     ...("runIn" in routine && routine.runIn ? { runIn: routine.runIn } : {}),
+    ...("checkScript" in routine && routine.checkScript ? { checkScript: routine.checkScript } : {}),
+    ...("endsAt" in routine && routine.endsAt ? { endsAt: routine.endsAt } : {}),
   };
 }
 
@@ -2043,58 +2186,29 @@ function transferRoutines(agent: TransferAgent): TransferAgent["routines"] {
   return [...agent.routines, ...(agent.oneTimeRoutines ?? [])];
 }
 
-function isSharedData(name: string): boolean {
-  const lower = name.toLowerCase();
-  return [SHARED_DATA, SHARED_TRANSFERS].some((folder) => lower === folder || lower.startsWith(`${folder}/`));
-}
-
 export interface PreparedExport {
   write(path: string): Effect.Effect<InstanceExportResult, ArchiveOperationError>;
 }
 
-interface ZipEntry {
-  name: string;
-  read: () => Promise<Uint8Array>;
-  executable?: boolean;
-}
+type ZipEntry = TransferZipEntry;
 
 const writeZipEffect = Effect.fn("InstanceTransfer.writeZip")(function* (
   path: string,
   entries: ReadonlyArray<ZipEntry>,
+  limits: ArchiveLimits,
 ): Effect.fn.Return<number, ArchiveOperationError> {
   const part = `${path}.part`;
+  const limitBytes = limits.bytes?.limit ?? Number.POSITIVE_INFINITY;
+  const { freeBytes } = yield* diskSpace(dirname(path));
+  const spaceBytes = freeBytes === null ? Number.POSITIVE_INFINITY : Math.max(0, freeBytes - FREE_SPACE_MARGIN_BYTES);
+  const refusal = spaceBytes < limitBytes ? sourceText("error.import.transferNoSpace") : limits.expandedTooLarge;
   return yield* archiveCall(async () => {
     let gone = 0;
     const handle = await open(part, "w");
     try {
-      let pending = Promise.resolve();
-      let error: unknown = null;
-      const zip = new Zip((failure, chunk) => {
-        if (failure) error = failure;
-        else pending = pending.then(() => handle.write(chunk).then(() => undefined));
-      });
-      for (const entry of entries) {
-        let data: Uint8Array;
-        try {
-          data = await entry.read();
-        } catch (cause) {
-          if (!isMissingFileError(cause)) throw cause;
-          gone += 1;
-          continue;
-        }
-        const file = new ZipPassThrough(entry.name);
-        if (entry.executable !== undefined) {
-          file.os = 3;
-          file.attrs = (entry.executable ? 0o100755 : 0o100644) * 0x10000;
-        }
-        zip.add(file);
-        file.push(data, true);
-        await pending;
-        if (error) throw error;
-      }
-      zip.end();
-      await pending;
-      if (error) throw error;
+      const zip = new TransferZipWriter(handle, Math.min(limitBytes, spaceBytes), () => new Error(refusal));
+      for (const entry of entries) if (!(await zip.add(entry))) gone += 1;
+      await zip.finish();
     } finally {
       await handle.close();
     }
@@ -2162,8 +2276,18 @@ function decodeMemberPreferences(value: unknown): MemberPreferences<string> | nu
           : [],
       )
     : [];
-  const pins = Array.isArray(value.pins)
-    ? value.pins
+  return {
+    accountId: value.accountId,
+    server,
+    agents,
+    pins: decodeTransferPins(value.pins),
+    folderPins: decodeTransferPins(value.folderPins),
+  };
+}
+
+function decodeTransferPins(value: unknown): MemberPreferences<string>["pins"] {
+  return Array.isArray(value)
+    ? value
         .slice(0, SIDEBAR_PIN_LIMIT)
         .flatMap((entry): MemberPreferences<string>["pins"] =>
           isDynamicRecord(entry) && isOneOf(SIDEBAR_PIN_KINDS, entry.kind) && isAgentImportKey(entry.id)
@@ -2171,5 +2295,10 @@ function decodeMemberPreferences(value: unknown): MemberPreferences<string> | nu
             : [],
         )
     : [];
-  return { accountId: value.accountId, server, agents, pins };
+}
+
+function transferArchivedMemories(memories: readonly AgentMemory[]): { archivedMemories?: string[] } {
+  return memories.length > 0
+    ? { archivedMemories: memories.slice(0, TRANSFER_ARCHIVED_MEMORIES).map((memory) => memory.text) }
+    : {};
 }

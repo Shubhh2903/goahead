@@ -64,8 +64,6 @@ export const messages = {
   "mobile.marketplace.facts.accessNone": "دون تسجيل دخول",
   "mobile.marketplace.facts.accessMac": "Mac فقط",
   "mobile.marketplace.permission.admin": "لا يستطيع التثبيت من المتجر إلا المالكون والمشرفون.",
-  "mobile.marketplace.permission.unavailable":
-    "هذا الخادم غير متصل، أو إصدار GoAhead عليه قديم جدًا لهذا. حدّث GoAhead على الحاسوب الذي يشغّله.",
   "mobile.marketplace.error.agentUnsupported": "حدّث GoAhead على الخادم لإضافة وكلاء من المتجر.",
   "mobile.marketplace.error.agentUpdateUnsupported": "حدّث GoAhead على الخادم لتحديث الوكلاء من المتجر.",
   "mobile.marketplace.error.signInUnsupported": "حدّث GoAhead على الخادم لتسجيل الدخول إلى التطبيقات من الهاتف.",
@@ -115,7 +113,6 @@ export const messages = {
     "يحتاج هذا التطبيق إلى تسجيل الدخول عبر المتصفح. حدّث GoAhead على الخادم، أو وصّل التطبيق على الحاسوب.",
   "mobile.marketplace.app.waiting": "في انتظار صفحة تسجيل الدخول…",
   "mobile.marketplace.app.openAgain": "فتح صفحة تسجيل الدخول مجددًا",
-  "mobile.marketplace.app.pasteHint": "في النهاية، تفتح الصفحة عنوانًا لا يُحمَّل. انسخ ذلك العنوان والصقه أدناه.",
   "mobile.marketplace.app.pasteLabel": "العنوان بعد تسجيل الدخول",
   "mobile.marketplace.app.pasteInvalid": "هذا العنوان ليس نهاية تسجيل الدخول هذا.",
   "mobile.marketplace.app.finishSignIn": "إنهاء تسجيل الدخول",

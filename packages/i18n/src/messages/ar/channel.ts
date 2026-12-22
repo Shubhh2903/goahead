@@ -7,7 +7,6 @@ export const messages = {
   "channel.activity.status": "{sentence}: {label}",
   "channel.stoppedTask.label": "مهمة متوقفة لـ {name}",
   "channel.stoppedTask.reassignLabel": "إعادة إسناد المهمة المتوقفة لـ {name}",
-  "channel.stoppedTask.reassign": "إعادة الإسناد",
   "channel.stoppedTask.cancel": "إلغاء المهمة",
   "channel.stoppedTask.assignmentLoop":
     "تبادل {names} هذه المهمة فيما بينهم مرات كثيرة جدًا. توقفت لمنع تكرارها بلا نهاية.",

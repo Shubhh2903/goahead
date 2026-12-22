@@ -10,7 +10,7 @@ import { decodeSignalServerMessage } from "./decode";
 import type { SignalServerMessage } from "./messages";
 
 export type IngressRoute =
-  | { platform: "slack"; appId: string; teamId: string }
+  | { platform: "slack"; appId: string; teamId: string; userId?: string }
   | { platform: "discord"; guildId: string }
   | { platform: "telegram"; botId: string; chatId: string }
   | { platform: "webhook"; routeId: string };

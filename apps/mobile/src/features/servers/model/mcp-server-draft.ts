@@ -1,4 +1,5 @@
 import { type McpServerConfig, mcpConfigErrors, normalizeMcpConfig } from "@openbot/contracts/ipc";
+import { isMcpInstallRequest } from "@openbot/contracts/mcp-install-links";
 
 export type McpServerDraft = Omit<McpServerConfig, "id" | "enabled">;
 
@@ -16,6 +17,13 @@ export function mcpServerDraft(config: McpServerConfig | undefined): McpServerDr
   };
 }
 
+export function mcpServerInstallDraft(name: string | undefined, url: string | undefined): McpServerDraft | null {
+  if (typeof name !== "string" || typeof url !== "string") return null;
+  const server = { name: name.trim(), url: url.trim() };
+  if (!isMcpInstallRequest({ status: "ready", server })) return null;
+  return { ...mcpServerDraft(undefined), transport: "http", ...server };
+}
+
 export function mcpServerConfig(draft: McpServerDraft, id: string, enabled: boolean): McpServerConfig {
   return normalizeMcpConfig({ ...draft, id, enabled });
 }
@@ -23,7 +31,7 @@ export function mcpServerConfig(draft: McpServerDraft, id: string, enabled: bool
 export function mcpServerDraftChanged(draft: McpServerDraft, saved: McpServerConfig | undefined): boolean {
   const config = mcpServerConfig(draft, saved?.id ?? "", saved?.enabled ?? true);
   if (!saved) return JSON.stringify(config) !== JSON.stringify(mcpServerConfig(mcpServerDraft(undefined), "", true));
-  return JSON.stringify(config) !== JSON.stringify(normalizeMcpConfig(saved));
+  return JSON.stringify(config) !== JSON.stringify(mcpServerConfig(mcpServerDraft(saved), saved.id, saved.enabled));
 }
 
 export function mcpServerDraftErrors(config: McpServerConfig): {

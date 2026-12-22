@@ -44,7 +44,6 @@ export const messages = {
   "mobile.app.quickAction.support": "Dur, beni silme!",
   "mobile.app.quickAction.supportSubtitle": "Neyi iyileştirelim, söyle",
   "mobile.app.update.title": "GoAhead {version} çıktı",
-  "mobile.app.update.readyTitle": "Yeni bir GoAhead hazır",
   "mobile.app.update.storeBody": "En yeni özellikleri ve düzeltmeleri alın.",
   "mobile.app.update.readyBody": "GoAhead yüklemek için yeniden başlar.",
   "mobile.app.update.install": "Güncelle",

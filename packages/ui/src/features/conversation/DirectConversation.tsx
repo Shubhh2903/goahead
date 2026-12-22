@@ -4,6 +4,7 @@ import {
   Bubble,
   BubbleContent,
   Button,
+  Lock,
   Message,
   MessageContent,
   MessageFooter,
@@ -25,7 +26,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show
 import { ChatScrollRail, createChatScrollRail, type UnloadedHistory } from "./ChatScrollRail";
 import { calculateChatScrollMargin, chatHistoryBoundaryReached, createChatVirtualizer } from "./createChatVirtualizer";
 import { anchorNewMessages, type NewMessageTally, tallyNewMessages } from "./new-message-tally";
-import { isSendShortcutKey, type SendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "./send-shortcut";
+import { type SendShortcut, sendShortcutAriaKey, sendShortcutHintKey, submitsOnEnter } from "./send-shortcut";
 
 interface DirectConversationProps {
   member: TeamPresenceMember;
@@ -49,6 +50,7 @@ interface DirectConversationProps {
 
 export function DirectConversation(props: DirectConversationProps) {
   const { t, format, errorMessage } = useText();
+  const shortcut = () => props.sendShortcut ?? "enter";
   const [text, setText] = createSignal("");
   const [sending, setSending] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -82,10 +84,6 @@ export function DirectConversation(props: DirectConversationProps) {
     getScrollElement: () => messageList ?? null,
     estimateSize: () => 56,
     getItemKey: (index) => props.snapshot?.messages[index]?.id ?? index,
-    keyVersion: () => {
-      const messages = props.snapshot?.messages;
-      return `${messages?.[0]?.id ?? ""}:${messages?.at(-1)?.id ?? ""}`;
-    },
     scrollMargin: virtualScrollMargin,
     onChange: (instance) => {
       const first = instance.getVirtualItems()[0];
@@ -280,7 +278,7 @@ export function DirectConversation(props: DirectConversationProps) {
           </div>
         </div>
         <span class="direct-private-label no-drag">
-          <LockIcon /> {t("conversation.direct.private")}
+          <Lock /> {t("conversation.direct.private")}
         </span>
       </header>
 
@@ -439,11 +437,7 @@ export function DirectConversation(props: DirectConversationProps) {
             disabled={sending()}
             onValueChange={updateText}
             onKeyDown={(event) => {
-              if (event.isComposing || event.keyCode === 229) return;
-              const shortcut = props.sendShortcut ?? "enter";
-              if (shortcut === "enter") {
-                if (event.key !== "Enter" || event.shiftKey) return;
-              } else if (!isSendShortcutKey(event, shortcut)) return;
+              if (event.isComposing || event.keyCode === 229 || !submitsOnEnter(event, shortcut())) return;
               event.preventDefault();
               void send();
             }}
@@ -452,8 +446,8 @@ export function DirectConversation(props: DirectConversationProps) {
             variant="default"
             type="button"
             aria-label={t("conversation.direct.send")}
-            aria-keyshortcuts={sendShortcutAriaKey(props.sendShortcut ?? "enter")}
-            title={t(sendShortcutHintKey(props.sendShortcut ?? "enter", "send"))}
+            aria-keyshortcuts={sendShortcutAriaKey(shortcut())}
+            title={t(sendShortcutHintKey(shortcut(), "send"))}
             disabled={!text().trim() || sending() || props.connectionReady === false}
             onClick={() => void send()}
           >
@@ -467,13 +461,4 @@ export function DirectConversation(props: DirectConversationProps) {
 
 function messageTime(value: string, format: TextValue["format"]): string {
   return formatChatTimestamp(new Date(value), format);
-}
-
-function LockIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16">
-      <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
-      <path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" />
-    </svg>
-  );
 }

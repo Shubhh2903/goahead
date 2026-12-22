@@ -28,6 +28,10 @@ export const PRODUCT_IDENTITY = {
    * product, so nothing is sent. Turn it on only with an analytics service of our own.
    */
   analytics: false,
+  cloudServices: false,
+  turnHost: "goahead-turn.multicodegenius.com",
+  chromeExtensionUrl: "",
+  nearSigningOrigin: "https://nearintents.goahead.multicodegenius.com",
 } as const;
 
 /** The link scheme with its separator, such as `goahead://`. */

@@ -9,6 +9,8 @@ import { isLocalOnlyApprovalRequestId, LOCAL_ONLY_APPROVAL_PREFIX } from "./ipc-
 import type { ConversationMessage } from "./ipc-conversation-messages";
 import { GOOGLE_MAIL_NOTICE_ITEM_TYPE } from "./ipc-google-connector";
 
+export const GOOGLE_MAIL_NOTICE_ID_PREFIX = "google-notice-";
+
 /**
  * Every conversation item type that stays on this computer. The one list: the message filters here
  * and the SQL filters of the database (`localOnlyItemTypeSqlFilter`) are built from it.

@@ -7,7 +7,6 @@ export const messages = {
   "channel.activity.status": "{sentence}: {label}",
   "channel.stoppedTask.label": "Tarefa de {name} interrompida",
   "channel.stoppedTask.reassignLabel": "Reatribuir a tarefa interrompida de {name}",
-  "channel.stoppedTask.reassign": "Reatribuir",
   "channel.stoppedTask.cancel": "Cancelar tarefa",
   "channel.stoppedTask.assignmentLoop":
     "{names} passaram esta tarefa entre si vezes demais. Ela parou para evitar um loop.",

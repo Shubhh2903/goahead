@@ -523,9 +523,6 @@ export const messages = {
   "settings.profile.sessions.disconnectConfirm.description":
     "이 기기가 내 계정에서 로그아웃돼요. 연결하려면 다시 로그인해야 해요.",
   "settings.updates.title": "GoAhead 업데이트",
-  "settings.updates.track.title": "업데이트 채널",
-  "settings.updates.track.description": "안정 채널은 테스트를 거친 GoAhead 릴리스를 받아요.",
-  "settings.updates.track.stable": "안정",
   "settings.updates.version": "버전 {version}",
   "settings.updates.versionUnknown": "알 수 없음",
   "settings.updates.followsStable": "업데이트는 안정 채널을 따라요.",
@@ -668,8 +665,6 @@ export const messages = {
   "settings.voice.language.section": "언어",
   "settings.voice.language.description": "말하는 언어예요. 자동을 선택하면 녹음에서 언어를 찾아내요.",
   "settings.voice.language.modelLanguages": "말하는 언어예요. 이 모델은 이 언어들만 알고, 언어를 스스로 찾지 않아요.",
-  "settings.voice.language.modelDetects":
-    "Parakeet는 말하는 언어를 스스로 찾아내요. 언어를 지정하려면 Whisper, Cohere 또는 ElevenLabs를 사용해 주세요.",
   "settings.voice.language.englishOnly":
     "Bark는 영어만 인식해요. 언어를 지정하려면 Whisper, Cohere 또는 ElevenLabs를 사용해 주세요.",
   "settings.voice.language.parakeetUnifiedEnglishOnly":

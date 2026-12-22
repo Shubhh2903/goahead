@@ -133,6 +133,21 @@ const ROW_VALUES: Record<string, { readonly count: number; readonly values: (row
   },
   workflow_nodes: { count: 2, values: () => ({ workflow_id: "workflow_id-0" }) },
   crm_sources: { count: 1, values: () => ({}) },
+  thread_message_search_state: { count: 1, values: () => ({ id: 1 }) },
+  projection_queue_state: {
+    count: 2,
+    values: (row) =>
+      row === 0
+        ? {
+            agent_id: "__mailbox__",
+            paused: 0,
+            metadata_json: JSON.stringify({
+              idempotency: { "key-0": "message_id-0", "key-orphan": "message-missing" },
+              extra: "kept",
+            }),
+          }
+        : {},
+  },
 };
 
 export function seedEveryTable(db: DatabaseSync): void {
@@ -207,6 +222,8 @@ interface ColumnConstraint {
   enumValues?: readonly SQLInputValue[];
   exactLength?: number;
   maxLength?: number;
+  minNumber?: number;
+  maxNumber?: number;
   json?: boolean;
 }
 
@@ -244,6 +261,22 @@ function readColumnConstraints(sql: string): Map<string, ColumnConstraint> {
     for (const [, name = "", length = ""] of sql.matchAll(new RegExp(pattern, "giu")))
       of(name).maxLength = Number(length);
   }
+  for (const [, name = "", min = "", max = ""] of sql.matchAll(
+    new RegExp(String.raw`(?<!\w)${IDENTIFIER}\s+BETWEEN\s+(-?\d+)\s+AND\s+(-?\d+)`, "giu"),
+  )) {
+    of(name).minNumber = Number(min);
+    of(name).maxNumber = Number(max);
+  }
+  for (const [, name = "", bound = ""] of sql.matchAll(
+    new RegExp(String.raw`(?<!\w)${IDENTIFIER}\s*>=\s*(-?\d+)`, "giu"),
+  )) {
+    of(name).minNumber = Number(bound);
+  }
+  for (const [, name = "", bound = ""] of sql.matchAll(
+    new RegExp(String.raw`(?<!\w)${IDENTIFIER}\s*<=\s*(-?\d+)`, "giu"),
+  )) {
+    of(name).maxNumber = Number(bound);
+  }
   for (const [, name = ""] of sql.matchAll(new RegExp(String.raw`json_valid\(\s*${IDENTIFIER}\s*\)`, "giu"))) {
     of(name).json = true;
   }
@@ -262,7 +295,7 @@ function genericValue(
   if (constraint?.enumValues?.length) {
     return constraint.enumValues[(row + enumShift) % constraint.enumValues.length] ?? null;
   }
-  if (type.includes("INT")) return row + 1;
+  if (type.includes("INT")) return integerInRange(row + 1, row, constraint);
   if (/REAL|FLOA|DOUB/u.test(type)) return row + 0.5;
   if (type.includes("BLOB")) return new Uint8Array([row, 0xff, 0x00]);
   if (constraint?.json || name.endsWith("_json")) {
@@ -277,6 +310,12 @@ function genericValue(
     return fitLength(name, row, constraint.maxLength, false);
   }
   return base;
+}
+
+function integerInRange(value: number, row: number, constraint: ColumnConstraint | undefined): number {
+  const { minNumber, maxNumber } = constraint ?? {};
+  const raised = minNumber !== undefined && value < minNumber ? minNumber + row : value;
+  return maxNumber !== undefined && raised > maxNumber ? maxNumber : raised;
 }
 
 function fitLength(name: string, row: number, length: number, exact: boolean): string {
@@ -468,7 +507,7 @@ const ROW_CHANGES: Record<number, RowChange> = {
       row.name = name;
     }
   },
-  39: (tables) => {
+  44: (tables) => {
     const events = tables.get("orchestration_events");
     if (!events) return;
     const repeated = new Set<SQLOutputValue | undefined>();
@@ -494,7 +533,7 @@ const ROW_CHANGES: Record<number, RowChange> = {
     }
     deleteOrphanReceipts(tables);
   },
-  47: (tables) => {
+  52: (tables) => {
     const tasks = tables.get("projection_agent_tasks");
     tables.delete("projection_agent_tasks");
     const threads = new Set(tables.get("projection_threads")?.rows.map((row) => row.thread_id));
@@ -530,6 +569,33 @@ const ROW_CHANGES: Record<number, RowChange> = {
           last_event_sequence: task.last_event_sequence ?? null,
         })),
     });
+  },
+  77: (tables) => {
+    const queueState = tables.get("projection_queue_state");
+    if (!queueState) return;
+    const mailboxRow = queueState.rows.find((row) => row.agent_id === "__mailbox__");
+    if (!mailboxRow || !isString(mailboxRow.metadata_json)) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(mailboxRow.metadata_json);
+    } catch {
+      return;
+    }
+    if (!isDynamicRecord(parsed) || !isDynamicRecord(parsed.idempotency)) return;
+    const idempotencyRows: Record<string, SQLOutputValue>[] = [];
+    for (const [key, messageId] of Object.entries(parsed.idempotency)) {
+      if (!isString(messageId)) continue;
+      idempotencyRows.push({
+        idempotency_key: key,
+        message_id: messageId,
+      });
+    }
+    tables.set("projection_mailbox_idempotency", {
+      columns: ["idempotency_key", "message_id"],
+      rows: idempotencyRows,
+    });
+    const { idempotency: _removed, ...rest } = parsed;
+    mailboxRow.metadata_json = JSON.stringify(rest);
   },
 };
 

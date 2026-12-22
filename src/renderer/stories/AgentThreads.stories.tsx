@@ -2,7 +2,17 @@ import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { onSettled } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import type { MockOpenBotOptions } from "../src/preview/mock-openbot";
-import { AGENT_ID, TABS_KEY, THREAD_OPTIONS, THREAD_QUEUE_OPTIONS, UNREAD_OPTIONS } from "./agent-threads-fixtures";
+import {
+  AGENT_ID,
+  ARCHIVED_MEETING_OPTIONS,
+  LIVE_MEETING_OPTIONS,
+  NAMING_OPTIONS,
+  OLDER_MEETING_OPTIONS,
+  TABS_KEY,
+  THREAD_OPTIONS,
+  THREAD_QUEUE_OPTIONS,
+  UNREAD_OPTIONS,
+} from "./agent-threads-fixtures";
 import { createAppDom, openChat, PrototypeApp } from "./prototype-support";
 import "./agent-threads-story.css";
 
@@ -47,6 +57,10 @@ export const UnreadThreads: Story = {
   ),
 };
 
+export const NamingThread: Story = {
+  render: () => <AgentThreadsApp open={["pricing", "naming"]} active="naming" options={NAMING_OPTIONS} />,
+};
+
 export const SideThread: Story = {
   render: () => <AgentThreadsApp open={["pricing", "competitors"]} active="pricing" />,
 };
@@ -68,3 +82,15 @@ export const BranchOfDeletedThread: Story = {
 };
 
 export const NoTabs: Story = { render: () => <AgentThreadsApp open={[]} active={null} /> };
+
+export const LiveMeeting: Story = {
+  render: () => <AgentThreadsApp open={[]} active={null} options={LIVE_MEETING_OPTIONS} />,
+};
+
+export const ArchivedMeeting: Story = {
+  render: () => <AgentThreadsApp open={[]} active={null} options={ARCHIVED_MEETING_OPTIONS} />,
+};
+
+export const OlderArchivedMeeting: Story = {
+  render: () => <AgentThreadsApp open={[]} active={null} options={OLDER_MEETING_OPTIONS} />,
+};

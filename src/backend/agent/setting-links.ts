@@ -1,9 +1,12 @@
+import { AGENT_PROVIDERS, agentProviderName, PICKER_PROVIDERS } from "@openbot/contracts/agent-providers";
 import {
   AGENT_PERMISSION_LEVELS,
   type AgentPermissionLevel,
   SETTING_LINK_IDS,
   type SettingLinkId,
 } from "@openbot/contracts/ipc";
+import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
+import { TRANSLATED_LOCALES, translateFor } from "@openbot/i18n";
 
 interface SettingLinkEntry {
   title: string;
@@ -30,8 +33,9 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   },
   "general.agent-steps": {
     title: "Show agent steps",
-    place: `${APP} > General`,
-    about: "Show or hide the steps and tool calls of an agent in the chat.",
+    place: `On a computer: ${APP} > General. On the phone app: Settings > Appearance > the Chat tab > Reply details > Show agent thinking, Show subagents and Show saved memories.`,
+    about:
+      "Show or hide the steps and tool calls of an agent in the chat. On the phone app, the switches hide the steps row and the thinking, the subagents row and the saved memories row. The progress messages that an agent writes stay in the chat.",
     words: "tool calls thinking progress activity details verbose hide",
   },
   "general.compact-message-actions": {
@@ -94,11 +98,25 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     about: "The background picture or pattern of chats.",
     words: "wallpaper pattern image",
   },
+  "appearance.chat-backdrop": {
+    title: "Backdrop",
+    place: `On a computer: ${APP} > Appearance > Backdrop. On the phone app: Settings > Appearance > the Backdrop tab.`,
+    about:
+      "A scene, picture, GIF, video or agent page behind the whole window, only on the device where it is set. None removes it. The Undo button of an agent's new backdrop shows only for a few seconds; after that, the user selects None or another backdrop here.",
+    words: "scene scenes behind window animated video gif",
+  },
   "appearance.logo-color": {
     title: "Logo color",
     place: `${APP} > Appearance`,
     about: "The color of the GoAhead icon in the Dock, the taskbar and the Dynamic Island.",
     words: "app icon dock icon",
+  },
+  "proactivity.enabled": {
+    title: "Proactivity",
+    place: `${APP} > Proactivity. On the phone, open Settings > Proactivity.`,
+    about:
+      "Choose which agents can follow up on deadlines, replies and next steps. Set alert hours and allow email or GitHub in Sources. Drafts stay private.",
+    words: "proactive initiative follow-up followups reminders check-ins reach out suggestions automatic nudges",
   },
   "notifications.desktop": {
     title: "Desktop notifications",
@@ -138,13 +156,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   },
   "voice.read-replies": {
     title: "Read replies aloud",
-    place: `${APP} > Voice`,
+    place: `On a computer: ${APP} > Voice. The phone app has no switch that reads replies aloud automatically: there, the user touches and holds one reply, then taps Read aloud.`,
     about: "When the user dictates a message, GoAhead reads the agent's reply aloud.",
     words: "text to speech tts speak voice output read aloud audio say cloud elevenlabs xai api key",
   },
   "voice.speech-voice": {
     title: "Voice",
-    place: `${APP} > Voice`,
+    place: `On a computer: ${APP} > Voice. On the phone app: Settings > Voice > Reply voice, tap the model in use (such as Supertonic 3 or an ElevenLabs model), then Set up > Voice. The Voice row on the phone's Settings > Voice screen, shown only while GPT live voice is on, chooses the live conversation voice, not this one.`,
     about: "The voice that reads replies aloud.",
     words: "tts voice speaker",
   },
@@ -153,6 +171,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     place: `${APP} > Voice`,
     about: "How fast replies are read aloud.",
     words: "tts rate faster slower",
+  },
+  "voice.talk-key": {
+    title: "Push to talk key",
+    place: `${APP} > Voice`,
+    about:
+      "The keys that the user holds to talk in a voice conversation with Push to talk. The user clicks the key button and presses the new keys.",
+    words: "hold keyboard shortcut hotkey hotkeys keybinding ptt",
   },
   "voice.codex-live": {
     title: "Codex live voice",
@@ -222,17 +247,31 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     about: "Choose which agents the dock shows.",
     words: "dock agents list",
   },
+  "computer-use.permissions": {
+    title: "System permissions",
+    place: `${APP} > Computer Use`,
+    about:
+      "Shows if Computer Use is ready on this computer, and what is missing when it is not, with a button to fix it. Show it when Computer Use is not ready.",
+    words: "computer use ready not ready permissions screen recording accessibility grant macos privacy driver",
+  },
   "updates.track": {
-    title: "Update track",
+    title: "Early access",
     place: `${APP} > Updates`,
-    about: "Stable or beta releases of GoAhead.",
-    words: "beta nightly channel version",
+    about: "Get each GoAhead release while it rolls out, before most computers get it. It may be unstable.",
+    words: "early access staged rollout beta preview channel version unstable",
   },
   "updates.auto-install": {
     title: "Install updates automatically",
     place: `${APP} > Updates`,
     about: "Install new GoAhead versions without a question.",
     words: "auto update upgrade",
+  },
+  "credits.explainer": {
+    title: "What are credits?",
+    place: "GoAhead > Credits (the credits button in the narrow bar on the left, or Help > What are credits?)",
+    about:
+      "A short explainer of GoAhead credits: they pay for pictures, videos and voices that agents make, chats do not use them, each media model has its own price, and packs of credits can be bought.",
+    words: "credits credit tokens token price prices cost costs pay balance buy pack packs media picture video free",
   },
   "agent.model": {
     title: "Agent model",
@@ -292,13 +331,15 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "agent.computer-use": {
     title: "Computer Use",
     place: `${AGENT} > Permissions`,
-    about: "Let this agent see the screen and control apps on this computer.",
+    about:
+      "Let this agent see the screen and control apps on this computer. It does not show if Computer Use is ready: computer-use.permissions does.",
     words: "control apps click screen mouse keyboard desktop automation",
   },
   "agent.local-scripts": {
     title: "Local scripts",
-    place: `${AGENT} > Permissions`,
-    about: "Let this agent run AppleScript and other local automation scripts.",
+    place: `${AGENT} > Permissions. On a joined server, only the owner or an admin sees this row, and an older server shows it only after an update. A member asks the owner or an admin.`,
+    about:
+      "Let scripts on the computer that runs the agent send messages to this agent, run its routines, answer its questions, accept or decline its approvals, change its provider, model and account, and start a new chat. It works on Mac, Windows and Linux. read_agent does not show its value.",
     words: "applescript automation scripts osascript",
   },
   "agent.folders": {
@@ -310,7 +351,8 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "agent.busy-message": {
     title: "While working",
     place: `${AGENT} > Advanced`,
-    about: "What happens to a message that the user sends while the agent works: queue it or steer the work.",
+    about:
+      "What happens to a message from the user or another agent that arrives while the agent works: queue it or steer the work.",
     words: "queue steer interrupt busy",
   },
   "agent.browser-profile": {
@@ -345,6 +387,10 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     words: "memory mem0 openviking provider external remember disable off",
   },
 };
+
+const OFFERED_SETTING_LINK_IDS = SETTING_LINK_IDS.filter(
+  (id) => PRODUCT_IDENTITY.cloudServices || id !== "credits.explainer",
+);
 
 export interface SettingLinkSummary {
   id: SettingLinkId;
@@ -417,17 +463,70 @@ function rank<T>(
     .map((match) => match.item);
 }
 
+const normalized = (text: string) =>
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s-]+/gu, " ")
+    .trim();
+const proactivityNames = [
+  "proactive",
+  "follow up",
+  "followup",
+  ...TRANSLATED_LOCALES.flatMap((locale) => {
+    const t = translateFor(locale);
+    return [t("followUps.title"), t("followUps.list")].map(normalized);
+  }),
+];
+
 export function searchSettingLinks(query: string, limit = 5): SettingLinkSummary[] {
-  return rank(SETTING_LINK_IDS, (id) => SETTING_LINKS[id], terms(query), limit, true).map(settingLinkSummary);
+  const ranked = rank(OFFERED_SETTING_LINK_IDS, (id) => SETTING_LINKS[id], terms(query), limit, true);
+  const text = normalized(query);
+  if (proactivityNames.some((name) => text.includes(name)))
+    return [
+      settingLinkSummary("proactivity.enabled"),
+      ...ranked.filter((id) => id !== "proactivity.enabled").map(settingLinkSummary),
+    ].slice(0, limit);
+  return ranked.map(settingLinkSummary);
 }
 
-const SERVER_LIST = "On a computer: in the server list on the left, right-click the server";
-const SERVER_SETTINGS = "Server settings (right-click the server in the server list on the left, then Server settings)";
+const SERVER_BUTTON =
+  "the server button at the bottom of the narrow bar on the left, below Settings (Open server menu for <server name>)";
+const SERVER_LIST = `On a computer: ${SERVER_BUTTON}, then point to the server in Servers (in the Server rail layout: right-click the server in the server list on the left)`;
+const SERVER_SETTINGS =
+  "Server settings (the server button at the bottom of the narrow bar on the left > point to the server > Server settings; in the Server rail layout: right-click the server, then Server settings)";
 const PHONE_SERVERS = "On the phone app: in Servers, touch and hold the server";
 
 export type ServerPlace = Omit<SettingLinkEntry, "words">;
 
-const SERVER_PLACES: readonly SettingLinkEntry[] = [
+interface ServerPlaceEntry extends SettingLinkEntry {
+  matchesQuery?: (query: readonly string[]) => boolean;
+  foundWithoutServerWord?: readonly string[];
+  answersProviderAccountQuestion?: true;
+}
+
+const PROVIDER_WORDS: readonly string[] = [
+  ...AGENT_PROVIDERS.filter((provider) => provider !== "acp"),
+  "anthropic",
+  "openai",
+  "chatgpt",
+  "gemini",
+  "xai",
+];
+const PROVIDER_NAMES = PICKER_PROVIDERS.map(agentProviderName).join(", ");
+const ACCOUNT_WORDS = ["account", "subscription"];
+
+const SERVER_PLACES: readonly ServerPlaceEntry[] = [
+  {
+    title: "Add a server",
+    place: PRODUCT_IDENTITY.cloudServices
+      ? "On a computer: the server button at the bottom of the narrow bar on the left, below Settings (Open server menu for <server name>) > Add a server, or Add remote server when no plans show. In the Server rail layout, use the + button at the bottom of the server list instead; with plans, it opens Add a server directly. Add a server opens Run GoAhead 24/7 on an external server, with hosted server plans. In it, Other options > New server on another computer gives one install command for a Linux computer or VPS that the user owns (Ubuntu 24.04 or 26.04). When no plans show, New server on another computer is in that menu itself. New server on another computer is only in the desktop app, not in the browser at goahead.multicodegenius.com/app. On the phone app: Servers > Add a server, for a hosted server."
+      : "On a computer: the server button at the bottom of the narrow bar on the left, below Settings (Open server menu for <server name>) > New server on another computer. In the Server rail layout, use the + button at the bottom of the server list instead. It gives one install command for a Linux computer or VPS that the user owns (Ubuntu 24.04 or 26.04). It is only in the desktop app, not in the browser at goahead.multicodegenius.com/app.",
+    about:
+      "A server that runs 24/7 on another computer, so that agents, routines and chat apps such as WhatsApp keep working while this computer is off. The user runs the install command as root on that computer, then opens the new server and connects a provider and apps there. When the user gives the SSH address, create_server_install_command makes the same command for you to run over SSH. Never run it, or `openbot logout`, on the computer that you run on: it is already connected.",
+    words:
+      "24 add new another install setup create always online run running keep alive offline off away cloud hosted hosting headless linux ubuntu external own",
+  },
   {
     title: "Remove server",
     place: `${SERVER_LIST} > Remove server, or ${SERVER_SETTINGS} > General > Remove server. ${PHONE_SERVERS} > Remove server.`,
@@ -442,11 +541,112 @@ const SERVER_PLACES: readonly SettingLinkEntry[] = [
     words: "quit exit joined membership",
   },
   {
+    title: "Publish this server",
+    place: `On the computer that runs the server: ${SERVER_SETTINGS} > Members > Access > Publish this server.`,
+    about:
+      "Only on the computer that runs the server, by its owner. On: the user's phone, the browser extension, the web app at goahead.multicodegenius.com/app and the user's other computers can open this server, and invited people can join it. That computer must stay on, awake and with GoAhead open. Another computer cannot turn it on; when a server of the user's own other computer shows as offline or does not connect, the user turns it on there. Off: only this computer uses the server.",
+    words:
+      "publish published unpublished reachable reach online offline remote access share sharing other devices device phone mobile extension web another second",
+    foundWithoutServerWord: ["publish", "published", "reachable"],
+  },
+  {
     title: "Transfer",
     place: `On a computer: ${SERVER_SETTINGS} > Transfer.`,
     about:
       "Owners and admins move the agents, with their skills, routines, memories and files, to another computer: export a .zip file from the old server, then import it into the new server.",
     words: "move migrate migration copy new",
+  },
+  {
+    title: "Import",
+    place: `On a computer: ${SERVER_SETTINGS} > Import. On the phone app: the server's Server settings > Import agents.`,
+    about:
+      "Any member copies agents from another app into this server: Grok Bot (an export agent there makes a .zip file) or Hermes Agent (its folder or an exported .zip file). Owners and admins also see Another GoAhead computer, which opens Transfer. The user sees every item before anything changes.",
+    words: "importing grok hermes bot bring",
+    foundWithoutServerWord: ["import", "hermes"],
+  },
+  {
+    title: "Vault",
+    place: `On a computer: ${SERVER_SETTINGS} > Vault. The API keys filter shows the saved keys; the menu of a key has Copy API key and Copy variable name.`,
+    about:
+      "Only the owner or an admin. The saved logins, cards, contact info and API keys that agents use, also the keys that an agent saved with save_api_key. A Marketplace app does not read the Vault: to use a saved key in an app, copy it here, then open Marketplace, open the app, and paste it where the app asks for its key (Change key when the app is connected). A member asks the owner.",
+    words: "vault api key keys token tokens secret secrets password passwords credential credentials",
+    foundWithoutServerWord: ["vault", "api", "key", "keys", "token", "secret", "credential", "password"],
+  },
+  {
+    title: "MCP access",
+    place: `On a computer: ${SERVER_SETTINGS} > MCP access. On the phone app: Server settings > MCP access. For an external app, select New connection. For another GoAhead server, look for Server links (Linked servers on the phone).`,
+    about:
+      "Only the owner or an admin can let an external app send tasks to GoAhead agents and read their replies. Choose only the agents and permissions the app needs. For an app on another computer, first set up a public HTTPS address on the server, then select Use the public HTTPS address for this key. Create the connection and copy the URL and API key into the app. The key is shown only once. To let GoAhead use an external app instead, go to Marketplace > Apps.",
+    words: "incoming inbound connection endpoint external app apps api key keys scopes https origin link",
+    matchesQuery: (query) =>
+      (query.includes("mcp") && !query.includes("marketplace")) ||
+      (query.includes("api") && query.includes("access")) ||
+      ((query.includes("server") || query.includes("servers")) &&
+        query.some((term) => ["link", "links", "linked", "linking"].includes(term))) ||
+      (query.some((term) => hits(term, ["incoming", "inbound", "external"])) &&
+        query.some((term) => hits(term, ["connection", "endpoint", "app", "apps"]))),
+  },
+  {
+    title: "Use my Claude Code setup",
+    place: `On a computer: ${SERVER_SETTINGS} > Providers > Claude > Use my Claude Code setup.`,
+    about:
+      "Only the owner or an admin. On: Claude agents load the CLAUDE.md, skills, agents, hooks and plugins from ~/.claude on that server. Off, the default: each turn sends a shorter prompt. Workspace files load either way. A member asks the owner.",
+    words: "claude code claude.md home user own personal setup config hooks plugins skills load",
+    foundWithoutServerWord: ["claude"],
+  },
+  {
+    title: "Email",
+    place:
+      "On a computer, in the GoAhead app (also in a browser at goahead.multicodegenius.com/app): the Email page. It is in More (the button after the page buttons at the top of the narrow bar on the left) > Email, and in that bar when it is pinned. With no mailbox, an owner or an admin sees Connect an email account on that page; with a mailbox, the mailbox menu at the top of the Mailboxes column has Add account. When Email is not there, an owner or an admin turns on Server settings > General > Email first. The phone app has no Email page.",
+    about:
+      "Only an owner or an admin connects a mailbox; a member asks them. Every member of the server reads and sends from it, and agents use it with their email tools. It needs an email account that signs in with a password over IMAP and SMTP. GoAhead finds the server settings of many providers; some providers, such as Gmail, need an app password (Make an app password). A provider that accepts only its own sign-in, such as Microsoft 365, cannot connect yet.",
+    words: "email emails mail mailbox mailboxes inbox inboxes imap smtp gmail",
+    foundWithoutServerWord: ["email", "mail", "mailbox", "inbox", "imap", "smtp", "gmail"],
+  },
+  {
+    title: "Providers",
+    place: `On a computer: ${SERVER_SETTINGS} > Providers > the provider. On the phone app: Server settings > Providers.`,
+    about: `Only the owner or an admin signs in a provider; a member asks the owner. GoAhead supports these providers: ${PROVIDER_NAMES}. Each agent uses one provider and model: choose them in the agent's settings, Agent model.`,
+    words: ["provider providers supported available list sign signin login connect", ...PROVIDER_WORDS].join(" "),
+    foundWithoutServerWord: ["provider", ...PROVIDER_WORDS],
+  },
+  {
+    title: "Provider accounts",
+    place: `On a computer: ${SERVER_SETTINGS} > Providers > the provider, such as Claude or ChatGPT > Accounts > Add account. On the phone app: Server settings > Providers > the provider > Add account; for some providers, the phone says to add the account on a computer.`,
+    about:
+      "Only the owner or an admin of the server. Signs in one more account of a provider, for example a second Claude or ChatGPT subscription, or adds an API key. Each agent uses one account: choose it in the agent's settings. Pool accounts lets the agents of a provider share its accounts.",
+    words: ["account accounts subscription pool", ...PROVIDER_WORDS].join(" "),
+    answersProviderAccountQuestion: true,
+  },
+  {
+    title: "Parallel threads",
+    place: `For one agent, on the phone app: the agent's settings > Advanced > Behavior > Parallel threads. For all agents, on a computer: ${SERVER_SETTINGS} > Agent defaults > Parallel threads per agent and Threads at the same time. On the phone app: the server's Server settings > Agents.`,
+    about:
+      "Only the owner or an admin changes these rows; a member asks the owner. How many threads of an agent run at the same time; the others wait. An agent's Parallel threads on Default uses the server's Parallel threads per agent, which is 4 until it is changed. Parallel threads per agent applies to each agent with no limit of its own, and Threads at the same time limits all agent threads of the server; more threads use more memory. A provider that runs one turn at a time runs one thread at a time.",
+    words: "parallel concurrent concurrency simultaneous simultaneously threads task tasks",
+    foundWithoutServerWord: ["parallel", "concurrent", "concurrency", "simultaneous", "simultaneously"],
+  },
+  {
+    title: "Skill learning",
+    place: `On a computer: ${SERVER_SETTINGS} > Memory > Skill learning. On the phone app: the server's Server settings > Agents > Skill learning.`,
+    about:
+      "Only the owner or an admin; a member asks the owner. For all agents of the server. Automatic, the default: agents save what they learn as skills, and a card with Save and Skip shows only when a skill could not be saved. Ask first: that card shows for each skill suggestion. Off: no skill suggestions and no cards. Saved skills stay.",
+    words: "skill skills learning learn suggestion suggestions card cards popup save skip prompt automatic ask",
+    foundWithoutServerWord: ["skill", "learning", "suggestion", "popup", "skip", "prompt"],
+  },
+  {
+    title: "Memory review",
+    place: `On a computer: ${SERVER_SETTINGS} > Memory > Memory review. On the phone app: the server's Server settings > Agents > Memory review.`,
+    about:
+      "Only the owner or an admin; a member asks the owner. How often agents of the server look back over their chats in the background to save lasting facts and to find skills. Off stops this background review and its skill suggestions; agents still save a memory when the user asks.",
+    words: "memory memories review background remember facts turns interval",
+    foundWithoutServerWord: ["review", "background"],
+  },
+  {
+    title: "Switch server",
+    place: `On a computer: ${SERVER_BUTTON}. It shows the picture of the open server. Click it, then click a server in Servers. Ctrl+1 to Ctrl+9 (Command+1 to Command+9 on a Mac) open the servers in that order. In that menu, Server layout > Server rail shows all servers as a list on the left instead.`,
+    about: "Each server has its own agents, chats and settings. The desktop app shows one server at a time.",
+    words: "switch change select pick list menu rail layout other",
   },
 ];
 
@@ -457,27 +657,61 @@ const CHAT_PLACES: readonly SettingLinkEntry[] = [
       "In the agent's chat, the chat header: + (New thread) starts a thread, and the thread menu shows the thread tabs, New thread and All threads. On a message: Branch in new thread. On the phone app: touch the agent's name at the top of the chat for Main chat, New thread and All threads.",
     about:
       "More conversations with the same agent beside its main chat, for example for parallel work. Each thread has its own conversation and context: it does not see the messages of the main chat or of other threads, except the messages that a branch copies. All threads share the agent's memories, skills, settings and working directory.",
-    words: "parallel side tab tabs branch fork session sessions",
+    words: "parallel side tab tabs branch fork session sessions conversation",
+  },
+  {
+    title: "Voice conversation",
+    place:
+      "On a computer: in an agent or channel chat, the voice button beside the microphone (Start voice conversation). The voice bar has Mute the microphone, Interrupt, End voice conversation, and How you talk: Open microphone or Push to talk. On the phone app: in a chat with an agent or a channel, with an empty message box, the voice button in place of Send (Start a voice conversation). When the phone has no voice yet, it opens Settings > Voice. The button shows only where voice is available.",
+    about:
+      "A continuous spoken conversation with the agent: GoAhead listens, the agent replies aloud, then GoAhead listens again, with no dictation for each message. It uses the voices of Settings > Voice. Codex live voice, an OpenAI voice with a ChatGPT sign-in, is optional, not required.",
+    words: "talk talking speak spoken live realtime continuous handsfree hands call microphone listen",
   },
 ];
 
-export function searchChatPlaces(query: string, limit = 1): ServerPlace[] {
-  return rank(CHAT_PLACES, (entry) => entry, terms(query), limit, false).map(({ title, place, about }) => ({
+const PHONE_PLACES: readonly SettingLinkEntry[] = [
+  {
+    title: "Shortcuts",
+    place:
+      "Only on the iPhone app with iOS 26 or later: Settings > Shortcuts, then tap the agent picture at the top (or None) to choose the agent that the shortcuts use. On an older iOS and on Android, the phone app has no Shortcuts row.",
+    about:
+      "The GoAhead actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in Settings > Shortcuts, and so does the Ask your agent widget.",
+    words: "shortcut shortcuts siri",
+  },
+];
+
+function rankPlaces(entries: readonly SettingLinkEntry[], queryTerms: readonly string[], limit: number): ServerPlace[] {
+  return rank(entries, (entry) => entry, queryTerms, limit, false).map(({ title, place, about }) => ({
     title,
     place,
     about,
   }));
 }
 
-const SERVER_TERMS = ["server", "computer", "machine", "device", "laptop", "macbook", "imac", "mac", "pc"];
+export function searchPhonePlaces(query: string, limit = 1): ServerPlace[] {
+  return rankPlaces(PHONE_PLACES, terms(query), limit);
+}
+
+export function searchChatPlaces(query: string, limit = 1): ServerPlace[] {
+  return rankPlaces(CHAT_PLACES, terms(query), limit);
+}
+
+const SERVER_TERMS = ["server", "computer", "machine", "device", "laptop", "macbook", "imac", "mac", "pc", "vps"];
 
 export function searchServerPlaces(query: string, limit = 2): ServerPlace[] {
   const queryTerms = terms(query);
-  if (!queryTerms.some((term) => hits(term, SERVER_TERMS))) return [];
+  const asksAboutProviderAccount =
+    queryTerms.some((term) => hits(term, ACCOUNT_WORDS)) && queryTerms.some((term) => PROVIDER_WORDS.includes(term));
+  const mentionsServer = queryTerms.some((term) => hits(term, SERVER_TERMS));
+  const places = SERVER_PLACES.filter(({ matchesQuery, foundWithoutServerWord, answersProviderAccountQuestion }) => {
+    if (matchesQuery) return matchesQuery(queryTerms);
+    return (
+      mentionsServer ||
+      (foundWithoutServerWord && queryTerms.some((term) => hits(term, foundWithoutServerWord))) ||
+      (answersProviderAccountQuestion && asksAboutProviderAccount)
+    );
+  });
+  if (places.length === 0) return [];
   const scored = queryTerms.filter((term) => !hits(term, SERVER_TERMS));
-  return rank(SERVER_PLACES, (entry) => entry, scored, limit, false).map(({ title, place, about }) => ({
-    title,
-    place,
-    about,
-  }));
+  return rankPlaces(places, scored, limit);
 }

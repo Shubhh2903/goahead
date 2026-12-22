@@ -161,7 +161,6 @@ export const messages = {
   "error.backend.draftAttachmentLimit": "Mantenha no máximo {limit} anexos de rascunho.",
   "error.backend.recipientRequired": "É necessário informar pelo menos um destinatário.",
   "error.backend.recipientLimit": "Uma mensagem pode ter no máximo {limit} destinatários.",
-  "error.backend.attachmentDraftGone": "O rascunho de anexo não existe mais: {id}",
   "error.backend.attachmentInQueueEdit": "Um anexo pertence a uma edição da fila.",
   "error.backend.messageEmpty": "A mensagem não pode estar vazia.",
   "error.backend.attachLimit": "Anexe no máximo {limit} arquivos.",
@@ -338,8 +337,6 @@ export const messages = {
     "O GoAhead não conseguiu iniciar a conexão local de login para este servidor. Reinicie o GoAhead e tente novamente.",
   "error.backend.mcpOAuthSignInNeeded":
     "O login neste servidor MCP terminou. O usuário precisa entrar novamente no GoAhead.",
-  "error.backend.mcpOAuthRenewalFailed":
-    "O GoAhead não conseguiu renovar agora o login neste servidor MCP. O login continua salvo, e a próxima solicitação tentará de novo. Se o erro continuar, o usuário pode sair do servidor no GoAhead e entrar de novo.",
   "error.backend.mcpServerUnreachable": "O GoAhead não conseguiu acessar o servidor. Verifique a URL e sua rede.",
   "error.backend.mcpLocalServerOff":
     "Nenhum servidor responde em {address} neste computador. Inicie o servidor ou ative-o no app que o executa e tente novamente.",

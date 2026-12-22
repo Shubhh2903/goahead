@@ -531,9 +531,6 @@ export const messages = {
   "settings.profile.sessions.disconnectConfirm.description":
     "このデバイスはアカウントからサインアウトします。接続するには、もう一度サインインする必要があります。",
   "settings.updates.title": "GoAhead のアップデート",
-  "settings.updates.track.title": "アップデートのチャンネル",
-  "settings.updates.track.description": "Stable ではテスト済みの GoAhead リリースを受け取ります。",
-  "settings.updates.track.stable": "Stable",
   "settings.updates.version": "バージョン {version}",
   "settings.updates.versionUnknown": "不明",
   "settings.updates.followsStable": "アップデートは Stable チャンネルに従います。",
@@ -682,8 +679,6 @@ export const messages = {
   "settings.voice.language.description": "話す言語です。「自動」は録音から言語を判別します。",
   "settings.voice.language.modelLanguages":
     "話す言語です。このモデルはこれらの言語のみに対応し、言語を自動で判別しません。",
-  "settings.voice.language.modelDetects":
-    "Parakeet は話している言語を自動で判別します。言語を指定するには Whisper、Cohere または ElevenLabs を使用してください。",
   "settings.voice.language.englishOnly":
     "Bark は英語のみ認識します。言語を指定するには Whisper、Cohere または ElevenLabs を使用してください。",
   "settings.voice.language.parakeetUnifiedEnglishOnly":

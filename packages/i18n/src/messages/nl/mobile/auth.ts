@@ -18,15 +18,10 @@ export const messages = {
   "mobile.auth.scanner.keepCentered": "Houd de QR-code in het midden van het kader.",
   "mobile.auth.scanner.connectFallback": "GoAhead kan deze telefoon niet verbinden.",
   "mobile.auth.scanner.cameraFailed": "Kan de camera niet starten. Probeer opnieuw.",
-  "mobile.auth.camera.title": "Cameratoegang nodig",
   "mobile.auth.camera.pairingReason":
     "GoAhead gebruikt de camera alleen om de eenmalige QR-code uit de desktop-app te scannen.",
   "mobile.auth.camera.invitationReason":
     "GoAhead gebruikt de camera alleen om de QR-code van de uitnodiging te scannen.",
-  "mobile.auth.camera.blocked":
-    "Cameratoegang is geblokkeerd. Zet deze aan voor GoAhead in de instellingen van je apparaat en kom dan terug om de code te scannen.",
-  "mobile.auth.camera.allow": "Sta cameratoegang toe",
-  "mobile.auth.camera.openSettings": "Open instellingen",
   "mobile.auth.signIn.title": "Je agents, overal.",
   "mobile.auth.signIn.subtitle": "Maak verbinding met GoAhead op je computer.",
   "mobile.auth.signIn.helpTitle": "Waar is de QR-code?",

@@ -63,6 +63,21 @@ const MEASURED_LARGE_TABLE_CHANGES: Record<string, readonly string[]> = {
   "45": ["index thread_messages_shown_order", "index thread_messages_turn", "table projection_thread_messages"],
   "48": ["index orchestration_events_thread_type"],
   "72": ["index thread_messages_ordinal"],
+  "76": [
+    "trigger sync_thread_message_delete",
+    "trigger sync_thread_message_insert",
+    "trigger sync_thread_message_update",
+  ],
+  "78": [
+    "trigger thread_message_search_delete",
+    "trigger thread_message_search_insert",
+    "trigger thread_message_search_update",
+  ],
+  "89": [
+    "trigger thread_message_search_delete",
+    "trigger thread_message_search_insert",
+    "trigger thread_message_search_update",
+  ],
 };
 
 describe("GoAhead database migrations of large tables", () => {

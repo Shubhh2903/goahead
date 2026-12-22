@@ -64,8 +64,6 @@ export const messages = {
   "mobile.marketplace.facts.accessNone": "Bez logowania",
   "mobile.marketplace.facts.accessMac": "Tylko Mac",
   "mobile.marketplace.permission.admin": "Tylko właściciele i administratorzy mogą instalować z Marketplace.",
-  "mobile.marketplace.permission.unavailable":
-    "Ten serwer jest offline lub jego GoAhead jest na to za stary. Zaktualizuj GoAhead na komputerze, na którym działa.",
   "mobile.marketplace.error.agentUnsupported": "Zaktualizuj GoAhead na serwerze, aby dodawać agentów z Marketplace.",
   "mobile.marketplace.error.agentUpdateUnsupported":
     "Zaktualizuj GoAhead na serwerze, aby aktualizować agentów z Marketplace.",
@@ -121,8 +119,6 @@ export const messages = {
     "Ta aplikacja wymaga logowania w przeglądarce. Zaktualizuj GoAhead na serwerze lub połącz aplikację na komputerze.",
   "mobile.marketplace.app.waiting": "Oczekiwanie na stronę logowania…",
   "mobile.marketplace.app.openAgain": "Otwórz ponownie stronę logowania",
-  "mobile.marketplace.app.pasteHint":
-    "Na końcu strona otwiera adres, który się nie wczytuje. Skopiuj ten adres i wklej go poniżej.",
   "mobile.marketplace.app.pasteLabel": "Adres po zalogowaniu",
   "mobile.marketplace.app.pasteInvalid": "Ten adres nie jest końcem tego logowania.",
   "mobile.marketplace.app.finishSignIn": "Zakończ logowanie",

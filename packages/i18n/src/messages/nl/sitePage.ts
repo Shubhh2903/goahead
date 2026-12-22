@@ -185,7 +185,6 @@ export const messages = {
     "Apps en tools die een OpenBot-agent kan gebruiken. Open een app in GoAhead en kies daar waarmee hij verbindt.",
   "sitePage.marketplace.agentTitle": "{name} — OpenBot-agent",
   "sitePage.marketplace.skillTitle": "{name} — OpenBot-vaardigheid",
-  "sitePage.marketplace.agentImageAlt": "{name}, een OpenBot-agent van {creator}",
   "sitePage.marketplace.skillImageAlt": "{name}, een OpenBot-vaardigheid van {creator}",
   "sitePage.marketplace.categories": "Categorieën",
   "sitePage.marketplace.allCategories": "Alle",

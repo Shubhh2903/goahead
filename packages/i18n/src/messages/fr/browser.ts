@@ -177,8 +177,6 @@ export const messages = {
   "browser.signIn.sent": "Connecté à {site} sur {server}",
   "browser.signIn.notFound":
     "GoAhead n’a trouvé aucune connexion pour {site}. Connectez-vous dans la fenêtre, puis sélectionnez Terminé.",
-  "browser.signIn.stillSignedOut":
-    "{server} affiche toujours une page de connexion de {site}. Terminez la connexion dans la fenêtre.",
   "browser.signIn.failed": "GoAhead n’a pas pu envoyer la connexion.",
   "browser.profiles.title": "Profils de navigateur",
   "browser.profiles.subtitle":

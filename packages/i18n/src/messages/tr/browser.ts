@@ -175,8 +175,6 @@ export const messages = {
   "browser.signIn.sending": "{server} sunucusuna gönderiliyor…",
   "browser.signIn.sent": "{server} üzerinde {site} oturumu açıldı",
   "browser.signIn.notFound": "GoAhead {site} için oturum bulamadı. Pencerede oturum açın, sonra Bitti'yi seçin.",
-  "browser.signIn.stillSignedOut":
-    "{server} hâlâ {site} için bir oturum açma sayfası gösteriyor. Oturum açmayı pencerede tamamlayın.",
   "browser.signIn.failed": "GoAhead oturumu gönderemedi.",
   "browser.profiles.title": "Tarayıcı profilleri",
   "browser.profiles.subtitle":

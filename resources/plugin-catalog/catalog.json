@@ -57,6 +57,42 @@
       "detailSha256": "f85666d6f360a29f8cb29be4c7fd992e1c0d018b5b1a0f5c59cadddefa6883b8"
     },
     {
+      "slug": "gmail",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "8e1de469a46abf151cea35f757ef02295c463fbf73e444c2212e0c5a1ea7577d"
+    },
+    {
+      "slug": "google-calendar",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "eeef69e77ba3e1f9bf0d1d92c9051606f0bff3c165fc229df31c6bb0319e1418"
+    },
+    {
+      "slug": "google-drive",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "ab2399ea66e0bf90636bf165a178ae91801f407cca1cbb70c9e90e6361f78904"
+    },
+    {
+      "slug": "google-docs",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "aa6991a2c75be93133e5c515ad654346e6a061398f494f59de87eb8bfa08fd98"
+    },
+    {
+      "slug": "google-sheets",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "58ba07287db71b0e726bd16d6059eadbd32adae51a117ee03fbd5c66c89b2288"
+    },
+    {
+      "slug": "google-slides",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "e76e5adee566042df10b77aecd26edc8b61b1645f20606217e28d69b46dc2dbc"
+    },
+    {
       "slug": "cobrain",
       "version": "1.0.0",
       "featured": false,
@@ -66,19 +102,19 @@
       "slug": "honcho",
       "version": "1.0.0",
       "featured": false,
-      "detailSha256": "644f128f33b1196b2937804d5a44a1174667447881515b235f03a767f03c5ae3"
+      "detailSha256": "2826804c7ba990918d899b6d6fa979e97c56409b9817a976746d941e8837d43d"
     },
     {
       "slug": "hindsight",
       "version": "1.0.0",
       "featured": false,
-      "detailSha256": "8ecc544dca109f960949c8ae554a61fc49246c4fa61d419b139ecbdae1f95b37"
+      "detailSha256": "8ada3c7a37f90f6568ea309bbfce6845a7bb0c82fd25782aa3e1e76885f8c631"
     },
     {
       "slug": "mem0",
       "version": "1.0.0",
       "featured": false,
-      "detailSha256": "1e2cdabd40b600c6853d645cba552d619ce92ab196a3c52ad6493ed6f506e0a9"
+      "detailSha256": "ebc4e7bf759f0d3b5eb299eb78148f069de86ad839e810c92b805ab46609aec6"
     },
     {
       "slug": "figma",
@@ -90,7 +126,7 @@
       "slug": "paper",
       "version": "1.0.1",
       "featured": false,
-      "detailSha256": "d15a140eec6ab0a0a6e79e354ccaba88d035435112bdb7a044528b2a4c7a1548"
+      "detailSha256": "0602512acd9ad46c8cf60f0538a2d579ae9298c77beffbed2e7d73f4b8599c1b"
     },
     {
       "slug": "higgsfield",
@@ -114,7 +150,7 @@
       "slug": "apple-apps",
       "version": "1.1.1",
       "featured": false,
-      "detailSha256": "f65b7f2d31d489f42dd45f2b888959bd9d90ff6cf1abd9568ecc5fb58cf81b7b"
+      "detailSha256": "539fb3de0bf54353b9df7478217c98364a6b68b807f267a30661a1356d6ed62e"
     },
     {
       "slug": "sentry",
@@ -151,6 +187,12 @@
       "version": "1.0.0",
       "featured": false,
       "detailSha256": "ff403bfa7b3d486420e72b30d2f85b42092570a2ec7a61240ed1f73f316cc2f8"
+    },
+    {
+      "slug": "outer",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "f2c1e9725e6a791c0d3d7e002199836dc85b2c82fcec5bdc652544321a7efa9a"
     },
     {
       "slug": "neon",
@@ -219,6 +261,12 @@
       "detailSha256": "0f046745727ede2b63de200dd5618a4b2dd0896111ade094d4136582be2aee1d"
     },
     {
+      "slug": "openpanel",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "3daf887014e6129b22f7a1a7405fd4dd2e7e0302e0b8944e7bde39072dd39e39"
+    },
+    {
       "slug": "airtable",
       "version": "1.0.1",
       "featured": false,
@@ -261,10 +309,16 @@
       "detailSha256": "872298599d7dedfa1d31e1f83a293a6d992b54a444809546d84e98cea0668765"
     },
     {
-      "slug": "composio",
-      "version": "1.2.0",
+      "slug": "bulkpublish",
+      "version": "1.0.0",
       "featured": false,
-      "detailSha256": "26cdd485b5cf08c7ccc54d1bb110e27990cbb02544209c1816151a89c8f4c7b3"
+      "detailSha256": "36585a592a36d0cf39eaad48eb5f297dbaed2d54cfa62e08af0c47e998dafb54"
+    },
+    {
+      "slug": "composio",
+      "version": "1.2.1",
+      "featured": false,
+      "detailSha256": "b761fa5bef187d0d50ec71116357e87ab4285b013d307daac723290e24cd6fff"
     },
     {
       "slug": "clickup",
@@ -330,7 +384,7 @@
       "slug": "ahrefs",
       "version": "1.0.0",
       "featured": false,
-      "detailSha256": "43fd99960486f0f7269d9e396f01b96fd2b2df725bb4d334fe630f74663a1da6"
+      "detailSha256": "92ce07aef9304d0b4eff0f9feeea1ea5bcb381891a81fb635bfd73a315a7c373"
     },
     {
       "slug": "airwallex",
@@ -547,6 +601,12 @@
       "version": "1.0.0",
       "featured": false,
       "detailSha256": "8e560e0e2fb19409ff956ac7978867530dcf75a97629956d2e090f77aa2c27a9"
+    },
+    {
+      "slug": "coinmarketcap",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "f9e6bef9e3ed9b0af5ccb248202d0e18e03ff99b7c358d665c0df817dbc904fd"
     },
     {
       "slug": "convex",
@@ -801,6 +861,12 @@
       "detailSha256": "2eb1a5303a107efd46d3a09f785437812457702c4bdfa4877737785e644a0d8c"
     },
     {
+      "slug": "hevy",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "0878a3e9b0db7096d352e9772400bb474c12e031981a24f93a2178891763de80"
+    },
+    {
       "slug": "hex",
       "version": "1.0.0",
       "featured": false,
@@ -1003,12 +1069,6 @@
       "version": "1.0.0",
       "featured": false,
       "detailSha256": "8951a0bc9f83d041328bc927dedac2c8bf64b7b6786d56959194e7eb0f8e8eba"
-    },
-    {
-      "slug": "meta-ads",
-      "version": "1.0.0",
-      "featured": false,
-      "detailSha256": "dd8c768ccd143fccd0b971fbd1ca25c30d324cc141e056eeaa60f725d51c3d32"
     },
     {
       "slug": "metricool",
@@ -1452,7 +1512,7 @@
       "slug": "vidiq",
       "version": "1.0.0",
       "featured": false,
-      "detailSha256": "22a5ca2bea9c758cb3d2adb3d6d899952c5ebe3aac8828376e6455580d234070"
+      "detailSha256": "9af181bbc6d6fb14c04a1a9115ba950e5469ece0814d34f023c4327fe6a154d2"
     },
     {
       "slug": "webflow",

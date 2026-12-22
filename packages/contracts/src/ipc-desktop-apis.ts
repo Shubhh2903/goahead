@@ -57,6 +57,7 @@ export type RoutineFlowsDesktopApi = GroupApi<IpcEndpoints["routineFlows"]>;
 export type GitHubConnectorDesktopApi = GroupApi<IpcEndpoints["githubConnector"]>;
 export type GoogleConnectorDesktopApi = GroupApi<IpcEndpoints["googleConnector"]>;
 export type LinkAccountDesktopApi = GroupApi<IpcEndpoints["linkAccount"]>;
+export type NearWalletDesktopApi = GroupApi<IpcEndpoints["nearWallet"]>;
 export type OnePasswordConnectorDesktopApi = GroupApi<IpcEndpoints["onePasswordConnector"]>;
 export type BitwardenConnectorDesktopApi = GroupApi<IpcEndpoints["bitwardenConnector"]>;
 export type BillingDesktopApi = GroupApi<IpcEndpoints["billing"]>;

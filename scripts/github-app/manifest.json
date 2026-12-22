@@ -1,6 +1,6 @@
 {
   "name": "OpenBotGit",
-  "url": "https://github.com/nightly-labs/openbot",
+  "url": "https://github.com/Shubhh2903/goahead",
   "description": "Gives GoAhead agents your repositories, issues and pull requests, through the GitHub MCP server, gh and git. The sign-in stays on the computer that runs GoAhead.",
   "public": true,
   "hook_attributes": { "url": "https://goahead-signal.multicodegenius.com/v1/github/events", "active": true },

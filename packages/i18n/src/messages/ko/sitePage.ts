@@ -181,7 +181,6 @@ export const messages = {
     "GoAhead 에이전트가 쓸 수 있는 앱과 도구예요. GoAhead에서 앱을 열고 무엇에 연결할지 정하세요.",
   "sitePage.marketplace.agentTitle": "{name} — GoAhead 에이전트",
   "sitePage.marketplace.skillTitle": "{name} — GoAhead 스킬",
-  "sitePage.marketplace.agentImageAlt": "{creator}님이 만든 GoAhead 에이전트 {name}",
   "sitePage.marketplace.skillImageAlt": "{creator}님이 만든 GoAhead 스킬 {name}",
   "sitePage.marketplace.categories": "카테고리",
   "sitePage.marketplace.allCategories": "전체",

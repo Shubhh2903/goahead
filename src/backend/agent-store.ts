@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { type CopyOptions, createReadStream, promises as nodeFsPromises } from "node:fs";
+import { type CopyOptions, createReadStream } from "node:fs";
 import {
   copyFile,
   cp,
@@ -15,7 +15,6 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { avatarFileExtension, isAvatarMimeType, isValidAvatarImage } from "@openbot/contracts/avatar-images";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -46,10 +45,12 @@ import {
   decodeAgentProfileDraft,
   decodeSaveAgentProfileResult,
   defaultProviderModel,
+  HOST_AGENT_LIMIT_DEFAULT,
   isAgentAccess,
   isAgentAdditionalFolders,
   isAgentBackupModels,
   isAgentCompactWindow,
+  isAgentMemorySource,
   isAgentModel,
   isAgentPendingRuntime,
   isAgentProjectFolder,
@@ -64,12 +65,15 @@ import {
   isAvatarSeed,
   isBrowserProfileId,
   isBusyMessageMode,
+  isCodexLiveVoice,
   isDisabledMcpServerIds,
   isHiddenAt,
   isProjectFolderName,
   isProviderAccountId,
   isReasoningEffort,
   isSidebarLayoutSnapshot,
+  isSpeechVoice,
+  isWorkflowBuilderAgentId,
   nearestAvatarHue,
   providerForLegacyModel,
   type SaveAgentProfileResult,
@@ -85,6 +89,7 @@ import { ProfileCreationRecovery } from "./agent/profile-creation-recovery";
 import { isEmptyStoredFile, isHeldTargetError, parseStoredJson, writeFileAtomically } from "./atomic-json-file";
 import { automationRoot } from "./automation-command";
 import type { AgentModelChange } from "./database/agent-roster";
+import { fsPromisesWithoutAsarArchives } from "./fs-without-asar-archives";
 import { type OpenBotDatabase, type ProviderSession, stableThreadId } from "./openbot-database";
 import { isPathInside } from "./path-containment";
 import { isRecord } from "./protocol";
@@ -115,16 +120,6 @@ type PersistedStoredAgent = Omit<StoredAgent, "avatarUrl" | "provider" | "access
   hiddenAt?: string;
 };
 
-/** The settings that an update can remove, so that absent means the default again. */
-const OPTIONAL_SETTING_FIELDS = [
-  "busyMessageMode",
-  "compactWindow",
-  "disabledMcpServerIds",
-  "weeklyTokenBudget",
-  "turnLimit",
-  "autoModel",
-  "delegatedSmallModel",
-] as const;
 type StoredAgentBase = Omit<PersistedStoredAgent, "avatarSeed" | "avatarHue"> & DynamicRecord;
 
 interface AgentDuplicationMarker {
@@ -171,15 +166,96 @@ const CLAUDE_FAST_MODE_RESET_COMMAND_ID = "agent-fast-mode:claude-reset:v1";
 
 const logger = createOpenBotLogger("agent-store");
 
-const fsPromisesWithoutAsarArchives: typeof nodeFsPromises = process.versions.electron
-  ? createRequire(import.meta.url)("original-fs").promises
-  : nodeFsPromises;
-
 const { rm } = fsPromisesWithoutAsarArchives;
 
 const AGENT_FILES_REMOVAL = { recursive: true, force: true, maxRetries: 10, retryDelay: 150 } as const;
 
+const OWNER_FULL_ACCESS = 0o700;
+
+async function removeAgentFiles(path: string): Promise<void> {
+  try {
+    await rm(path, AGENT_FILES_REMOVAL);
+  } catch (error) {
+    if (process.platform === "win32" || !isPermissionRefusal(error)) throw error;
+    await grantOwnerFolderAccess(path).catch(() => {
+      throw error;
+    });
+    await rm(path, AGENT_FILES_REMOVAL);
+  }
+}
+
+function isPermissionRefusal(error: unknown): boolean {
+  return error instanceof Error && "code" in error && (error.code === "EACCES" || error.code === "EPERM");
+}
+
+async function grantOwnerFolderAccess(path: string): Promise<void> {
+  const entry = await fsPromisesWithoutAsarArchives.lstat(path).catch((error: unknown) => {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (!entry?.isDirectory()) return;
+  if ((entry.mode & OWNER_FULL_ACCESS) !== OWNER_FULL_ACCESS)
+    await fsPromisesWithoutAsarArchives.chmod(path, entry.mode | OWNER_FULL_ACCESS);
+  for (const child of await fsPromisesWithoutAsarArchives.readdir(path, { withFileTypes: true }))
+    if (child.isDirectory()) await grantOwnerFolderAccess(join(path, child.name));
+}
+
 const HELD_COPIED_FOLDER_WAITS_MS: readonly number[] = [10, 50, 100, 250, 500, 1000, 1000, 2000, 2000, 3000];
+
+export class AgentHostLimitError extends Error {
+  constructor(limit: number) {
+    super(sourceText("error.agent.hostLimit", { limit }));
+  }
+}
+
+function assignAgentSettings(agent: StoredAgent, source: StoredAgent): void {
+  Object.assign(agent, source);
+  const optional = [
+    "busyMessageMode",
+    "compactWindow",
+    "disabledMcpServerIds",
+    "weeklyTokenBudget",
+    "turnLimit",
+    "autoModel",
+    "delegatedSmallModel",
+    "taskLimit",
+    "providerAccountId",
+    "backupModels",
+    "additionalFolders",
+    "excludedFolders",
+    "usageLimitReturn",
+    "pendingRuntime",
+    "pinnedAccountId",
+    "browserProfileId",
+    "allowAutomation",
+    "allowNewChat",
+    "quickAcknowledgement",
+    "memory",
+    "memorySource",
+    "ultrafast",
+    "avatarColor",
+    "chatColor",
+    "liveVoice",
+    "spokenVoice",
+  ] as const;
+  for (const field of optional) if (source[field] === undefined) delete agent[field];
+}
+
+function validQueuedRuntime(value: unknown): value is AgentPendingRuntime | undefined {
+  return value === undefined || isAgentPendingRuntime(value);
+}
+
+function ensureWorkspaceDirectory(record: StoredAgent) {
+  return storedIO(() => mkdir(record.workspacePath, { recursive: true, mode: 0o700 }));
+}
+
+function prepareWorkspace(agent: StoredAgent) {
+  return ensureWorkspaceDirectory(agent).pipe(Effect.map((): AgentSummary => ({ ...agent })));
+}
+
+function previewText(text: string) {
+  return text.slice(0, AGENT_PREVIEW_MAX_LENGTH);
+}
 
 export class AgentStore {
   readonly #statePath: string;
@@ -191,6 +267,7 @@ export class AgentStore {
   readonly channelImagesRoot: string;
   readonly #duplicationsRoot: string;
   readonly #automationRoot: string;
+  readonly mcpRoot: string;
   readonly #profileCreationRecovery: ProfileCreationRecovery;
   readonly #database: OpenBotDatabase;
   #state: StoredState = { version: 2, examplesInitialized: false, agents: [] };
@@ -198,6 +275,7 @@ export class AgentStore {
   readonly #creationQueue = Semaphore.makeUnsafe(1);
 
   readonly #agentDefaults: () => AgentDefaults;
+  readonly #agentLimit: () => number;
 
   constructor(
     userDataPath: string,
@@ -205,6 +283,7 @@ export class AgentStore {
     database: OpenBotDatabase,
     agentDefaults: () => AgentDefaults = () => DEFAULT_AGENT_DEFAULTS,
     openbotRoot = join(homePath, "GoAhead"),
+    agentLimit: () => number = () => HOST_AGENT_LIMIT_DEFAULT,
   ) {
     this.#statePath = join(userDataPath, LEGACY_AGENTS_STATE_FILE);
     this.#agentsRoot = join(openbotRoot, "Agents");
@@ -215,8 +294,10 @@ export class AgentStore {
     this.channelImagesRoot = join(userDataPath, "avatars", "channels");
     this.#duplicationsRoot = join(userDataPath, "agent-duplications");
     this.#automationRoot = automationRoot(userDataPath);
+    this.mcpRoot = join(userDataPath, "mcp");
     this.#database = database;
     this.#agentDefaults = agentDefaults;
+    this.#agentLimit = agentLimit;
     this.#profileCreationRecovery = new ProfileCreationRecovery(
       join(userDataPath, "agent-profile-creations"),
       this.#agentsRoot,
@@ -225,6 +306,19 @@ export class AgentStore {
 
   agentDefaults(): AgentDefaults {
     return this.#agentDefaults();
+  }
+
+  agentLimit(): number {
+    return this.#agentLimit();
+  }
+
+  agentCount(): number {
+    return this.#state.agents.filter((agent) => !isWorkflowBuilderAgentId(agent.id)).length;
+  }
+
+  #requireRoomForAgent(): void {
+    const limit = this.#agentLimit();
+    if (this.agentCount() >= limit) throw new AgentHostLimitError(limit);
   }
 
   get database(): OpenBotDatabase {
@@ -330,30 +424,35 @@ export class AgentStore {
     return this.#state.agents.some((agent) => agent.id === id);
   }
 
-  createAgent(input: Omit<CreateAgentInput, "initialMessage">, profileOperationId?: string) {
+  createAgent(
+    input: Omit<CreateAgentInput, "initialMessage"> & { workspaceOnly?: boolean },
+    profileOperationId?: string,
+  ) {
     return this.#creationQueue.withPermit(this.#createAgent(input, profileOperationId));
   }
 
   #createAgent = Effect.fn("AgentStore.createAgent")(function* (
     this: AgentStore,
-    input: Omit<CreateAgentInput, "initialMessage">,
+    input: Omit<CreateAgentInput, "initialMessage"> & { workspaceOnly?: boolean },
     profileOperationId?: string,
   ): Effect.fn.Return<AgentSummary, StoredStateFailure> {
     try {
-      if (this.#state.agents.length >= INPUT_LIMITS.agents) {
-        throw new Error(sourceText("error.agent.hostLimit", { limit: INPUT_LIMITS.agents }));
-      }
+      this.#requireRoomForAgent();
       const name = requiredText(input.name, "Agent name", INPUT_LIMITS.agentName);
       const description = limitedText(input.description, "Agent description", INPUT_LIMITS.agentDescription);
       if (!isAvatarSeed(input.avatarSeed)) throw new Error("Invalid avatar seed.");
       if (input.avatarHue !== null && !isAvatarHue(input.avatarHue)) throw new Error("Invalid avatar hue.");
       if (input.avatarColor != null && !isAvatarColor(input.avatarColor)) throw new Error("Invalid avatar color.");
       const record = this.#createRecord(`agent-${randomUUID()}`, name, "", description);
+      if (input.workspaceOnly) {
+        record.access = "workspace";
+        record.computerUse = false;
+      }
       record.avatarSeed = input.avatarSeed;
       record.avatarHue = input.avatarHue;
       applyAvatarColor(record, input.avatarHue, input.avatarColor);
       if (profileOperationId) yield* this.#profileCreationRecovery.begin(record.id, profileOperationId);
-      yield* storedIO(() => mkdir(record.workspacePath, { recursive: true, mode: 0o700 }));
+      yield* ensureWorkspaceDirectory(record);
       this.#state.agents.unshift(record);
       try {
         this.#persist("agent.created");
@@ -382,9 +481,7 @@ export class AgentStore {
       if (this.#database.commandResult(duplicationCommandId(operationId)) !== undefined) {
         throw new Error("This agent duplication operation is already committed.");
       }
-      if (this.#state.agents.length >= INPUT_LIMITS.agents) {
-        throw new Error(sourceText("error.agent.hostLimit", { limit: INPUT_LIMITS.agents }));
-      }
+      this.#requireRoomForAgent();
       const source = this.#requireAgent(sourceId);
       const sourceProfileSignature = duplicationProfileSignature(source);
       const sourceWorkspaceManifest = yield* workspaceMetadataFingerprintEffect(source.workspacePath);
@@ -432,6 +529,8 @@ export class AgentStore {
       record.avatarHue = source.avatarHue;
       if (source.avatarColor) record.avatarColor = source.avatarColor;
       if (source.chatColor) record.chatColor = source.chatColor;
+      if (source.liveVoice) record.liveVoice = source.liveVoice;
+      if (source.spokenVoice) record.spokenVoice = source.spokenVoice;
 
       const stagedWorkspace = `${record.workspacePath}.openbot-stage`;
       const avatarDirectory = join(this.#avatarsRoot, record.id);
@@ -487,9 +586,7 @@ export class AgentStore {
                 stagedWorkspace,
                 record.workspacePath,
               );
-              if (this.#state.agents.length >= INPUT_LIMITS.agents) {
-                throw new Error(sourceText("error.agent.hostLimit", { limit: INPUT_LIMITS.agents }));
-              }
+              this.#requireRoomForAgent();
               record.name = duplicateAgentName(source.name, this.#state.agents);
               yield* renameCopiedFolderEffect(stagedWorkspace, record.workspacePath);
               if (sourceAvatar) yield* renameCopiedFolderEffect(stagedAvatarDirectory, avatarDirectory);
@@ -757,6 +854,15 @@ export class AgentStore {
         if (input.memory) delete next.memory;
         else next.memory = false;
       }
+      if (input.memorySource === null) delete next.memorySource;
+      else if (input.memorySource !== undefined) {
+        if (!isAgentMemorySource(input.memorySource)) throw new Error("Invalid memory source.");
+        next.memorySource = {
+          app: input.memorySource.app,
+          mcpServerId: input.memorySource.mcpServerId,
+          ...(input.memorySource.bankId === undefined ? {} : { bankId: input.memorySource.bankId }),
+        };
+      }
       if (input.quickAcknowledgement === null) delete next.quickAcknowledgement;
       else if (input.quickAcknowledgement !== undefined) {
         if (!isBoolean(input.quickAcknowledgement)) throw new Error("Invalid quick acknowledgement value.");
@@ -862,6 +968,16 @@ export class AgentStore {
         if (!isAvatarColor(input.chatColor)) throw new Error("Invalid chat color.");
         next.chatColor = input.chatColor;
       }
+      if (input.liveVoice === null) delete next.liveVoice;
+      else if (input.liveVoice !== undefined) {
+        if (!isCodexLiveVoice(input.liveVoice)) throw new Error("Invalid live voice.");
+        next.liveVoice = input.liveVoice;
+      }
+      if (input.spokenVoice === null) delete next.spokenVoice;
+      else if (input.spokenVoice !== undefined) {
+        if (!isSpeechVoice(input.spokenVoice)) throw new Error("Invalid spoken voice.");
+        next.spokenVoice = input.spokenVoice;
+      }
       if (
         input.usageLimitReturn === null ||
         (input.usageLimitReturn === undefined &&
@@ -874,21 +990,19 @@ export class AgentStore {
         if (!isAgentUsageLimitReturn(input.usageLimitReturn)) throw new Error("Invalid usage limit model.");
         next.usageLimitReturn = { ...input.usageLimitReturn };
       }
-      if (input.pendingRuntime === null) delete next.pendingRuntime;
-      else if (input.pendingRuntime !== undefined) {
-        if (!isAgentPendingRuntime(input.pendingRuntime)) throw new Error("Invalid pending runtime.");
-        next.pendingRuntime = { ...input.pendingRuntime };
-      } else if (next.provider !== agent.provider || next.providerAccountId !== agent.providerAccountId) {
+      const switched = next.provider !== agent.provider || next.providerAccountId !== agent.providerAccountId;
+      const runtime = input.pendingRuntime;
+      if (runtime === null || (runtime === undefined && switched)) {
         delete next.pendingRuntime;
+      } else if (runtime !== undefined) {
+        if (!isAgentPendingRuntime(runtime)) throw new Error("Invalid pending runtime.");
+        next.pendingRuntime = { ...runtime };
       }
       if (input.pinnedAccountId === null) delete next.pinnedAccountId;
       else if (input.pinnedAccountId !== undefined) {
         if (!isProviderAccountId(input.pinnedAccountId)) throw new Error("Invalid pinned account.");
         next.pinnedAccountId = input.pinnedAccountId;
-      } else if (
-        (next.provider !== agent.provider || next.providerAccountId !== agent.providerAccountId) &&
-        (next.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) !== next.pinnedAccountId
-      ) {
+      } else if (switched && (next.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) !== next.pinnedAccountId) {
         delete next.pinnedAccountId;
       }
       next.updatedAt = new Date().toISOString();
@@ -906,47 +1020,11 @@ export class AgentStore {
               next: { provider: next.provider, model: next.model, reasoningEffort: next.reasoningEffort },
             }
           : undefined;
-      Object.assign(agent, next);
-      if (next.busyMessageMode === undefined) delete agent.busyMessageMode;
-      for (const field of OPTIONAL_SETTING_FIELDS) if (next[field] === undefined) delete agent[field];
-      if (next.taskLimit === undefined) delete agent.taskLimit;
-      if (next.providerAccountId === undefined) delete agent.providerAccountId;
-      if (next.backupModels === undefined) delete agent.backupModels;
-      if (next.additionalFolders === undefined) delete agent.additionalFolders;
-      if (next.excludedFolders === undefined) delete agent.excludedFolders;
-      if (next.usageLimitReturn === undefined) delete agent.usageLimitReturn;
-      if (next.pendingRuntime === undefined) delete agent.pendingRuntime;
-      if (next.pinnedAccountId === undefined) delete agent.pinnedAccountId;
-      if (next.browserProfileId === undefined) delete agent.browserProfileId;
-      if (next.allowAutomation === undefined) delete agent.allowAutomation;
-      if (next.allowNewChat === undefined) delete agent.allowNewChat;
-      if (next.quickAcknowledgement === undefined) delete agent.quickAcknowledgement;
-      if (next.memory === undefined) delete agent.memory;
-      if (next.ultrafast === undefined) delete agent.ultrafast;
-      if (next.avatarColor === undefined) delete agent.avatarColor;
-      if (next.chatColor === undefined) delete agent.chatColor;
+      assignAgentSettings(agent, next);
       try {
         this.#persist(modelChange ? "agent.model-changed" : "agent.updated", modelChange);
       } catch (error) {
-        Object.assign(agent, previous);
-        if (previous.busyMessageMode === undefined) delete agent.busyMessageMode;
-        for (const field of OPTIONAL_SETTING_FIELDS) if (previous[field] === undefined) delete agent[field];
-        if (previous.taskLimit === undefined) delete agent.taskLimit;
-        if (previous.providerAccountId === undefined) delete agent.providerAccountId;
-        if (previous.backupModels === undefined) delete agent.backupModels;
-        if (previous.additionalFolders === undefined) delete agent.additionalFolders;
-        if (previous.excludedFolders === undefined) delete agent.excludedFolders;
-        if (previous.usageLimitReturn === undefined) delete agent.usageLimitReturn;
-        if (previous.pendingRuntime === undefined) delete agent.pendingRuntime;
-        if (previous.pinnedAccountId === undefined) delete agent.pinnedAccountId;
-        if (previous.browserProfileId === undefined) delete agent.browserProfileId;
-        if (previous.allowAutomation === undefined) delete agent.allowAutomation;
-        if (previous.allowNewChat === undefined) delete agent.allowNewChat;
-        if (previous.quickAcknowledgement === undefined) delete agent.quickAcknowledgement;
-        if (previous.memory === undefined) delete agent.memory;
-        if (previous.ultrafast === undefined) delete agent.ultrafast;
-        if (previous.avatarColor === undefined) delete agent.avatarColor;
-        if (previous.chatColor === undefined) delete agent.chatColor;
+        assignAgentSettings(agent, previous);
         throw error;
       }
       return { ...agent };
@@ -1066,7 +1144,7 @@ export class AgentStore {
         join(this.#agentsRoot, id),
         `${join(this.#agentsRoot, id)}.openbot-stage`,
       ]) {
-        yield* storedIO(() => rm(path, AGENT_FILES_REMOVAL));
+        yield* storedIO(() => removeAgentFiles(path));
       }
       yield* storedIO(() => rm(this.#duplicationMarkerPath(id), { force: true }));
       const legacyPaths = [join(this.#legacyAgentsRoot, id)];
@@ -1074,7 +1152,7 @@ export class AgentStore {
       if (legacyId !== null) {
         legacyPaths.push(join(this.#avatarsRoot, legacyId), join(this.#legacyAgentsRoot, legacyId));
       }
-      for (const path of legacyPaths) yield* storedIO(() => rm(path, AGENT_FILES_REMOVAL));
+      for (const path of legacyPaths) yield* storedIO(() => removeAgentFiles(path));
       const remaining = this.#state.agents.filter((candidate) => candidate.id !== id);
       this.#database.hardDeleteAgent(`agents:hard-delete:${randomUUID()}`, id, agent?.threadId ?? null, remaining);
       this.#state.agents = remaining;
@@ -1084,13 +1162,8 @@ export class AgentStore {
     }
   }, Effect.uninterruptible).bind(this);
 
-  existing = Effect.fn("AgentStore.existing")(function* (
-    this: AgentStore,
-    id: string,
-  ): Effect.fn.Return<AgentSummary, StoredStateFailure> {
-    const agent = yield* storedSync(() => this.#requireAgent(id));
-    yield* storedIO(() => mkdir(agent.workspacePath, { recursive: true, mode: 0o700 }));
-    return { ...agent };
+  existing = Effect.fn("AgentStore.existing")(function* (this: AgentStore, id: string) {
+    return yield* storedSync(() => this.#requireAgent(id)).pipe(Effect.flatMap(prepareWorkspace));
   }).bind(this);
 
   getOrCreate = Effect.fn("AgentStore.getOrCreate")(function* (
@@ -1101,10 +1174,7 @@ export class AgentStore {
   ): Effect.fn.Return<AgentSummary, StoredStateFailure> {
     yield* storedSync(() => validateAgentId(id));
     const existing = this.#state.agents.find((agent) => agent.id === id);
-    if (existing) {
-      yield* storedIO(() => mkdir(existing.workspacePath, { recursive: true, mode: 0o700 }));
-      return { ...existing };
-    }
+    if (existing) return yield* prepareWorkspace(existing);
     return yield* this.#creationQueue.withPermit(this.#getOrCreate(id, name, title));
   }).bind(this);
 
@@ -1117,17 +1187,12 @@ export class AgentStore {
     try {
       validateAgentId(id);
       const existing = this.#state.agents.find((agent) => agent.id === id);
-      if (existing) {
-        yield* storedIO(() => mkdir(existing.workspacePath, { recursive: true, mode: 0o700 }));
-        return { ...existing };
-      }
-      if (this.#state.agents.length >= INPUT_LIMITS.agents) {
-        throw new Error(sourceText("error.agent.hostLimit", { limit: INPUT_LIMITS.agents }));
-      }
+      if (existing) return yield* prepareWorkspace(existing);
+      if (!isWorkflowBuilderAgentId(id)) this.#requireRoomForAgent();
 
       const record = this.#createRecord(id, name ?? titleFromId(id), title ?? "Local teammate");
       this.#state.agents.push(record);
-      yield* storedIO(() => mkdir(record.workspacePath, { recursive: true, mode: 0o700 }));
+      yield* ensureWorkspaceDirectory(record);
       this.#persist("agent.created");
       return { ...record };
     } catch (cause) {
@@ -1487,7 +1552,7 @@ export class AgentStore {
 
   bindProviderSession(id: string, provider: AgentProviderId, externalSessionId: string): ProviderSession {
     const agent = this.#requireAgent(id);
-    if (!agent.threadId) throw new Error(`Agent ${id} does not have an OpenBot thread.`);
+    if (!agent.threadId) throw new Error(`Agent ${id} does not have a GoAhead thread.`);
     return this.#database.bindProviderSession({
       threadId: agent.threadId,
       provider,
@@ -1569,7 +1634,7 @@ export class AgentStore {
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       const agent = this.#requireAgent(id);
-      agent.preview = preview.slice(0, AGENT_PREVIEW_MAX_LENGTH);
+      agent.preview = previewText(preview);
       agent.updatedAt = new Date().toISOString();
       this.#persist("agent.preview-updated");
     } catch (cause) {
@@ -1582,12 +1647,24 @@ export class AgentStore {
     id: string,
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
-      this.#requireAgent(id).preview = "";
-      this.#persist("agent.preview-updated");
+      const apply = this.stageDeletedPreview(id, "");
+      apply?.();
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
   }, Effect.uninterruptible).bind(this);
+
+  stageDeletedPreview(id: string, replacement: string, expected?: string): (() => void) | undefined {
+    const agent = this.#requireAgent(id);
+    if (expected !== undefined && agent.preview !== previewText(expected)) return;
+    const preview = previewText(replacement);
+    if (preview === agent.preview) return;
+    const agents = this.#state.agents.map((item) => (item === agent ? { ...agent, preview } : item));
+    this.#database.replaceAgents(`agents:agent.preview-updated:${randomUUID()}`, agents, "agent.preview-updated");
+    return () => {
+      agent.preview = preview;
+    };
+  }
 
   #readStateEffect = Effect.fn("AgentStore.readState")(function* (
     this: AgentStore,
@@ -1747,7 +1824,7 @@ function duplicateAgentName(sourceName: string, agents: readonly StoredAgent[]):
   const match = /^(.*?)(?: copy(?: (\d+))?)$/iu.exec(sourceName);
   const base = match?.[1]?.trim() || sourceName.trim();
   const existing = new Set(agents.map((agent) => agent.name.toLocaleLowerCase()));
-  for (let index = 1; index <= INPUT_LIMITS.agents + 1; index += 1) {
+  for (let index = 1; index <= INPUT_LIMITS.hostAgents + 1; index += 1) {
     const suffix = index === 1 ? " copy" : ` copy ${index}`;
     const candidate = `${base.slice(0, Math.max(1, INPUT_LIMITS.agentName - suffix.length)).trimEnd()}${suffix}`;
     if (!existing.has(candidate.toLocaleLowerCase())) return candidate;
@@ -2023,6 +2100,7 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.allowNewChat === undefined || isBoolean(record.allowNewChat)) &&
     (record.quickAcknowledgement === undefined || isBoolean(record.quickAcknowledgement)) &&
     (record.memory === undefined || record.memory === false) &&
+    (record.memorySource === undefined || isAgentMemorySource(record.memorySource)) &&
     (record.ownBrowserSession === undefined || isBoolean(record.ownBrowserSession)) &&
     (record.browserProfileId === undefined || isBrowserProfileId(record.browserProfileId)) &&
     (record.fastMode === undefined || isBoolean(record.fastMode)) &&
@@ -2037,7 +2115,7 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.providerAccountId === undefined || isProviderAccountId(record.providerAccountId)) &&
     (record.backupModels === undefined || isAgentBackupModels(record.backupModels)) &&
     (record.usageLimitReturn === undefined || isAgentUsageLimitReturn(record.usageLimitReturn)) &&
-    (record.pendingRuntime === undefined || isAgentPendingRuntime(record.pendingRuntime)) &&
+    validQueuedRuntime(record.pendingRuntime) &&
     (record.pinnedAccountId === undefined || isProviderAccountId(record.pinnedAccountId)) &&
     (record.hiddenAt === undefined || isHiddenAt(record.hiddenAt)) &&
     (record.turnLimit === undefined || isAgentTurnLimit(record.turnLimit)) &&
@@ -2047,6 +2125,8 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.avatarHue === null || isAvatarHue(record.avatarHue)) &&
     (record.avatarColor === undefined || isAvatarColor(record.avatarColor)) &&
     (record.chatColor === undefined || isAvatarColor(record.chatColor)) &&
+    (record.liveVoice === undefined || isCodexLiveVoice(record.liveVoice)) &&
+    (record.spokenVoice === undefined || isSpeechVoice(record.spokenVoice)) &&
     isMarketplaceSource(record.marketplaceSource)
   );
 }
@@ -2105,6 +2185,10 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
       ? value.quickAcknowledgement
       : reset("quickAcknowledgement", undefined);
   const memory = value.memory === undefined || value.memory === false ? value.memory : reset("memory", undefined);
+  const memorySource =
+    value.memorySource === undefined || isAgentMemorySource(value.memorySource)
+      ? value.memorySource
+      : reset("memorySource", undefined);
   const ownBrowserSession =
     value.ownBrowserSession === undefined || isBoolean(value.ownBrowserSession)
       ? value.ownBrowserSession
@@ -2157,10 +2241,9 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     value.usageLimitReturn === undefined || isAgentUsageLimitReturn(value.usageLimitReturn)
       ? value.usageLimitReturn
       : reset("usageLimitReturn", undefined);
-  const pendingRuntime =
-    value.pendingRuntime === undefined || isAgentPendingRuntime(value.pendingRuntime)
-      ? value.pendingRuntime
-      : reset("pendingRuntime", undefined);
+  const pendingRuntime = validQueuedRuntime(value.pendingRuntime)
+    ? value.pendingRuntime
+    : reset("pendingRuntime", undefined);
   const pinnedAccountId =
     value.pinnedAccountId === undefined || isProviderAccountId(value.pinnedAccountId)
       ? value.pinnedAccountId
@@ -2187,6 +2270,14 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     value.delegatedSmallModel === undefined || isBoolean(value.delegatedSmallModel)
       ? value.delegatedSmallModel
       : reset("delegatedSmallModel", undefined);
+  const liveVoice =
+    value.liveVoice === undefined || isCodexLiveVoice(value.liveVoice)
+      ? value.liveVoice
+      : reset("liveVoice", undefined);
+  const spokenVoice =
+    value.spokenVoice === undefined || isSpeechVoice(value.spokenVoice)
+      ? value.spokenVoice
+      : reset("spokenVoice", undefined);
   let marketplaceSource: StoredAgent["marketplaceSource"];
   if (value.marketplaceSource !== undefined) {
     if (isMarketplaceSource(value.marketplaceSource)) {
@@ -2221,6 +2312,8 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     avatarHue,
     ...(avatarColor === undefined ? {} : { avatarColor }),
     ...(chatColor === undefined ? {} : { chatColor }),
+    ...(liveVoice === undefined ? {} : { liveVoice }),
+    ...(spokenVoice === undefined ? {} : { spokenVoice }),
     avatarUrl: isString(value.avatarUrl) ? value.avatarUrl : null,
     ...(provider === undefined ? {} : { provider }),
     ...(access === undefined ? {} : { access }),
@@ -2231,6 +2324,7 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(allowNewChat === undefined ? {} : { allowNewChat }),
     ...(quickAcknowledgement === undefined ? {} : { quickAcknowledgement }),
     ...(memory === undefined ? {} : { memory }),
+    ...(memorySource === undefined ? {} : { memorySource }),
     ...(ownBrowserSession === undefined ? {} : { ownBrowserSession }),
     ...(browserProfileId === undefined ? {} : { browserProfileId }),
     ...(fastMode === undefined ? {} : { fastMode }),

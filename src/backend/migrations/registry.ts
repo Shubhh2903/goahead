@@ -65,6 +65,24 @@ import { migration as migration0071 } from "./0071-workflow-step-settings";
 import { migration as migration0072 } from "./0072-thread-message-ordinal-index";
 import { migration as migration0073 } from "./0073-workflow-paused";
 import { migration as migration0074 } from "./0074-messaging-sender-mode";
+import { migration as migration0075 } from "./0075-thread-activity-sequence-index";
+import { migration as migration0076 } from "./0076-sync-change-sequence";
+import { migration as migration0077 } from "./0077-mailbox-idempotency";
+import { migration as migration0078 } from "./0078-stability-indexes-and-search";
+import { migration as migration0079 } from "./0079-channel-work-indexes";
+import { migration as migration0080 } from "./0080-agent-routine-check-script";
+import { migration as migration0081 } from "./0081-messaging-group-every-message";
+import { migration as migration0082 } from "./0082-agent-thread-workflow";
+import { migration as migration0083 } from "./0083-thread-file-history";
+import { migration as migration0084 } from "./0084-email-workflows";
+import { migration as migration0085 } from "./0085-workflow-concurrency";
+import { migration as migration0086 } from "./0086-query-indexes";
+import { migration as migration0087 } from "./0087-proactive-follow-ups";
+import { migration as migration0088 } from "./0088-channel-message-turns";
+import { migration as migration0089 } from "./0089-deferred-message-search";
+import { migration as migration0090 } from "./0090-agent-memory-archive";
+import { migration as migration0091 } from "./0091-proactive-assistance";
+import { migration as migration0092 } from "./0092-agent-routine-end-time";
 import type { OpenBotMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. GoAhead versions 28-31 and 37 are GoAhead-only; versions 32-36 are upstream OpenBot 28, 29, 31, 32 and 33; version 38 is upstream 30; versions 39 and later are upstream 34 and later, plus five. */
@@ -136,4 +154,22 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   migration0072,
   migration0073,
   migration0074,
+  migration0075,
+  migration0076,
+  migration0077,
+  migration0078,
+  migration0079,
+  migration0080,
+  migration0081,
+  migration0082,
+  migration0083,
+  migration0084,
+  migration0085,
+  migration0086,
+  migration0087,
+  migration0088,
+  migration0089,
+  migration0090,
+  migration0091,
+  migration0092,
 ];

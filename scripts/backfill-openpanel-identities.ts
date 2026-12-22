@@ -6,7 +6,6 @@ import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 
 const logger = createOpenBotLogger("backfill-openpanel-identities");
 
-const DEFAULT_OPENPANEL_API_URL = "https://analytics.openbot.run/api";
 const MAX_RETRIES = 3;
 const INITIAL_RETRY_DELAY_MS = 250;
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
@@ -100,7 +99,7 @@ export async function applyBackfill(
 ) {
   const clientId = requiredSecret(options.clientId, "OPENPANEL_CLIENT_ID");
   const clientSecret = requiredSecret(options.clientSecret, "OPENPANEL_CLIENT_SECRET");
-  const endpoint = trackEndpoint(options.apiUrl ?? DEFAULT_OPENPANEL_API_URL);
+  const endpoint = trackEndpoint(requiredSecret(options.apiUrl, "OPENPANEL_API_URL"));
   const fetcher = options.fetcher ?? fetch;
   const sleep = options.sleep ?? ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)));
 
@@ -211,7 +210,7 @@ function parseOptions(args: string[]): BackfillOptions {
     authUsersPath,
     openPanelProfilesPath,
     apply,
-    apiUrl: apiUrl ?? process.env.OPENPANEL_API_URL ?? DEFAULT_OPENPANEL_API_URL,
+    apiUrl: apiUrl ?? process.env.OPENPANEL_API_URL,
     clientId: process.env.OPENPANEL_CLIENT_ID,
     clientSecret: process.env.OPENPANEL_CLIENT_SECRET,
   };

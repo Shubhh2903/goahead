@@ -78,7 +78,18 @@ export const PlainAfterFirstOutput: IndicatorStory = {
     agent: STORY_AGENTS[0],
     label: "Thinking it through…",
     plain: true,
-    outputShown: true,
+    steps: [{ id: "rs_1", kind: "thinking", text: "Checking the project files" }],
+  },
+};
+
+export const PlainThinkingAfterStep: IndicatorStory = {
+  args: {
+    agent: STORY_AGENTS[0],
+    label: "Thinking it through…",
+    since: Date.now() - 12_000,
+    plain: true,
+    activity: "reviewing",
+    thinkingAfterStep: true,
   },
 };
 

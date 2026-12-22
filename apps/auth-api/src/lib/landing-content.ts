@@ -1,5 +1,6 @@
 import type { ProviderLogoVariant } from "@openbot/brand";
 import type { AvatarHue } from "@openbot/contracts/ipc";
+import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
 import { RIVAL_MARK_SHAPES, type RivalMarkName } from "../components/compare/rival-mark-shapes";
 import { COMPARE_COLLECTION } from "./compare";
 
@@ -179,7 +180,7 @@ export const LANDING_COMPARISON_LINKS: readonly LandingComparisonLink[] = COMPAR
 export type LandingTeamsOfferId = "servers" | "environments" | "integrations" | "support";
 
 export const LANDING_TEAMS_OFFER_IDS: readonly LandingTeamsOfferId[] = [
-  "servers",
+  ...(PRODUCT_IDENTITY.cloudServices ? ["servers" as const] : []),
   "environments",
   "integrations",
   "support",

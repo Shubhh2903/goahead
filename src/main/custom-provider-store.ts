@@ -20,11 +20,12 @@ import {
   sameCustomProviderOrigin,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { replaceSecretValueGroup } from "@openbot/logging";
 import { Effect, Schema, Semaphore } from "effect";
 import { z } from "zod";
-import { writeFileAtomically } from "../backend/atomic-json-file";
+import { withoutByteOrderMark, writeFileAtomically } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
-import type { CustomProviderConfig } from "../backend/opencode-config";
+import { type CustomProviderConfig, customProviderSecretValues } from "../backend/opencode-config";
 
 export class CustomProviderFailure extends Schema.TaggedError<CustomProviderFailure>()("CustomProviderFailure", {
   cause: Schema.Defect(),
@@ -41,8 +42,8 @@ export interface CustomProviderCipher {
 const modelSchema = z.object({
   id: z.string(),
   name: z.string(),
-  contextWindow: z.number().refine(isCustomProviderContextWindow).optional().catch(undefined),
-  maxOutput: z.number().refine(isCustomProviderMaxOutput).optional().catch(undefined),
+  contextWindow: z.custom<number>(isCustomProviderContextWindow).optional().catch(undefined),
+  maxOutput: z.custom<number>(isCustomProviderMaxOutput).optional().catch(undefined),
   reasoningEfforts: z.custom<CustomProviderReasoningEffort[]>(isCustomProviderModelEfforts).optional().catch(undefined),
   inputs: z.custom<CustomProviderInputKind[]>(isCustomProviderInputs).optional().catch(undefined),
 });
@@ -71,6 +72,13 @@ interface ProviderSecret {
 interface Entry {
   readonly stored: StoredEntry;
   readonly secret: ProviderSecret | null;
+}
+
+function registerProviderSecrets(entries: readonly Entry[]): void {
+  const providers = entries.flatMap(({ stored, secret }) =>
+    secret ? [{ id: stored.id, name: stored.name, ...secret }] : [],
+  );
+  replaceSecretValueGroup("custom-providers", [{ values: customProviderSecretValues(providers) }]);
 }
 
 const READ_ONLY_MESSAGE = sourceText("error.provider.endpointsReadOnly");
@@ -109,9 +117,11 @@ export class CustomProviderStore {
         return;
       }
       this.#readOnly = false;
-      this.#entries = yield* Effect.forEach(file.providers, (stored) =>
+      const entries = yield* Effect.forEach(file.providers, (stored) =>
         this.#openSecret(stored.secret).pipe(Effect.map((secret) => ({ stored, secret }))),
       );
+      registerProviderSecrets(entries);
+      this.#entries = entries;
     });
   }
 
@@ -243,6 +253,7 @@ export class CustomProviderStore {
         });
         if (entries) {
           yield* this.#persist(entries);
+          registerProviderSecrets(entries);
           this.#entries = entries;
         }
         return this.list();
@@ -280,14 +291,13 @@ function storedHarness(harness: CustomProviderHarness | undefined): { harness?: 
 }
 
 function copyModel(model: z.infer<typeof modelSchema>): CustomProviderModel {
-  return {
-    id: model.id,
-    name: model.name,
-    ...(model.contextWindow !== undefined ? { contextWindow: model.contextWindow } : {}),
-    ...(model.maxOutput !== undefined ? { maxOutput: model.maxOutput } : {}),
-    ...(model.reasoningEfforts !== undefined ? { reasoningEfforts: [...model.reasoningEfforts] } : {}),
-    ...(model.inputs !== undefined ? { inputs: [...model.inputs] } : {}),
-  };
+  const { id, name, contextWindow, maxOutput, reasoningEfforts, inputs } = model;
+  const copy: CustomProviderModel = { id, name };
+  if (contextWindow !== undefined) copy.contextWindow = contextWindow;
+  if (maxOutput !== undefined) copy.maxOutput = maxOutput;
+  if (reasoningEfforts) copy.reasoningEfforts = [...reasoningEfforts];
+  if (inputs) copy.inputs = [...inputs];
+  return copy;
 }
 
 function keepsSavedHeaders(
@@ -313,7 +323,7 @@ function mergeHeaders(
 
 function parseProviderFile(contents: string): ProviderFile | null {
   try {
-    return fileSchema.parse(JSON.parse(contents));
+    return fileSchema.parse(JSON.parse(withoutByteOrderMark(contents)));
   } catch {
     return null;
   }

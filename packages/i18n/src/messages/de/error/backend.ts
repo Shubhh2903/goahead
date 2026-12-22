@@ -163,7 +163,6 @@ export const messages = {
   "error.backend.draftAttachmentLimit": "Behalte höchstens {limit} Anhangsentwürfe.",
   "error.backend.recipientRequired": "Mindestens ein Empfänger ist erforderlich.",
   "error.backend.recipientLimit": "Eine Nachricht kann höchstens {limit} Empfänger haben.",
-  "error.backend.attachmentDraftGone": "Der Anhangsentwurf existiert nicht mehr: {id}",
   "error.backend.attachmentInQueueEdit": "Ein Anhang gehört zu einer Bearbeitung der Warteschlange.",
   "error.backend.messageEmpty": "Die Nachricht darf nicht leer sein.",
   "error.backend.attachLimit": "Hänge höchstens {limit} Dateien an.",
@@ -343,8 +342,6 @@ export const messages = {
     "GoAhead konnte die lokale Anmeldeverbindung für diesen Server nicht starten. Starte GoAhead neu und versuche es dann erneut.",
   "error.backend.mcpOAuthSignInNeeded":
     "Die Anmeldung bei diesem MCP-Server ist beendet. Der Benutzer muss sich in GoAhead erneut anmelden.",
-  "error.backend.mcpOAuthRenewalFailed":
-    "GoAhead konnte die Anmeldung bei diesem MCP-Server gerade nicht erneuern. Die Anmeldung bleibt erhalten, und die nächste Anfrage versucht es erneut. Wenn dieser Fehler bleibt, kann sich der Nutzer in GoAhead vom Server abmelden und erneut anmelden.",
   "error.backend.mcpServerUnreachable": "GoAhead konnte den Server nicht erreichen. Prüfe die URL und dein Netzwerk.",
   "error.backend.mcpLocalServerOff":
     "Unter {address} antwortet auf diesem Computer kein Server. Starte den Server oder schalte ihn in der App ein, die ihn ausführt, und versuche es dann erneut.",

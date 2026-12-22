@@ -1,16 +1,19 @@
 import {
+  CREDITS_UNAVAILABLE_STATE,
   type CreditActivity,
   type CreditsState,
   type CreditTransferRequest,
   parseCreditActivity,
   parseCreditsState,
 } from "@openbot/contracts/credits";
+import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
 import { type MobileSession, requestMobileAccount } from "@/features/auth/api/mobile-auth";
 import { mockCreditActivity, mockCreditsState, mockMoveCredits } from "@/features/settings/api/credits-mock";
 import { devMockCredits } from "@/shared/lib/dev-feature-overrides";
 import { currentText } from "@/shared/lib/text";
 
 export async function readCreditsState(session: MobileSession): Promise<CreditsState> {
+  if (!PRODUCT_IDENTITY.cloudServices) return CREDITS_UNAVAILABLE_STATE;
   const state = await requestMobileAccount(
     session,
     "/v1/me/credits/",

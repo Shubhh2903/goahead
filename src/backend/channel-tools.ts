@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { z } from "zod";
+import { channelHistoryScopeShape } from "./channel-history-scope";
 import { CHANNEL_REPLY_CHARACTERS, CHANNEL_REPLY_LIMIT } from "./channel-replies";
 import {
   routineInstructionZodSchema,
@@ -17,7 +18,7 @@ const handoff = {
   resources: z
     .array(z.string())
     .describe(
-      "Use browser when the task uses the shared browser, and workspace:<absolute path> for each folder it changes. Tasks that declare the same resource run one after the other. Omit it, or use none, when the task needs neither.",
+      "Use browser for the shared browser, and workspace:<absolute path> for each folder the task changes. Tasks with the same resource run one after the other. Omit it when the task needs neither.",
     )
     .optional(),
   dependencies: z.array(z.string()).optional(),
@@ -29,12 +30,14 @@ const PERSON_ONLY =
 export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: string; shape: z.ZodRawShape }[] = [
   {
     name: "channel_history",
-    description: "Read earlier shared channel messages. This never starts another agent.",
+    description:
+      "Read earlier shared channel messages, newest first. after and before (ISO times) and taskIds and excludeTaskIds (runs) filter them. Give olderCursor as beforeSequence with the same filters for the next page. This never starts another agent.",
     shape: {
       beforeSequence: z.number().int().min(0).optional(),
       attachmentId: z.string().optional(),
       messageId: z.string().optional(),
       offset: z.number().int().min(0).optional(),
+      ...channelHistoryScopeShape,
     },
   },
   {
@@ -71,7 +74,13 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
   {
     name: "channel_remember",
     description: `Save one durable fact for every channel member to keep, up to ${INPUT_LIMITS.agentMemoryText} characters. Save the same text again to correct it. This writes immediately.`,
-    shape: { text: z.string().min(1).max(INPUT_LIMITS.agentMemoryText) },
+    shape: {
+      text: z.string().min(1).max(INPUT_LIMITS.agentMemoryText),
+      forgetMemoryIds: z
+        .array(z.string().min(1).max(INPUT_LIMITS.identifier))
+        .max(INPUT_LIMITS.channelMemories)
+        .optional(),
+    },
   },
   {
     name: "channel_forget_memory",

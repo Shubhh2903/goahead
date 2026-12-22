@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
 
-import { developmentChildEnvironment } from "./development-environment";
+import { closeTunnels, openTunnel, signalTunnelUrl, type TunnelledSpec, waitForTunnelOutput } from "./dev-tunnels";
 
 const logger = createOpenBotLogger("dev-slack");
 
@@ -23,13 +23,6 @@ const HOSTNAME_PATTERN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63
 const NAMED_TUNNEL_READY = /Registered tunnel connection/u;
 const DEVELOPMENT_SLACK_APP_ID = "A0C5G5XGS83";
 const SLACK_APP_ID_PATTERN = /^A[A-Z0-9]{1,31}$/u;
-const TUNNEL_URL = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/u;
-const TUNNEL_TIMEOUT_MS = 45_000;
-
-interface TunnelledSpec {
-  name: string;
-  env: NodeJS.ProcessEnv;
-}
 
 export function readSlackDevelopmentValues(text: string, environment: NodeJS.ProcessEnv): Record<string, string> {
   const values: Record<string, string> = {};
@@ -63,15 +56,13 @@ export async function attachSlackTunnels(specs: TunnelledSpec[], projectRoot: st
   const callbackPort = String(await freePort());
 
   const tunnels: ChildProcess[] = [];
-  const close = () => {
-    for (const tunnel of tunnels) if (tunnel.exitCode === null) tunnel.kill("SIGTERM");
-  };
+  const close = closeTunnels(tunnels);
   process.once("exit", close);
   try {
     const [signalUrl, apiUrl] = values.OPENBOT_DEV_SLACK_TUNNEL
       ? await openNamedTunnel(values, { signalPort, apiPort }, tunnels)
       : await Promise.all([openTunnel(signalPort, tunnels), openTunnel(apiPort, tunnels)]);
-    const tunnelledSignalUrl = `${signalUrl.replace("https://", "wss://")}/v1/signal`;
+    const tunnelledSignalUrl = signalTunnelUrl(signalUrl);
     const tunnelled = {
       REMOTE_SIGNAL_URL: tunnelledSignalUrl,
       OPENBOT_REMOTE_SIGNAL_URL: tunnelledSignalUrl,
@@ -145,43 +136,6 @@ async function openNamedTunnel(
   });
   tunnels.push(tunnel);
   tunnel.once("exit", () => rmSync(directory, { recursive: true, force: true }));
-  await waitForOutput(tunnel, NAMED_TUNNEL_READY, `cloudflared did not connect the tunnel ${name}.`);
+  await waitForTunnelOutput(tunnel, NAMED_TUNNEL_READY, `cloudflared did not connect the tunnel ${name}.`);
   return [`https://${signalHostname}`, `https://${apiHostname}`];
-}
-
-function openTunnel(port: string, tunnels: ChildProcess[]): Promise<string> {
-  const tunnel = spawn("cloudflared", ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], {
-    stdio: ["ignore", "pipe", "pipe"],
-    env: developmentChildEnvironment(process.env, "app"),
-  });
-  tunnels.push(tunnel);
-  return waitForOutput(tunnel, TUNNEL_URL, `cloudflared did not open a tunnel to port ${port}.`);
-}
-
-function waitForOutput(tunnel: ChildProcess, pattern: RegExp, timeoutMessage: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let output = "";
-    const timer = setTimeout(() => fail(new Error(timeoutMessage)), TUNNEL_TIMEOUT_MS);
-    const read = (chunk: Buffer) => {
-      output = (output + chunk.toString()).slice(-8_192);
-      const match = pattern.exec(output)?.[0];
-      if (!match) return;
-      clearTimeout(timer);
-      tunnel.stdout?.off("data", read);
-      tunnel.stderr?.off("data", read);
-      tunnel.stdout?.resume();
-      tunnel.stderr?.resume();
-      resolve(match);
-    };
-    const fail = (error: Error) => {
-      clearTimeout(timer);
-      reject(error);
-    };
-    tunnel.stdout?.on("data", read);
-    tunnel.stderr?.on("data", read);
-    tunnel.once("error", () =>
-      fail(new Error("cloudflared is not installed. Install it with `brew install cloudflared`.")),
-    );
-    tunnel.once("exit", (code) => fail(new Error(`cloudflared stopped with code ${code ?? "unknown"}.`)));
-  });
 }

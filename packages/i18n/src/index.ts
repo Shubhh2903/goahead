@@ -15,6 +15,7 @@ export {
   withHourCycle,
 } from "./locale";
 export { loadLocale, localeLoaded } from "./locale-loading";
+export { mcpLabel } from "./mcp-label";
 export {
   createTranslate,
   type Message,
@@ -25,6 +26,7 @@ export {
   type Translate,
 } from "./message";
 export type { AppMessages } from "./messages/en/index";
+export { MESSAGING_STATUS_LABELS, messagingNoticeDefaults } from "./messaging-status";
 export {
   localizeSourceText,
   matchingSourceKeys,

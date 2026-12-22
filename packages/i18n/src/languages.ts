@@ -6,33 +6,36 @@ export interface AppLanguageOption {
   readonly lang?: string;
 }
 
-const LABELS: Record<AppLanguage, AppLanguageOption> = {
-  system: { id: "system", label: "System default" },
-  ar: { id: "ar", label: "العربية", lang: "ar" },
-  de: { id: "de", label: "Deutsch", lang: "de" },
-  es: { id: "es", label: "Español", lang: "es" },
-  en: { id: "en", label: "English", lang: "en" },
-  fr: { id: "fr", label: "Français", lang: "fr" },
-  he: { id: "he", label: "עברית", lang: "he" },
-  it: { id: "it", label: "Italiano", lang: "it" },
-  ja: { id: "ja", label: "日本語", lang: "ja" },
-  ko: { id: "ko", label: "한국어", lang: "ko" },
-  nl: { id: "nl", label: "Nederlands", lang: "nl" },
-  pl: { id: "pl", label: "Polski", lang: "pl" },
-  pt: { id: "pt", label: "Português (Brasil)", lang: "pt-BR" },
-  ru: { id: "ru", label: "Русский", lang: "ru" },
-  tr: { id: "tr", label: "Türkçe", lang: "tr" },
-  zh: { id: "zh", label: "简体中文", lang: "zh-CN" },
+const labels: Record<AppLanguage, string> = {
+  system: "System default",
+  ar: "العربية",
+  de: "Deutsch",
+  es: "Español",
+  en: "English",
+  fr: "Français",
+  he: "עברית",
+  it: "Italiano",
+  ja: "日本語",
+  ko: "한국어",
+  nl: "Nederlands",
+  pl: "Polski",
+  pt: "Português (Brasil)",
+  ru: "Русский",
+  tr: "Türkçe",
+  zh: "简体中文",
 };
+
+const languageTags: Partial<Record<AppLanguage, string>> = { pt: "pt-BR", zh: "zh-CN" };
 
 const OFFERED_LANGUAGES: readonly AppLanguage[] = APP_LANGUAGES;
 
 export const APP_LANGUAGE_OPTIONS: readonly AppLanguageOption[] = APP_LANGUAGES.filter((id) =>
   OFFERED_LANGUAGES.includes(id),
-).map((id) => LABELS[id]);
+).map((id) => (id === "system" ? { id, label: labels[id] } : { id, label: labels[id], lang: languageTags[id] ?? id }));
+
 export function appLanguageOption(id: AppLanguage): AppLanguageOption {
-  if (!OFFERED_LANGUAGES.includes(id)) return LABELS.en;
-  return LABELS[id] ?? LABELS.system;
+  if (!OFFERED_LANGUAGES.includes(id)) return { id: "en", label: labels.en, lang: "en" };
+  return APP_LANGUAGE_OPTIONS.find((option) => option.id === id) ?? { id: "system", label: labels.system };
 }
 
 export type { AppLanguage };

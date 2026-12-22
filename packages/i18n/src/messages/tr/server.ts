@@ -405,7 +405,6 @@ export const messages = {
   "server.settings.signalHomeNoAnswer": "Yanıt yok",
   "server.settings.signalHomePlaceHelsinki1": "Helsinki 1",
   "server.settings.signalHomePlaceHelsinki2": "Helsinki 2",
-  "server.settings.signalHomePlaceSanJose": "San Jose",
   "server.settings.signalHomePlaceSydney": "Sidney",
   "server.settings.signalHomePlaceSingapore": "Singapur",
   "server.settings.voiceModel.section": "Konuşma tanıma",

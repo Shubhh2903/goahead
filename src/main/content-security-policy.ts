@@ -4,6 +4,8 @@ import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
 /** The production Signal, as a WebSocket origin. */
 const SIGNAL_SOURCE = PRODUCT_IDENTITY.signalOrigin.replace(/^https:/u, "wss:");
 
+const GEMINI_LIVE_ORIGIN = "wss://generativelanguage.googleapis.com";
+
 export function buildContentSecurityPolicy(
   packaged: boolean,
   developmentSignalUrl?: string,
@@ -21,12 +23,8 @@ export function buildContentSecurityPolicy(
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: openbot-attachment: openbot-remote-attachment: openbot-avatar: openbot-remote-avatar: openbot-server-logo: openbot-remote-server-logo: openbot-backdrop: https:${developmentImageSources}`,
     "font-src 'self' data:",
-    // The lightbox plays a recording from the attachment scheme, and the preview panel plays one
-    // from an object URL of the bytes that the main process sent. A backdrop video plays from the
-    // backdrop scheme, which serves only the uploads in main's index. None matches `default-src`.
     "media-src 'self' blob: openbot-attachment: openbot-remote-attachment: openbot-backdrop:",
-    // Product analytics are off (`PRODUCT_IDENTITY.analytics`), so no analytics origin is allowed.
-    `connect-src 'self' openbot-attachment: openbot-remote-attachment: ws://127.0.0.1:* ${SIGNAL_SOURCE}${selfHostedSignalSource}${developmentSources}`,
+    `connect-src 'self' openbot-attachment: openbot-remote-attachment: ws://127.0.0.1:* ${SIGNAL_SOURCE} ${GEMINI_LIVE_ORIGIN}${selfHostedSignalSource}${developmentSources}`,
     "object-src 'none'",
     // The remote desktop viewer uses a loopback proxy in packaged apps too.
     `frame-src 'self' openbot-attachment: openbot-remote-attachment: openbot-visual: openbot-remote-visual: ${PRODUCT_IDENTITY.siteOrigin} http://127.0.0.1:* http://localhost:*`,

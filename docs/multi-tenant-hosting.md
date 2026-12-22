@@ -17,7 +17,7 @@ owner is that tenant, mode `0700`, and no ACL that grants another tenant access.
 metadata without opening tenant content. Do not share writable groups or grant Full Disk Access
 or administrator rights to tenants. Do not enable shared folders for tenant content.
 
-The home boundary protects `~/OpenBot`, GoAhead's database and browser profiles under
+The home boundary protects `~/GoAhead`, GoAhead's database and browser profiles under
 `~/Library/Application Support/OpenBot`, `.codex`, `.claude`, credentials, and conversations.
 A tenant can deliberately share its own files; that is outside the private-account policy.
 

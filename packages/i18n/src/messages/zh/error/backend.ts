@@ -134,7 +134,6 @@ export const messages = {
   "error.backend.draftAttachmentLimit": "草稿附件最多保留 {limit} 个。",
   "error.backend.recipientRequired": "至少需要一个收件人。",
   "error.backend.recipientLimit": "一条消息最多可有 {limit} 个收件人。",
-  "error.backend.attachmentDraftGone": "附件草稿已不存在：{id}",
   "error.backend.attachmentInQueueEdit": "有附件属于某次队列编辑。",
   "error.backend.messageEmpty": "消息不能为空。",
   "error.backend.attachLimit": "最多附加 {limit} 个文件。",
@@ -283,8 +282,6 @@ export const messages = {
     "{provider} 无法获取 GitHub 工具，因为 GitHub 没有响应。请在 市场、应用 中打开 GitHub，如果它提示，请重新连接。然后开始新的聊天再试一次。",
   "error.backend.mcpOAuthProxyUnavailable": "GoAhead 无法为这台服务器建立本地登录连接。请重启 GoAhead 后再试一次。",
   "error.backend.mcpOAuthSignInNeeded": "该 MCP 服务器的登录已结束。用户需要在 GoAhead 中重新登录。",
-  "error.backend.mcpOAuthRenewalFailed":
-    "GoAhead 暂时无法续期此 MCP 服务器的登录。登录信息已保留，下一次请求会重试。如果此错误持续出现，用户可以在 GoAhead 中退出该服务器的登录，然后重新登录。",
   "error.backend.mcpServerUnreachable": "GoAhead 无法连接该服务器。请检查地址与网络。",
   "error.backend.mcpLocalServerOff":
     "该电脑上 {address} 没有服务器在响应。请启动服务器，或在运行它的应用中开启它，然后重试。",

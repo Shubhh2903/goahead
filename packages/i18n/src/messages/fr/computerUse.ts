@@ -35,13 +35,8 @@ export const messages = {
   "computerUse.manageLabel": "Gérer {permission}",
   "computerUse.grantLabel": "Accorder {permission}",
   "computerUse.help.title": "Activer {permission}",
-  "computerUse.help.paneOpen": "Réglages Système est ouvert sur {pane}.",
   "computerUse.help.dragLabel":
     "Faites glisser {name} dans Réglages Système, ou appuyez pour l’afficher dans le Finder",
-  "computerUse.help.dragToAdd": "Glisser pour ajouter",
-  "computerUse.help.findInList": "Trouvez {name} dans la liste.",
-  "computerUse.help.dragIntoList": "Faites glisser {name}.app dans la liste.",
-  "computerUse.help.turnOn": "Activez l’interrupteur.",
   "computerUse.help.showInFinder": "Afficher dans le Finder",
   "computerUse.help.revealFailed": "Impossible d’afficher l’application dans le Finder.",
   "computerUse.help.dragFailed": "Impossible de faire glisser l’application.",

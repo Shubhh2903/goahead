@@ -11,6 +11,8 @@ import {
   type UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import { AGENT_HIDDEN_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/current";
+import { PROVIDER_ACCOUNT_POOL_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-models-v1";
+import { PROVIDER_ACCOUNTS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { CreationPreference, DevelopmentCreation } from "@openbot/ui/features/agents/agent-creation-model";
@@ -60,7 +62,9 @@ const Agents = createSimpleContext({
     const [activeAgentId, updateActiveAgentId] = createSignal("");
     const [agentChatOpenRevision, setAgentChatOpenRevision] = createSignal(0);
     const [agentSetupOpen, setAgentSetupOpen] = createSignal(false);
-    const [agentSetupDraft, setAgentSetupDraft] = createSignal<FirstAgentDraft>(createFirstAgentDraft());
+    const [setupDraft, setAgentSetupDraft] = createSignal<FirstAgentDraft>();
+    const agentSetupDraft = createMemo(() => setupDraft() ?? createFirstAgentDraft());
+    const [agentSetupModelTouched, setAgentSetupModelTouched] = createSignal(false);
     const [agentSetupError, setAgentSetupError] = createSignal<string | null>(null);
     const [creatingAgent, setCreatingAgent] = createSignal(false);
     const [serverSetupChoice, setServerSetupChoice] = createSignal<CreationPreference | null>(null);
@@ -73,20 +77,28 @@ const Agents = createSimpleContext({
     );
     const agentListConnecting = createMemo(() => {
       if (agentListSettled()) return false;
-      const server = activeServer();
-      if (!server || server.kind === "local") return true;
-      return (
-        server?.kind === "remote" &&
-        (server.state === "offline" || server.state === "connecting" || server.state === "online") &&
-        server.issue == null &&
-        server.hostedSleep !== "sleeping"
-      );
+      const host = activeServer();
+      if (!host || host.kind === "local") return true;
+      if (host.issue != null || host.hostedSleep === "sleeping") return false;
+      switch (host.state) {
+        case "connecting":
+        case "offline":
+        case "online":
+          return true;
+        default:
+          return false;
+      }
     });
     const [settingsRequest, setSettingsRequest] = createSignal<AgentSettingsRequest | null>(null);
     const [providerStatus, setAgentStatus] = createSignal<AgentStatus>(FALLBACK_STATUS);
     const hostAccounts = createHostAccounts({
       serverId: createMemo(() => remoteAdminServer(activeServer(), PROVIDER_ACCOUNTS_CAPABILITY)?.id),
-      accounts: (serverId) => agentsPort().providerAdmin.accounts(serverId),
+      hostSignalsChanges: () => activeServerSupportsCapability(PROVIDER_ACCOUNTS_EVENTS_CAPABILITY),
+      connection: () => {
+        const server = activeServer();
+        return server?.state === "online" ? String(server.connectionSequence ?? 0) : undefined;
+      },
+      accounts: (serverId, reload) => agentsPort().providerAdmin.accounts(reload, serverId),
       usage: (serverId) => agentsPort().providerAdmin.accountUsage(serverId),
       applied: (host) => {
         for (const profile of agentList()) {
@@ -95,7 +107,13 @@ const Agents = createSimpleContext({
         }
       },
     });
-    const agentStatus = createMemo(() => withHostAccounts(providerStatus(), hostAccounts.host()));
+    const agentStatus = createMemo(() =>
+      withHostAccounts(
+        providerStatus(),
+        hostAccounts.host(),
+        activeServerSupportsCapability(PROVIDER_ACCOUNT_POOL_MODELS_CAPABILITY),
+      ),
+    );
     const platform = usePlatform();
     const developmentCreation = createMemo((): DevelopmentCreation | null => {
       if (activeServer()?.kind !== "local" || platform.appInfo()?.variant !== "dev") return null;
@@ -190,10 +208,9 @@ const Agents = createSimpleContext({
         const hidden = untrack(userHiddenAgentIds);
         return (profiles.find((agent) => !hidden.has(agent.id)) ?? profiles[0])?.id ?? "";
       });
-      // First-run setup can skip the first agent on this computer. The sidebar's action still opens it.
       const skipped = activeServer()?.kind === "local" && firstAgentSkipped(untrack(firstRunWizard));
       if (profiles.length === 0 && !agentSetupOpen() && !skipped) {
-        setAgentSetupDraft(createFirstAgentDraft());
+        resetAgentSetupDraft();
         setAgentSetupError(null);
         setAgentSetupOpen(true);
       }
@@ -230,11 +247,16 @@ const Agents = createSimpleContext({
       hiddenAgentIds.delete(agentId);
     }
 
+    function resetAgentSetupDraft(): void {
+      setAgentSetupDraft(createFirstAgentDraft());
+      setAgentSetupModelTouched(false);
+    }
+
     function openAgentSetup(): void {
       windowPage.showAgents();
       if (agentSetupOpen()) return;
       setDirectTyping(false);
-      setAgentSetupDraft(createFirstAgentDraft());
+      resetAgentSetupDraft();
       setAgentSetupError(null);
       openedAgentChatId = null;
       setAgentSetupOpen(true);
@@ -244,15 +266,14 @@ const Agents = createSimpleContext({
       if (creatingAgent() || agentList().length === 0) return;
       setAgentSetupOpen(false);
       setAgentSetupError(null);
-      setAgentSetupDraft(createFirstAgentDraft());
+      resetAgentSetupDraft();
     }
 
-    /** Closes the first-agent form on an empty roster, which `cancelAgentSetup` refuses to do. */
     function skipFirstAgentSetup(): void {
       if (creatingAgent()) return;
       setAgentSetupOpen(false);
       setAgentSetupError(null);
-      setAgentSetupDraft(createFirstAgentDraft());
+      resetAgentSetupDraft();
     }
 
     async function updateAgent(agentId: string, updates: Omit<UpdateAgentInput, "agentId">): Promise<void> {
@@ -346,6 +367,8 @@ const Agents = createSimpleContext({
       setAgentSetupOpen,
       agentSetupDraft,
       setAgentSetupDraft,
+      agentSetupModelTouched,
+      setAgentSetupModelTouched,
       agentSetupError,
       setAgentSetupError,
       creatingAgent,
@@ -357,6 +380,7 @@ const Agents = createSimpleContext({
       developmentCreation,
       hostAccountLimits: hostAccounts.limits,
       refreshHostAccounts: hostAccounts.refresh,
+      hostAccountsChanged: hostAccounts.changed,
       refreshHostAccountUsage: hostAccounts.refreshUsage,
       explicitlyOpenedAgentChatId,
       setExplicitlyOpenedAgentChatId,

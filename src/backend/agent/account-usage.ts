@@ -3,6 +3,7 @@ import {
   type AccountUsage,
   type AccountUsageGroup,
   type AccountUsageLimit,
+  type AccountUsageReadFailedReason,
   type AccountUsageWindow,
   CLAUDE_WEEKLY_OPUS_LIMIT_ID,
   CLAUDE_WEEKLY_SONNET_LIMIT_ID,
@@ -16,7 +17,27 @@ const ACCOUNT_WIDE_EXTRA_LIMIT_IDS: ReadonlySet<string> = new Set([
   CLAUDE_WEEKLY_SONNET_LIMIT_ID,
 ]);
 
-export function normalizeAccountUsage(rateLimits: AccountRateLimitsReadResult | null, model?: string): AccountUsage {
+export class UsageReadFailed extends Error {
+  readonly reason: AccountUsageReadFailedReason | null;
+
+  constructor(message: string, reason: AccountUsageReadFailedReason | null) {
+    super(message);
+    this.reason = reason;
+  }
+}
+
+export function readFailedUsageLimit(id: string, reason: AccountUsageReadFailedReason | null): AccountUsageLimit {
+  return { id, primary: null, secondary: null, readFailed: true, ...(reason ? { readFailedReason: reason } : {}) };
+}
+
+export interface ModelAccountUsage extends AccountUsage {
+  readonly modelWindowUnknown?: true;
+}
+
+export function normalizeAccountUsage(
+  rateLimits: AccountRateLimitsReadResult | null,
+  model?: string,
+): ModelAccountUsage {
   const entries = rateLimits?.rateLimitsByLimitId
     ? Object.entries(rateLimits.rateLimitsByLimitId).filter((entry): entry is [string, AccountRateLimitResult] =>
         Boolean(entry[1]),
@@ -41,7 +62,7 @@ export function normalizeAccountUsage(rateLimits: AccountRateLimitsReadResult | 
   const tertiary = normalizeUsageWindow(rateLimits?.tertiary);
   if (tertiary && limits.length === 1 && limits[0]) limits[0] = { ...limits[0], tertiary };
 
-  return { limits };
+  return rateLimits?.modelWindowUnknown ? { limits, modelWindowUnknown: true } : { limits };
 }
 
 function normalizeUsageGroup(group: AccountRateLimitGroupResult): AccountUsageGroup {

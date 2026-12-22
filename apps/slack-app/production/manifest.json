@@ -60,7 +60,7 @@
   },
   "settings": {
     "event_subscriptions": {
-      "request_url": "https://signal.openbot.run/v1/slack/events",
+      "request_url": "https://hooks.openbot.run/v1/slack/events",
       "bot_events": [
         "app_mention",
         "channel_created",
@@ -84,7 +84,7 @@
     },
     "interactivity": {
       "is_enabled": true,
-      "request_url": "https://signal.openbot.run/v1/slack/events"
+      "request_url": "https://hooks.openbot.run/v1/slack/events"
     },
     "org_deploy_enabled": false,
     "socket_mode_enabled": false,

@@ -1,3 +1,5 @@
+import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
+
 export function RunTheTeamServerYourself() {
   return (
     <>
@@ -18,8 +20,11 @@ export function RunTheTeamServerYourself() {
       </p>
       <p>
         The account service is separate from the team server. With self-hosting, the host and your work run on hardware
-        you control. With a GoAhead hosted server, GoAhead provides the Linux machine and your team's work stays there
-        instead of on your own computer. The account service still handles memberships and invitations.
+        you control.{" "}
+        {PRODUCT_IDENTITY.cloudServices
+          ? "With a GoAhead hosted server, GoAhead provides the Linux machine and your team's work stays there instead of on your own computer. "
+          : ""}
+        The account service still handles memberships and invitations.
       </p>
       <p>
         In other words, the account service handles the connection between people and servers; the team server is where

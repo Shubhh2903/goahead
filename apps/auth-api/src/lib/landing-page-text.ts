@@ -1,4 +1,5 @@
 import type { ProviderLogoVariant } from "@openbot/brand";
+import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
 import type { AppTranslate } from "@openbot/i18n";
 import { DOWNLOAD_PLATFORMS, type DownloadPlatform } from "./download-platforms";
 import { ADA, CLAUDE_CODE, type LandingFeatureId, type LandingTeamsOfferId, LINUS } from "./landing-content";
@@ -275,11 +276,19 @@ export function landingPageText(t: AppTranslate) {
       ],
       download: t("sitePage.landing.pricing.download"),
       license: t("sitePage.landing.pricing.license"),
+      eggs: {
+        smallPrint: t("sitePage.landing.pricing.eggs.smallPrint"),
+        forever: t("sitePage.landing.pricing.eggs.forever"),
+      },
     },
     teams: {
       title: t("sitePage.landing.teams.title"),
       statement: t("sitePage.landing.teams.statement"),
-      description: t("sitePage.landing.teams.description"),
+      description: t(
+        PRODUCT_IDENTITY.cloudServices
+          ? "sitePage.landing.teams.description"
+          : "sitePage.landing.teams.ownServerDescription",
+      ),
       contact: t("sitePage.landing.teams.contact"),
       learn: t("sitePage.landing.teams.learn"),
       offers,
@@ -301,6 +310,10 @@ export function landingPageText(t: AppTranslate) {
         linux: downloadFor("linux"),
       } satisfies Record<DownloadPlatform, string>,
       phone,
+      chrome: {
+        description: t("sitePage.landing.download.chromeDescription"),
+        action: t("sitePage.landing.download.chromeAction"),
+      },
       pages: t("sitePage.landing.download.pages"),
       apk: t("sitePage.landing.download.apk"),
       intelMac: t("sitePage.marketplace.downloadFor", { platform: "Intel Mac" }),

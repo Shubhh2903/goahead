@@ -11,6 +11,7 @@ import type {
   SaveEventRoutineInput,
   SaveEventRoutineResult,
   SetWebhookSecretInput,
+  WebhookDomainSettings,
   WebhookSecret,
   WebhookTestResult,
 } from "@openbot/contracts/ipc-events";
@@ -31,13 +32,18 @@ export function hostEventsFailureMessage(failure: HostEventsFailure): string | n
 export interface HostEventsApi {
   getStatus(): Effect.Effect<EventStatus, HostEventsFailure>;
   listRoutines(input: ListEventRoutinesInput): Effect.Effect<EventRoutine[], HostEventsFailure>;
-  saveRoutine(input: SaveEventRoutineInput): Effect.Effect<SaveEventRoutineResult, HostEventsFailure>;
+  saveRoutine(
+    input: SaveEventRoutineInput,
+    options?: { legacyChat: boolean },
+  ): Effect.Effect<SaveEventRoutineResult, HostEventsFailure>;
   deleteRoutine(input: EventRoutineRef): Effect.Effect<void, HostEventsFailure>;
   testRoutine(input: EventRoutineRef): Effect.Effect<void, HostEventsFailure>;
   rotateSecret(input: EventRoutineRef): Effect.Effect<WebhookSecret, HostEventsFailure>;
   setSecret(input: SetWebhookSecretInput): Effect.Effect<void, HostEventsFailure>;
   giveSecretToAgent(input: EventRoutineRef): Effect.Effect<AgentWebhookSecret, HostEventsFailure>;
   sendTestEvent(input: EventRoutineRef): Effect.Effect<WebhookTestResult, HostEventsFailure>;
+  getWebhookDomain(): Effect.Effect<WebhookDomainSettings, HostEventsFailure>;
+  setWebhookDomain(input: WebhookDomainSettings): Effect.Effect<WebhookDomainSettings, HostEventsFailure>;
   listActivity(input: ListEventActivityInput): Effect.Effect<EventActivity[], HostEventsFailure>;
   listRoutineRuns(input: ListEventRoutineRunsInput): Effect.Effect<EventRoutineRun[], HostEventsFailure>;
 }

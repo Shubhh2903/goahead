@@ -64,8 +64,6 @@ export const messages = {
   "mobile.marketplace.facts.accessNone": "Oturum gerekmez",
   "mobile.marketplace.facts.accessMac": "Yalnızca Mac",
   "mobile.marketplace.permission.admin": "Pazaryerinden yalnızca sahipler ve yöneticiler kurulum yapabilir.",
-  "mobile.marketplace.permission.unavailable":
-    "Bu sunucu çevrimdışı veya GoAhead sürümü bunun için çok eski. GoAhead'u, sunucuyu çalıştıran bilgisayarda güncelleyin.",
   "mobile.marketplace.error.agentUnsupported": "Pazaryerinden ajan eklemek için sunucudaki GoAhead'u güncelleyin.",
   "mobile.marketplace.error.agentUpdateUnsupported":
     "Pazaryerindeki ajanları güncellemek için sunucudaki GoAhead’u güncelleyin.",
@@ -121,8 +119,6 @@ export const messages = {
     "Bu uygulama tarayıcıda oturum açmayı gerektirir. Sunucudaki GoAhead'u güncelleyin veya uygulamayı bilgisayarda bağlayın.",
   "mobile.marketplace.app.waiting": "Oturum açma sayfası bekleniyor…",
   "mobile.marketplace.app.openAgain": "Oturum açma sayfasını yeniden aç",
-  "mobile.marketplace.app.pasteHint":
-    "Sonunda sayfa, yüklenmeyen bir adres açar. Bu adresi kopyalayıp aşağıya yapıştırın.",
   "mobile.marketplace.app.pasteLabel": "Oturum açma sonrası adres",
   "mobile.marketplace.app.pasteInvalid": "Bu adres, bu oturum açma işleminin sonu değil.",
   "mobile.marketplace.app.finishSignIn": "Oturum açmayı bitir",

@@ -1,3 +1,9 @@
 {
-  "platforms": ["android"]
+  "platforms": ["android"],
+  "android": {
+    "modules": [
+      "com.multicodegenius.goahead.mobile.notifications.PushKeysModule",
+      "com.multicodegenius.goahead.mobile.notifications.LiveUpdatesModule"
+    ]
+  }
 }

@@ -1,4 +1,5 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { isRoutineEndTime } from "@openbot/contracts/ipc";
 import {
   type EventRoutineOwner,
   type EventRoutineRef,
@@ -9,8 +10,10 @@ import {
   type ListEventRoutinesInput,
   type SaveEventRoutineInput,
   type SetWebhookSecretInput,
+  type WebhookDomainSettings,
 } from "@openbot/contracts/ipc-events";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { WEBHOOK_DOMAIN_MAX_LENGTH } from "@openbot/contracts/team-protocol/webhook-domain-v1";
 import { sourceText } from "@openbot/i18n/source";
 
 const invalidEventInput = () => new Error(sourceText("error.backend.webhookSettingsInvalid"));
@@ -44,6 +47,11 @@ export function parseSetWebhookSecret(value: unknown): SetWebhookSecretInput {
   return { id: requiredString(input.id, 128), owner: owner(input.owner), secret: requiredString(input.secret, 1024) };
 }
 
+export function parseWebhookDomainSettings(value: unknown): WebhookDomainSettings {
+  const input = record(value);
+  return { domain: input.domain === null ? null : requiredString(input.domain, WEBHOOK_DOMAIN_MAX_LENGTH) };
+}
+
 export function parseSaveEventRoutine(value: unknown): SaveEventRoutineInput {
   const input = record(value);
   const { trigger } = input;
@@ -75,6 +83,14 @@ export function parseSaveEventRoutine(value: unknown): SaveEventRoutineInput {
     ...(input.missedPolicy === undefined ? {} : { missedPolicy: input.missedPolicy }),
     ...(input.runIn === undefined ? {} : { runIn: input.runIn }),
   };
+}
+
+export function parseLocalSaveEventRoutine(value: unknown): SaveEventRoutineInput {
+  const parsed = parseSaveEventRoutine(value);
+  const { endsAt } = record(value);
+  if (endsAt === undefined) return parsed;
+  if (endsAt === null || isRoutineEndTime(endsAt)) return { ...parsed, endsAt };
+  throw new Error(sourceText("error.backend.routineEndTimeInvalid"));
 }
 
 export function parseListEventActivity(value: unknown): ListEventActivityInput {

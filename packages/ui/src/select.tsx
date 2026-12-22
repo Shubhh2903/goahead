@@ -3,12 +3,10 @@ import type { PolymorphicProps } from "@kobalte/core/polymorphic";
 import type { PopoverRootProps } from "@kobalte/core/popover";
 import * as SelectPrimitive from "@kobalte/core/select";
 import type { ComponentProps, JSX, ValidComponent } from "@solidjs/web";
-import Check from "lucide-solid/icons/check";
-import ChevronsUpDown from "lucide-solid/icons/chevrons-up-down";
-import Search from "lucide-solid/icons/search";
 import { children, createMemo, createSignal, createUniqueId, omit, onSettled, Show } from "solid-js";
 import { Combobox, Popover } from "./complex";
 import { Input } from "./form";
+import { Check, ChevronsUpDown, Search } from "./icons";
 import { useText } from "./text";
 import { createPressedPopupCue, cx } from "./utils";
 
@@ -158,6 +156,7 @@ export interface SearchSelectProps<Option> {
   size?: "sm" | "md" | undefined;
   "aria-labelledby"?: string | undefined;
   "aria-label"?: string | undefined;
+  "aria-describedby"?: string | undefined;
 }
 
 export function SearchSelect<Option>(props: SearchSelectProps<Option>): JSX.Element {
@@ -195,6 +194,7 @@ export function SearchSelect<Option>(props: SearchSelectProps<Option>): JSX.Elem
           data-cuelume-emphasis="subtle"
           ref={press.ref}
           aria-label={props["aria-label"]}
+          aria-describedby={props["aria-describedby"]}
           aria-labelledby={
             props["aria-label"]
               ? undefined

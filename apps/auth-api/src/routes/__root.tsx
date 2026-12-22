@@ -1,4 +1,5 @@
 import interLatinFont from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
+import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
 import type { JSX } from "@solidjs/web";
 import { createRootRoute, type ErrorComponentProps, HeadContent, Outlet, Scripts } from "@tanstack/solid-router";
 import { createSignal, onSettled, Show } from "solid-js";
@@ -41,8 +42,11 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   onSettled(() => installPointerFocusGuard());
-  onSettled(() => rememberPromotionCode(() => window.localStorage, window.location.href, Date.now()));
-  onSettled(() => rememberReferralCode(() => window.localStorage, window.location.href, Date.now()));
+  onSettled(() => {
+    if (!PRODUCT_IDENTITY.cloudServices) return;
+    rememberPromotionCode(() => window.localStorage, window.location.href, Date.now());
+    rememberReferralCode(() => window.localStorage, window.location.href, Date.now());
+  });
   return <Outlet />;
 }
 

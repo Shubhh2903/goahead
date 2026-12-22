@@ -6,12 +6,13 @@ import {
   SKILL_CATEGORIES,
   type SkillCategory,
 } from "@openbot/contracts/ipc";
+import { OUTLOOK_CALENDAR_SLUG, OUTLOOK_MAIL_SLUG } from "@openbot/contracts/outlook-mcp";
 import type { MobileTextKey, MobileTranslate } from "@openbot/i18n/mobile";
 import type { MobileConnectorId } from "@/features/servers/model/connectors";
 import { mcpServerDetail } from "@/features/servers/model/mcp-server-draft";
 import type { ConnectorRow } from "@/features/servers/model/use-connector-rows";
 import { catalogImageUrl, pluginIconUrl } from "../api/marketplace-catalog";
-import { MOBILE_PLUGINS, type MobilePlugin } from "./plugin-catalog.generated";
+import type { MobilePlugin } from "./plugin-catalog.generated";
 
 export type MarketplaceKind = "agent" | "app" | "skill";
 
@@ -74,8 +75,8 @@ export function skillListing(apiUrl: string, skill: MarketplaceSkillSummary): Ma
   };
 }
 
-export function appListings(apiUrl: string): MarketplaceListing[] {
-  return MOBILE_PLUGINS.map(
+export function appListings(apiUrl: string, plugins: readonly MobilePlugin[]): MarketplaceListing[] {
+  return plugins.map(
     (plugin): MarketplaceListing => ({
       kind: "app",
       id: plugin.slug,
@@ -83,7 +84,10 @@ export function appListings(apiUrl: string): MarketplaceListing[] {
       description: plugin.tagline,
       category: plugin.category,
       creatorName: plugin.creatorName,
-      imageUrl: plugin.apps[0] ? pluginIconUrl(apiUrl, plugin.slug, plugin.apps[0].id) : null,
+      imageUrl:
+        plugin.apps[0] && plugin.slug !== OUTLOOK_MAIL_SLUG && plugin.slug !== OUTLOOK_CALENDAR_SLUG
+          ? pluginIconUrl(apiUrl, plugin.slug, plugin.apps[0].id)
+          : null,
       featured: plugin.featured,
       source: "plugin",
       plugin,

@@ -98,19 +98,7 @@ export const messages = {
   "mobile.server.hosted.intro.title": "I tuoi agenti, sempre attivi",
   "mobile.server.hosted.intro.description":
     "Un server cloud esegue i tuoi agenti e le tue routine quando il computer è spento. GoAhead lo configura e lo mantiene in funzione.",
-  "mobile.server.hosted.planFacts": "{members} · {storage} · {sites} · {speed}",
-  "mobile.server.hosted.steps.title": "Aggiungilo sul tuo computer",
-  "mobile.server.hosted.steps.open": "Apri GoAhead sul tuo computer.",
-  "mobile.server.hosted.steps.settings": "Vai in Impostazioni → Server ospitati.",
-  "mobile.server.hosted.steps.add": "Seleziona «Aggiungi server» e scegli un piano.",
-  "mobile.server.hosted.plansToggle": "Cosa include ogni piano",
-  "mobile.server.hosted.computer.add": "Aggiungi un server cloud",
-  "mobile.server.hosted.computer.addHint":
-    "In GoAhead, apri Impostazioni → Server ospitati e seleziona «Aggiungi server».",
-  "mobile.server.hosted.computer.change": "Cambia un piano",
-  "mobile.server.hosted.computer.changeHint": "In GoAhead, apri Impostazioni → Fatturazione.",
   "mobile.server.hosted.yourServers": "I tuoi server",
-  "mobile.server.hosted.currentPlan": "Il tuo piano",
   "mobile.server.hosted.soldOut": "Esaurito",
   "mobile.server.hosted.serverPlan": "{plan} · {interval}",
   "mobile.server.hosted.serverPlanEnds": "{plan} · {interval} · Termina il {date}",
@@ -197,15 +185,8 @@ export const messages = {
   "mobile.server.routines.status.failed": "Non riuscita",
   "mobile.server.routines.status.completed": "Completata",
   "mobile.server.threads.unsupported": "Questo host non supporta i thread. Aggiorna GoAhead sull’host.",
-  "mobile.server.threads.ask": "Cosa vuoi che venga fatto?",
-  "mobile.server.threads.chooseAgent": "Avvia il thread con",
   "mobile.server.threads.agentLabel": "Avvia il thread con {name}",
-  "mobile.server.threads.start": "Avvia thread",
   "mobile.server.threads.section.needsYou": "Richiede te",
-  "mobile.server.threads.section.working": "In corso",
-  "mobile.server.threads.section.waiting": "In attesa",
-  "mobile.server.threads.section.unread": "Da leggere",
-  "mobile.server.threads.section.read": "Letti",
   "mobile.server.threads.section.closed": "Archiviati",
   "mobile.server.threads.showAll": { one: "Mostra tutte ({count})", other: "Mostra tutte ({count})" },
   "mobile.server.drawer.threadsUnread": { one: "{count} da leggere", other: "{count} da leggere" },
@@ -323,10 +304,8 @@ export const messages = {
   "mobile.server.members.linkHint": "Condividi un link monouso per invitare qualcuno a questo server.",
   "mobile.server.members.updateFailed": "Impossibile aggiornare questo membro. Riprova.",
   "mobile.server.members.limitCount": { other: "{count} membri su {limit}" },
-  "mobile.server.members.loadFailed": "Impossibile caricare i membri. Aggiorna e riprova.",
   "mobile.server.members.empty": "Nessun membro.",
   "mobile.server.members.loading": "Caricamento dei membri…",
-  "mobile.server.members.invitationsLoadFailed": "Impossibile caricare gli inviti. Aggiorna e riprova.",
   "mobile.server.members.permanentInviteRow": "{role} · Senza scadenza · {uses} accessi · Tocca per revocare",
   "mobile.server.members.inviteRow": "{role} · Tocca per revocare",
   "mobile.server.members.revokeTitle": "Revocare l'invito?",
@@ -359,7 +338,6 @@ export const messages = {
   "mobile.server.storage.measuring": "Misurazione…",
   "mobile.server.storage.measureAgain": "Misura di nuovo",
   "mobile.server.storage.loadFailed": "Non è stato possibile misurare l'archiviazione.",
-  "mobile.server.storage.retry": "Riprova",
   "mobile.server.storage.removedAgent": "Agente rimosso",
   "mobile.server.storage.chatCount": { one: "{count} chat", other: "{count} chat" },
   "mobile.server.storage.agents": "Agenti",
@@ -426,7 +404,6 @@ export const messages = {
   "mobile.server.members.rowLabel": "{name}, {role}",
   "mobile.server.members.you": "{name} (tu)",
   "mobile.server.members.invited": "Invitato",
-  "mobile.server.members.retry": "Riprova",
   "mobile.server.members.inviteNotAllowed": "Solo un proprietario o un admin può invitare persone.",
   "mobile.server.members.inviting": "Invito in corso…",
   "mobile.server.members.newLink": "Nuovo link",
@@ -443,7 +420,6 @@ export const messages = {
   "mobile.server.members.removeBody": "Perderà l’accesso a {server}. Servirà un nuovo invito per rientrare.",
   "mobile.server.members.expires": "Scade",
   "mobile.server.members.revokeInvitation": "Revoca invito",
-  "mobile.server.settings.yourRole": "Il tuo ruolo",
   "mobile.server.settings.memberCount": { one: "{count} di {limit}", other: "{count} di {limit}" },
   "mobile.server.settings.aiSection": "IA e strumenti",
   "mobile.server.settings.dataSection": "Dati",
@@ -462,16 +438,12 @@ export const messages = {
   "mobile.server.settings.timezoneLoading": "Caricamento fuso orario…",
   "mobile.server.settings.timezoneLoadFailed": "Impossibile caricare il fuso orario del server.",
   "mobile.server.settings.timezoneSaveFailed": "Impossibile salvare il fuso orario. Riprova.",
-  "mobile.server.settings.timezoneUnavailable":
-    "Connettiti a questo server come proprietario o admin per cambiarne il fuso orario.",
   "mobile.server.settings.timezoneUnsupported": "Aggiorna GoAhead su questo server per cambiarne qui il fuso orario.",
   "mobile.server.settings.signalHomeAutomatic": "Automatico",
   "mobile.server.settings.signalHomeNearest": "Il server Signal più vicino",
   "mobile.server.settings.signalHomeInUse": "In uso: {name}",
   "mobile.server.settings.signalHomeLoading": "Misurazione dei server Signal…",
   "mobile.server.settings.signalHomeSaveFailed": "Impossibile cambiare il server Signal. Riprova.",
-  "mobile.server.settings.signalHomeUnavailable":
-    "Connettiti a questo server come proprietario o amministratore per cambiarne il server Signal.",
   "mobile.server.settings.signalHomeUnsupported":
     "Aggiorna GoAhead su questo server per cambiarne qui il server Signal.",
   "mobile.server.settings.signalHomeDescription":
@@ -484,7 +456,6 @@ export const messages = {
   "mobile.server.settings.signalHomeNoAnswer": "Nessuna risposta",
   "mobile.server.settings.signalHomePlaceHelsinki1": "Helsinki 1",
   "mobile.server.settings.signalHomePlaceHelsinki2": "Helsinki 2",
-  "mobile.server.settings.signalHomePlaceSanJose": "San Jose",
   "mobile.server.settings.signalHomePlaceSydney": "Sydney",
   "mobile.server.settings.signalHomePlaceSingapore": "Singapore",
   "mobile.server.settings.voiceModelDescription":
@@ -500,7 +471,6 @@ export const messages = {
   "mobile.server.settings.voiceModelDownload": "Scarica",
   "mobile.server.settings.voiceModelCancel": "Ferma download",
   "mobile.server.settings.voiceModelRemove": "Rimuovi",
-  "mobile.server.settings.keySection": "Chiave del server",
   "mobile.server.settings.keyChanged": "Ultima modifica",
   "mobile.server.settings.keyChange": "Cambia chiave",
   "mobile.server.settings.keyChanging": "Cambio della chiave…",
@@ -508,9 +478,6 @@ export const messages = {
   "mobile.server.settings.keyConfirmBody":
     "Il server crea una nuova chiave. La chiave attuale e quella nuova firmano entrambe la modifica, quindi le app associate restano associate e passano alla nuova chiave alla prossima connessione. I link Mobile Connect di prima della modifica smettono di funzionare. Fallo se il file della chiave del server è stato copiato o esposto.",
   "mobile.server.settings.keyConfirm": "Cambia",
-  "mobile.server.settings.keyDescription":
-    "Cambia la chiave se il file della chiave del server è stato copiato o esposto. I membri restano associati.",
-  "mobile.server.settings.keySigned": "La chiave precedente e la nuova chiave hanno firmato questa modifica.",
   "mobile.server.settings.keyChangedNow":
     "Chiave del server cambiata. Le app dei membri passano alla nuova chiave alla prossima connessione.",
   "mobile.server.settings.keyFollowing":
@@ -552,8 +519,6 @@ export const messages = {
   "mobile.server.settings.personalitySaveFailed": "Impossibile salvare lo stile di risposta. Riprova.",
   "mobile.server.settings.personalityUnsupported":
     "Aggiorna GoAhead su questo server per cambiarne qui lo stile di risposta.",
-  "mobile.server.settings.agentsUnavailable":
-    "Connettiti a questo server come proprietario o admin per cambiare le impostazioni degli agenti.",
   "mobile.server.route.browserProfiles": "Profili del browser",
   "mobile.server.browserProfiles.unavailable":
     "Solo il proprietario o un amministratore di un server online può gestire i suoi profili del browser.",
@@ -1259,8 +1224,6 @@ export const messages = {
   "mobile.server.providers.startsWith": "I nuovi agenti iniziano con {name}.",
   "mobile.server.providers.connectFirst": "Prima connetti {name}.",
   "mobile.server.mcp.unsupported": "Aggiorna GoAhead su questo server per gestire qui i suoi server MCP.",
-  "mobile.server.mcp.unavailable":
-    "Connettiti a questo server come proprietario o amministratore per gestire i suoi server MCP.",
   "mobile.server.mcp.accessUnsupported":
     "Aggiorna GoAhead su questo server per scegliere chi riceve i suoi server MCP.",
   "mobile.server.mcp.loading": "Caricamento dei server MCP…",
@@ -1340,8 +1303,6 @@ export const messages = {
   "mobile.server.mcp.access.hint":
     "Un membro riceve il livello più alto tra Tutti e i suoi ruoli. Proprietari, admin e chi ha aggiunto il server possono sempre gestirlo.",
   "mobile.server.mcp.access.loadFailed": "Impossibile caricare chi riceve questo server MCP.",
-  "mobile.server.mcp.access.unavailable":
-    "Solo un proprietario o un admin di un server online può scegliere chi riceve questo server MCP.",
   "mobile.server.usage.agents": "Agenti",
   "mobile.server.usage.agentLine": "{tokens} token · {cost} · {percent}",
   "mobile.server.usage.noAgents": "Nessun utilizzo degli agenti registrato in questo intervallo.",
@@ -1464,7 +1425,6 @@ export const messages = {
   "mobile.server.sites.empty": "Questo server non ha ancora un sito ospitato. Chiedi a un agente di pubblicarne uno.",
   "mobile.server.sites.loading": "Caricamento dei siti…",
   "mobile.server.sites.loadFailed": "Impossibile caricare i siti ospitati.",
-  "mobile.server.sites.retry": "Riprova",
   "mobile.server.sites.expires": "Scade il {date}",
   "mobile.server.sites.blocked": "Bloccato",
   "mobile.server.sites.unlinked": "Non collegato a un server",
@@ -1479,30 +1439,22 @@ export const messages = {
   "mobile.server.roles.description":
     "Scegli gli agenti che i membri possono usare. Proprietari e admin possono usare tutti gli agenti.",
   "mobile.server.roles.unsupported": "Aggiorna GoAhead su questo server per gestire i ruoli.",
-  "mobile.server.roles.unavailable": "Solo un proprietario o un admin di un server online può gestire i ruoli.",
   "mobile.server.roles.loading": "Caricamento ruoli…",
   "mobile.server.roles.loadFailed": "Impossibile caricare i ruoli di questo server.",
   "mobile.server.roles.saveFailed": "Impossibile salvare i ruoli. Riprova.",
   "mobile.server.roles.gone": "Questo ruolo non esiste più.",
   "mobile.server.roles.everyone": "Tutti",
   "mobile.server.roles.everyoneHint": "Ogni membro ha questo accesso a ogni agente.",
-  "mobile.server.roles.roleHint":
-    "Anche i membri con questo ruolo hanno questo accesso. Un membro ha l’accesso più alto tra Tutti e i suoi ruoli.",
   "mobile.server.roles.title": "Ruoli",
   "mobile.server.roles.empty": "Nessun ruolo. Tocca + per creare un ruolo.",
   "mobile.server.roles.assignHint": "Per dare un ruolo a un membro, aprilo in Membri.",
   "mobile.server.roles.create": "Crea ruolo",
-  "mobile.server.roles.newRole": "Nuovo ruolo",
   "mobile.server.roles.name": "Nome del ruolo",
   "mobile.server.roles.agents": "Agenti",
   "mobile.server.roles.noAgents": "Questo server non ha agenti.",
   "mobile.server.roles.agentCount": { one: "{count} agente", other: "{count} agenti" },
   "mobile.server.roles.memberCount": { one: "{count} membro", other: "{count} membri" },
   "mobile.server.roles.agentLevel": "Accesso di {role} a {agent}",
-  "mobile.server.roles.changeInEveryone": "Cambia in Tutti",
-  "mobile.server.roles.setAll": "Imposta tutti",
-  "mobile.server.roles.setAllLabel": "Imposta tutti: accesso di {role} a tutti gli agenti",
-  "mobile.server.roles.mixed": "Misto",
   "mobile.server.roles.delete": "Elimina ruolo",
   "mobile.server.roles.deleteTitle": "Eliminare {name}?",
   "mobile.server.roles.deleteBody": "I membri con questo ruolo perdono gli agenti che dà loro.",
@@ -1519,8 +1471,6 @@ export const messages = {
   "mobile.server.audit.description":
     "Modifiche a membri, ruoli e accesso agli agenti di questo server, dalle più recenti. L’host conserva le 500 modifiche più recenti.",
   "mobile.server.audit.unsupported": "Aggiorna GoAhead su questo server per vedere il suo registro di controllo.",
-  "mobile.server.audit.unavailable":
-    "Solo un proprietario o un amministratore di un server online può vedere il registro di controllo.",
   "mobile.server.audit.loading": "Caricamento delle modifiche…",
   "mobile.server.audit.loadFailed": "Impossibile caricare il registro di controllo di questo server.",
   "mobile.server.audit.filter": "Tipo di modifica",
@@ -1634,7 +1584,6 @@ export const messages = {
     "Chiavi API, accessi, connettori, preferenze dell'app e cronologia delle chat non vengono spostati. Configurali di nuovo sul nuovo server.",
   "mobile.server.transfer.loading": "Lettura degli agenti…",
   "mobile.server.transfer.loadFailed": "Impossibile leggere gli agenti di questo server.",
-  "mobile.server.transfer.retry": "Riprova",
   "mobile.server.transfer.contains": "Contenuto del file",
   "mobile.server.transfer.filesSize": "{size} di file",
   "mobile.server.transfer.noFiles": "Nessun file",

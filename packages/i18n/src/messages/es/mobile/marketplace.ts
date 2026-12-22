@@ -65,8 +65,6 @@ export const messages = {
   "mobile.marketplace.facts.accessMac": "Solo Mac",
   "mobile.marketplace.permission.admin":
     "Solo los propietarios y administradores pueden instalar desde el marketplace.",
-  "mobile.marketplace.permission.unavailable":
-    "Este servidor está sin conexión, o su GoAhead es demasiado antiguo para esto. Actualiza GoAhead en el ordenador que lo ejecuta.",
   "mobile.marketplace.error.agentUnsupported":
     "Actualiza GoAhead en el servidor para añadir agentes desde el marketplace.",
   "mobile.marketplace.error.agentUpdateUnsupported":
@@ -123,8 +121,6 @@ export const messages = {
     "Esta app pide iniciar sesión en el navegador. Actualiza GoAhead en el servidor o conecta la app en el ordenador.",
   "mobile.marketplace.app.waiting": "Esperando la página de inicio de sesión…",
   "mobile.marketplace.app.openAgain": "Abrir de nuevo la página de inicio de sesión",
-  "mobile.marketplace.app.pasteHint":
-    "Al final, la página abre una dirección que no carga. Copia esa dirección y pégala abajo.",
   "mobile.marketplace.app.pasteLabel": "Dirección tras iniciar sesión",
   "mobile.marketplace.app.pasteInvalid": "Esta dirección no es el final de este inicio de sesión.",
   "mobile.marketplace.app.finishSignIn": "Terminar",

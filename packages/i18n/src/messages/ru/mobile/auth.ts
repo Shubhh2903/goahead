@@ -18,14 +18,9 @@ export const messages = {
   "mobile.auth.scanner.keepCentered": "Держите QR-код в центре рамки.",
   "mobile.auth.scanner.connectFallback": "GoAhead не удалось подключить этот телефон.",
   "mobile.auth.scanner.cameraFailed": "Не удалось включить камеру. Повторите попытку.",
-  "mobile.auth.camera.title": "Нужен доступ к камере",
   "mobile.auth.camera.pairingReason":
     "GoAhead использует камеру только для сканирования одноразового QR-кода из настольного приложения.",
   "mobile.auth.camera.invitationReason": "GoAhead использует камеру только для сканирования QR-кода приглашения.",
-  "mobile.auth.camera.blocked":
-    "Доступ к камере заблокирован. Разрешите его для GoAhead в настройках устройства и вернитесь сюда, чтобы отсканировать код.",
-  "mobile.auth.camera.allow": "Разрешить доступ к камере",
-  "mobile.auth.camera.openSettings": "Открыть настройки",
   "mobile.auth.signIn.title": "Ваши агенты — везде.",
   "mobile.auth.signIn.subtitle": "Подключитесь к GoAhead на компьютере.",
   "mobile.auth.signIn.helpTitle": "Где QR-код?",

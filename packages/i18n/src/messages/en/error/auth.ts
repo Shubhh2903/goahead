@@ -17,9 +17,14 @@ export const messages = defineMessages("error.auth", {
     "GoAhead could not reach the account service. Check your connection, then try again.",
   "error.auth.serviceTimeout": "The account service did not answer in time. Try again.",
   "error.auth.serviceStatus": "The account service returned an error ({status}). Try again later.",
+  "error.auth.cloudServicesOff": "GoAhead does not offer this service.",
   "error.auth.invalidHostedServer": "The account service returned an invalid hosted server.",
   "error.auth.invalidServerClaim": "The account service returned an invalid server claim.",
+  "error.auth.invalidAccountDeletion": "The account service returned an invalid account deletion status.",
   "error.auth.codeNotSent": "GoAhead could not send the sign-in code.",
+  "error.auth.emailUndeliverable": "Email to this address bounced. Check the address or use another email.",
+  "error.auth.hostedServerSessionProtected":
+    "This server’s session cannot be disconnected. To delete the server, open Billing.",
   "error.auth.deliveryTimeout":
     "GoAhead could not confirm delivery in time. The code may still arrive; check delivery before sending again.",
   "error.auth.deliveryInterrupted":

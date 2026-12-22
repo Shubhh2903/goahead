@@ -88,6 +88,19 @@ export const messages = defineMessages("connector", {
   "connector.github.disconnectEffectKeptHost": "Chats, files and agent memory stay on {host}.",
   "connector.github.keepConnected": "Keep connected",
   "connector.github.close": "Close",
+  "connector.github.accountsTitle": "Accounts",
+  "connector.github.accountsDescription":
+    "Agents use the account that can reach each repository. The first account is the default.",
+  "connector.github.addAccount": "Add account",
+  "connector.github.addAccountHint":
+    "GitHub opened in your browser. Sign in there as the account to add, then type the code.",
+  "connector.github.removeAccount": "Remove",
+  "connector.github.removeAccountLabel": "Remove @{login}",
+  "connector.github.removeAccountConfirmTitle": "Remove @{login}?",
+  "connector.github.removeAccountConfirmDescription":
+    "Agents lose the repositories that only @{login} can reach. The other GitHub accounts stay connected.",
+  "connector.github.disconnectAllDescription": "Disconnect removes all GitHub accounts from this computer.",
+  "connector.github.disconnectAllDescriptionHost": "Disconnect removes all GitHub accounts from {host}.",
   "connector.dangerZone": "Danger zone",
   "connector.statusUnknown": "Unknown",
   "connector.readFailed": "GoAhead could not read the state of this connection.",
@@ -346,7 +359,7 @@ export const messages = defineMessages("connector", {
   "connector.telegram.groupDescription": "People mention the bot or reply to its messages.",
   "connector.telegram.directDescription": "Every message in this chat goes to the Telegram Orchestrator.",
   "connector.telegram.helpRemoved":
-    "The GoAhead bot is no longer in this chat. Disconnect the chat, then add the bot again.",
+    "The bot was removed, or the group became a supergroup. Link it again with Link a chat.",
   "connector.telegram.helpRelayUnavailable":
     "GoAhead cannot receive Telegram messages on this computer. Sign in, give this computer a name in Server settings, and keep GoAhead open.",
   "connector.telegram.helpRelayUnavailableHost":
@@ -452,10 +465,14 @@ export const messages = defineMessages("connector", {
     "Only your “Message yourself” chat and the people you allow can write. Other people get no reply. When it is off, GoAhead replies to unknown people with a code.",
   "connector.whatsapp.workingMessage": "“Working on it…” message",
   "connector.whatsapp.workingMessageDescription":
-    "GoAhead posts it while the agent works, then replaces it with the answer. A request that waits for an earlier request gets a waiting message too. Turn off to post only the answer.",
+    "GoAhead posts it while the agent works, then replaces it with the answer. A request that waits for an earlier request gets a waiting message too. Only your “Message yourself” chat gets these messages. Other chats and groups do not get them. Turn off to post only the answer.",
   "connector.whatsapp.statusReactions": "Status reactions",
   "connector.whatsapp.statusReactionsDescription":
     "GoAhead reacts with 👀 when a message arrives and with ✅ when the answer is ready. Turn off to send no reactions.",
+  "connector.whatsapp.privateGroupFailures": "Send group failure notices privately",
+  "connector.whatsapp.privateGroupFailuresDescription":
+    "GoAhead sends the notice, group name and time to “Message yourself”. The group gets no notice or ❌ reaction.",
+  "connector.whatsapp.failureLanguage": "Notice language",
   "connector.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "connector.whatsapp.orchestratorDescription":
     "This agent receives the messages for GoAhead from all your linked numbers. It answers short ones itself, gives other work to the right agent, and answers in WhatsApp.",
@@ -521,6 +538,46 @@ export const messages = defineMessages("connector", {
     "This is the last number, so the WhatsApp Orchestrator and its conversations are deleted from GoAhead.",
   "connector.whatsapp.keep": "Keep linked",
   "connector.whatsapp.close": "Close",
+  "connector.whatsappAgent.description":
+    "Talk to a GoAhead agent in your own WhatsApp chat. It cannot post in groups. WhatsApp gives each agent a key in Settings > Agents.",
+  "connector.whatsappAgent.descriptionHost":
+    "Talk to an agent on this server in your own WhatsApp chat. It cannot post in groups. WhatsApp gives each agent a key in Settings > Agents.",
+  "connector.whatsappAgent.summary": {
+    one: "{count} agent in WhatsApp",
+    other: "{count} agents in WhatsApp",
+  },
+  "connector.whatsappAgent.attentionTitle": {
+    one: "{count} WhatsApp agent needs attention",
+    other: "{count} WhatsApp agents need attention",
+  },
+  "connector.whatsappAgent.connect": "Connect WhatsApp",
+  "connector.whatsappAgent.addKey": "Add an agent",
+  "connector.whatsappAgent.chatsTitle": "Agents in WhatsApp",
+  "connector.whatsappAgent.rowNote": "{agent} answers in your WhatsApp chat.",
+  "connector.whatsappAgent.rowNoAgent": "No GoAhead agent answers this chat. Connect the key again with an agent.",
+  "connector.whatsappAgent.helpInvalidKey":
+    "WhatsApp does not accept this key now. Make a new key in WhatsApp, then connect again.",
+  "connector.whatsappAgent.helpError": "GoAhead cannot reach WhatsApp. It tries again soon.",
+  "connector.whatsappAgent.newKey": "Connect again",
+  "connector.whatsappAgent.dialogTitle": "Connect a WhatsApp agent",
+  "connector.whatsappAgent.dialogDescription":
+    "Only you can write to this agent in WhatsApp, and it cannot post in groups. The messages go through the servers of WhatsApp and are not end-to-end encrypted.",
+  "connector.whatsappAgent.stepSettings": "In WhatsApp on your phone, open Settings, then Agents",
+  "connector.whatsappAgent.stepAdd": "Tap Add an agent, type a name, and copy the API key",
+  "connector.whatsappAgent.stepPaste": "Paste the key here and select the agent that answers",
+  "connector.whatsappAgent.keyLabel": "API key",
+  "connector.whatsappAgent.keyInvalid": "Paste the full key from WhatsApp, with no spaces.",
+  "connector.whatsappAgent.agentLabel": "Agent that answers",
+  "connector.whatsappAgent.connectButton": "Connect",
+  "connector.whatsappAgent.disconnectTitle": "Disconnect {name}?",
+  "connector.whatsappAgent.disconnectDescription":
+    "GoAhead deletes the key and stops reading this WhatsApp chat. To remove the agent from WhatsApp too, delete it in Settings > Agents.",
+  "connector.whatsappAgent.disconnectEffect": "You can no longer write to {name} in WhatsApp.",
+  "connector.whatsappAgent.disconnectKept": "The agent and its conversations stay in GoAhead.",
+  "connector.whatsappAgent.legacyLabel": "Link a number as a device",
+  "connector.whatsappAgent.legacyDescription":
+    "Use this for groups, or when WhatsApp has no Agents option. GoAhead links a WhatsApp number as a linked device, and the people and groups that you allow can write to it.",
+  "connector.whatsappAgent.linkNumberInstead": "Link a number instead",
   "connector.whatsapp.sendersTitle": "Who can write to {number}",
   "connector.whatsapp.sendersDescription": "These contacts and groups can give work to your agents.",
   "connector.whatsapp.sendersEmpty": "Only you can write. Add a contact or a group.",
@@ -530,6 +587,8 @@ export const messages = defineMessages("connector", {
   "connector.whatsapp.senderAccess": "Access for {name}",
   "connector.whatsapp.senderReplies": "Can give work",
   "connector.whatsapp.senderReadOnly": "Read only",
+  "connector.whatsapp.senderMentions": "Mentions only",
+  "connector.whatsapp.senderEveryMessage": "Every message",
   "connector.whatsapp.addContact": "Add contact",
   "connector.whatsapp.addGroup": "Add group",
   "connector.whatsapp.contactTitle": "Add a contact",
@@ -548,11 +607,13 @@ export const messages = defineMessages("connector", {
   "connector.whatsapp.groupAdded": "Added",
   "connector.whatsapp.requestsTitle": "Requests for {number}",
   "connector.whatsapp.requestsDescription":
-    "These people wrote to the number and got a code. Approve a person only when they gave you the same code.",
+    "These people wrote to the number and got a code. Approve a person only when they gave you the same code. When you deny a request, the person can write again to get a new code.",
   "connector.whatsapp.requestsEmpty": "No requests.",
   "connector.whatsapp.requestDetail": "Code {code} · {number}",
   "connector.whatsapp.approve": "Approve",
   "connector.whatsapp.deny": "Deny",
+  "connector.whatsapp.deniedToast": "Request from {name} denied",
+  "connector.whatsapp.deniedToastDetail": "If this person writes again, a new request shows here.",
   "connector.onePassword.title": "1Password",
   "connector.onePassword.description":
     "Share a dedicated 1Password vault with GoAhead through a service account, so agents can sign in to sites in the GoAhead browser.",

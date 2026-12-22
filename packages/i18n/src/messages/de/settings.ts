@@ -541,9 +541,6 @@ export const messages = {
   "settings.profile.sessions.disconnectConfirm.description":
     "Dieses Gerät wird von deinem Konto abgemeldet. Es muss sich erneut anmelden, um sich zu verbinden.",
   "settings.updates.title": "OpenBot-Updates",
-  "settings.updates.track.title": "Update-Kanal",
-  "settings.updates.track.description": "Der stabile Kanal erhält getestete OpenBot-Versionen.",
-  "settings.updates.track.stable": "Stabil",
   "settings.updates.version": "Version {version}",
   "settings.updates.versionUnknown": "Unbekannt",
   "settings.updates.followsStable": "Updates folgen dem stabilen Kanal.",
@@ -700,8 +697,6 @@ export const messages = {
   "settings.voice.language.description": "Die Sprache, die du sprichst. Automatisch erkennt sie aus der Aufnahme.",
   "settings.voice.language.modelLanguages":
     "Die Sprache, die du sprichst. Dieses Modell kennt nur diese Sprachen und erkennt die Sprache nicht selbst.",
-  "settings.voice.language.modelDetects":
-    "Parakeet erkennt die gesprochene Sprache selbst. Um eine Sprache festzulegen, verwende Whisper, Cohere oder ElevenLabs.",
   "settings.voice.language.englishOnly":
     "Bark erkennt nur Englisch. Um eine Sprache festzulegen, verwende Whisper, Cohere oder ElevenLabs.",
   "settings.voice.language.parakeetUnifiedEnglishOnly":

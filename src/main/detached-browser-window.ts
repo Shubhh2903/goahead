@@ -13,6 +13,7 @@ import {
   DETACHED_BROWSER_MIN_WIDTH,
   detachedBrowserWindowBounds,
 } from "./detached-browser-window-bounds";
+import { keepDockWhileWindowShows } from "./mac-dock";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 import { followAppearance, windowBackgroundColor } from "./window-appearance";
 
@@ -81,6 +82,7 @@ export class DetachedBrowserWindow {
       },
     });
     followAppearance(window, DETACHED_BROWSER_DARK_BACKGROUND);
+    keepDockWhileWindowShows(window);
     this.#window = window;
     this.#closing = false;
     this.#options.browser.setPictureInPictureWindow(window, { shortcuts: true });
@@ -162,10 +164,10 @@ export class DetachedBrowserWindow {
   }
 
   destroy(): void {
-    const mainContents = this.#options.mainWindow.webContents;
-    if (!mainContents.isDestroyed()) {
-      mainContents.off("did-start-navigation", this.#mainPageNavigating);
-      mainContents.off("render-process-gone", this.#mainPageGone);
+    const { mainWindow } = this.#options;
+    if (!mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+      mainWindow.webContents.off("did-start-navigation", this.#mainPageNavigating);
+      mainWindow.webContents.off("render-process-gone", this.#mainPageGone);
     }
     this.#mainPageGone();
   }

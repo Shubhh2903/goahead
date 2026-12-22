@@ -4,7 +4,7 @@
     "slug": "goahead",
     "platforms": ["ios", "android"],
     "version": "1.3.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icons/app-icon.png",
     "scheme": "goahead",
     "userInterfaceStyle": "automatic",
@@ -19,8 +19,13 @@
           "NSAllowsLocalNetworking": true
         },
         "ITSAppUsesNonExemptEncryption": false,
-        "UIBackgroundModes": ["fetch"],
-        "BGTaskSchedulerPermittedIdentifiers": ["com.multicodegenius.goahead.mobile.refresh"]
+        "UIBackgroundModes": ["fetch", "audio"],
+        "BGTaskSchedulerPermittedIdentifiers": ["com.multicodegenius.goahead.mobile.refresh"],
+        "NSHealthShareUsageDescription": "Allow GoAhead to read the Apple Health data that an agent asks for when you allow it. Your phone adds up the data and sends the result to that agent.",
+        "NSHealthUpdateUsageDescription": "Allow GoAhead to save the entries that an agent asks to log in Apple Health, such as a weight, a meal or a workout, when you allow it."
+      },
+      "entitlements": {
+        "com.apple.developer.healthkit": true
       },
       "icon": "./assets/icons/app-icon.icon"
     },
@@ -33,6 +38,7 @@
         "monochromeImage": "./assets/icons/android-adaptive-eyes.png"
       },
       "predictiveBackGestureEnabled": false,
+      "intentFilters": [{ "action": "ASSIST", "category": ["DEFAULT"] }],
       "permissions": ["android.permission.CAMERA"],
       "blockedPermissions": [
         "android.permission.READ_MEDIA_IMAGES",
@@ -45,6 +51,16 @@
     "plugins": [
       "./plugins/with-rocketsim",
       ["./plugins/with-android-display-name", { "displayName": "GoAhead" }],
+      "./plugins/with-workspace-bundle-inputs",
+      "./plugins/with-update-channel",
+      "./plugins/with-app-icons",
+      "./plugins/with-android-main-handler-first",
+      "./plugins/with-android-feature-flags",
+      "./plugins/with-android-customview",
+      "./plugins/with-android-optional-features",
+      "./plugins/with-android-window-display-metrics",
+      "./plugins/with-android-large-screen-rotation",
+      "./plugins/with-wear-app",
       "expo-router",
       "expo-video",
       [
@@ -231,13 +247,146 @@
           "microphonePermission": "Allow GoAhead to use the microphone to dictate messages."
         }
       ],
+      "./plugins/with-widget-intents",
       [
         "expo-widgets",
         {
           "bundleIdentifier": "com.multicodegenius.goahead.mobile.ExpoWidgetsTarget",
           "groupIdentifier": "group.com.multicodegenius.goahead.mobile",
           "enablePushNotifications": true,
-          "frequentUpdates": true
+          "frequentUpdates": true,
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "OpenBotNeedsYou",
+              "displayName": "Needs you",
+              "description": "See the agents that wait for your approval or answer.",
+              "ios": {
+                "contentMarginsDisabled": true,
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "systemLarge",
+                  "accessoryCircular",
+                  "accessoryRectangular",
+                  "accessoryInline"
+                ]
+              },
+              "android": {
+                "minWidth": 130,
+                "minHeight": 110,
+                "targetCellWidth": 4,
+                "targetCellHeight": 2,
+                "resizeMode": "both",
+                "previewImage": "./assets/widgets/needs-you.png"
+              }
+            },
+            {
+              "name": "OpenBotFavoriteAgents",
+              "displayName": "Agents",
+              "description": "Open the chat of a pinned agent and see its state.",
+              "ios": {
+                "contentMarginsDisabled": true,
+                "supportedFamilies": ["systemSmall", "systemMedium", "systemLarge", "accessoryCircular"],
+                "configuration": {
+                  "title": "Agent",
+                  "description": "Choose the agent that the small widget shows.",
+                  "parameters": {
+                    "agent": {
+                      "title": "Agent",
+                      "type": "enum",
+                      "dynamic": true,
+                      "values": [{ "name": "First pinned agent", "value": "first" }],
+                      "default": "first"
+                    }
+                  }
+                }
+              },
+              "android": {
+                "minWidth": 276,
+                "minHeight": 50,
+                "targetCellWidth": 4,
+                "targetCellHeight": 1,
+                "resizeMode": "both",
+                "previewImage": "./assets/widgets/agents.png"
+              }
+            },
+            {
+              "name": "OpenBotRecentChats",
+              "displayName": "Recent chats",
+              "description": "Read the newest replies of your agents.",
+              "ios": {
+                "contentMarginsDisabled": true,
+                "supportedFamilies": ["systemMedium", "systemLarge"]
+              },
+              "android": {
+                "minWidth": 203,
+                "minHeight": 110,
+                "targetCellWidth": 4,
+                "targetCellHeight": 3,
+                "resizeMode": "both",
+                "previewImage": "./assets/widgets/recent-chats.png"
+              }
+            },
+            {
+              "name": "OpenBotRoutines",
+              "displayName": "Routines",
+              "description": "See the next routine runs and the last run that failed.",
+              "ios": {
+                "contentMarginsDisabled": true,
+                "supportedFamilies": ["systemSmall", "systemMedium", "systemLarge", "accessoryRectangular"]
+              },
+              "android": {
+                "minWidth": 130,
+                "minHeight": 110,
+                "targetCellWidth": 2,
+                "targetCellHeight": 2,
+                "resizeMode": "both",
+                "previewImage": "./assets/widgets/routines.png"
+              }
+            },
+            {
+              "name": "OpenBotCustomWidget",
+              "displayName": "Custom widget",
+              "description": "Show a widget that an agent made for you. Ask an agent in a chat to make one.",
+              "ios": {
+                "supportedFamilies": ["systemSmall", "systemMedium", "systemLarge", "systemExtraLargePortrait"],
+                "initialLayout": "./src/features/widgets/custom-widget-layout.ios.tsx",
+                "configuration": {
+                  "title": "Widget",
+                  "description": "Choose the widget to show.",
+                  "parameters": {
+                    "widget": {
+                      "title": "Widget",
+                      "type": "enum",
+                      "dynamic": true,
+                      "values": [{ "name": "Newest widget", "value": "newest" }],
+                      "default": "newest"
+                    }
+                  }
+                }
+              },
+              "android": {
+                "minWidth": 130,
+                "minHeight": 110,
+                "targetCellWidth": 2,
+                "targetCellHeight": 2,
+                "resizeMode": "both",
+                "initialLayout": "./src/features/widgets/custom-widget-layout.android.tsx",
+                "previewImage": "./assets/widgets/custom-widget.png"
+              }
+            },
+            {
+              "name": "OpenBotAgentActions",
+              "displayName": "Ask your agent",
+              "description": "Ask the agent that you chose in Settings > Shortcuts, add a photo, dictate or start a voice conversation.",
+              "ios": {
+                "contentMarginsDisabled": true,
+                "supportedFamilies": ["systemSmall", "systemMedium"]
+              },
+              "android": null
+            }
+          ]
         }
       ],
       [
@@ -249,6 +398,8 @@
         }
       ],
       "./plugins/with-shortcuts",
+      "./plugins/with-watch-targets",
+      "./plugins/with-car-play",
       "./plugins/with-xcode-warning-fixes"
     ],
     "experiments": {

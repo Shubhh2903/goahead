@@ -7,7 +7,6 @@ export const messages = {
   "channel.activity.status": "{sentence}: {label}",
   "channel.stoppedTask.label": "{name}의 중단된 작업",
   "channel.stoppedTask.reassignLabel": "{name}의 중단된 작업 다시 배정",
-  "channel.stoppedTask.reassign": "다시 배정",
   "channel.stoppedTask.cancel": "작업 취소",
   "channel.stoppedTask.assignmentLoop":
     "{names} 사이에서 이 작업이 너무 많이 넘겨졌습니다. 반복을 막기 위해 중단했습니다.",

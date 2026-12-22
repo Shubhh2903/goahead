@@ -4,8 +4,10 @@ import { create } from "zustand";
 
 const DRAWER_TOOL_IDS = [
   "tasks",
+  "email",
   "routines",
   "workflows",
+  "dashboard",
   "marketplace",
   "usage",
   "library",

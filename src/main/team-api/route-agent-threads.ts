@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { agentThreadTitle } from "@openbot/contracts/ipc";
+import { agentAccessRank, agentThreadTitle, canAdministerServer } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import {
   AGENT_ARCHIVED_THREADS_CAPABILITY,
@@ -26,13 +26,19 @@ import {
   AGENT_THREAD_REPLIES_CAPABILITY,
   AGENT_THREAD_REPLIES_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-thread-replies-v1";
+import {
+  AGENT_THREAD_UNREAD_AGENT_LIMIT,
+  AGENT_THREAD_UNREAD_CAPABILITY,
+  AGENT_THREAD_UNREAD_ROUTE,
+} from "@openbot/contracts/team-protocol/agent-thread-unread-v1";
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
+import { ROUTINE_CARDS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-cards-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgentTasks } from "./dependencies";
 import { HttpError } from "./http-error";
-import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
+import { countSentMessage, type RouteOutcome, type TeamApiRequestContext } from "./request-context";
 import {
   conversationSnapshotForCapabilities,
   markerExclusionsForCapabilities,
@@ -44,7 +50,7 @@ import {
   stringField,
   WEBRTC_FRAME_BODY_BUDGET,
 } from "./request-helpers";
-import { agentTaskWire } from "./route-agent-tasks";
+import { agentTasksWireSnapshot, agentTaskWire } from "./route-agent-tasks";
 
 export async function routeAgentThreads(
   context: TeamApiRequestContext,
@@ -89,13 +95,42 @@ export async function routeAgentThreadReads(
   requireAgentLevel(context, agentId, "chat");
   const exclusions = markerExclusionsForCapabilities(capabilities);
   if (url.pathname === AGENT_THREAD_READS_ROUTES.list)
-    return json(200, { reads: tasks.listTaskReads(agentId, member.id, exclusions) });
+    return json(200, {
+      reads: tasks.listTaskReads(agentId, member.id, exclusions, !capabilities.has(ROUTINE_CARDS_CAPABILITY)),
+    });
   const input = {
     agentId,
     taskId: stringField(body, "taskId"),
     throughMessageId: stringField(body, "throughMessageId"),
   };
   return json(200, tasks.markTaskRead(input, member.id, exclusions));
+}
+
+export async function routeAgentThreadUnread(
+  context: TeamApiRequestContext,
+  tasks: TeamApiAgentTasks | undefined,
+  hiddenAgentIds: ReadonlySet<string>,
+): Promise<RouteOutcome> {
+  const { method, url, capabilities, request, member, json } = context;
+  if (method !== "POST" || url.pathname !== AGENT_THREAD_UNREAD_ROUTE) return "unmatched";
+  if (!tasks || !capabilities.has(AGENT_THREAD_UNREAD_CAPABILITY))
+    throw new HttpError(400, sourceText("error.backend.threadRemoteUnsupported"));
+  await readJson(request);
+  const exclusions = markerExclusionsForCapabilities(capabilities);
+  const agents = tasks
+    .listAgents()
+    .filter(
+      (agent) =>
+        !hiddenAgentIds.has(agent.id) && agentAccessRank(context.agentLevel(agent.id)) >= agentAccessRank("chat"),
+    )
+    .flatMap((agent) => {
+      const reads = tasks
+        .listTaskReads(agent.id, member.id, exclusions, !capabilities.has(ROUTINE_CARDS_CAPABILITY))
+        .filter((read) => read.unreadCount > 0);
+      return reads.length > 0 ? [{ agentId: agent.id, reads }] : [];
+    })
+    .slice(0, AGENT_THREAD_UNREAD_AGENT_LIMIT);
+  return json(200, { agents });
 }
 
 export async function routeAgentThreadFiles(
@@ -123,18 +158,27 @@ export async function routeAgentThreadFiles(
     return json(
       200,
       agentTaskWire(
-        await runCauseEffect(tasks.startTask(message, memberSender(member), undefined, context.fromChrome)),
+        countSentMessage(
+          context,
+          body,
+          await runCauseEffect(tasks.startTask(message, memberSender(member), undefined, context.fromChrome)),
+        ),
         capabilities,
       ),
     );
   return json(
     202,
-    await runCauseEffect(
-      tasks.sendMessage(
-        { ...message, taskId: stringField(body, "taskId") },
-        memberSender(member),
-        undefined,
-        context.fromChrome,
+    countSentMessage(
+      context,
+      body,
+      await runCauseEffect(
+        tasks.sendMessage(
+          { ...message, taskId: stringField(body, "taskId") },
+          memberSender(member),
+          undefined,
+          context.fromChrome,
+          canAdministerServer(member.role),
+        ),
       ),
     ),
   );
@@ -164,7 +208,19 @@ export async function routeAgentThreadReplies(
   };
   return json(
     202,
-    await runCauseEffect(tasks.sendMessage(message, memberSender(member), undefined, context.fromChrome)),
+    countSentMessage(
+      context,
+      body,
+      await runCauseEffect(
+        tasks.sendMessage(
+          message,
+          memberSender(member),
+          undefined,
+          context.fromChrome,
+          canAdministerServer(member.role),
+        ),
+      ),
+    ),
   );
 }
 
@@ -233,7 +289,8 @@ export async function routeAgentArchivedThreads(
   const before = isDynamicRecord(body.before)
     ? { updatedAt: stringField(body.before, "updatedAt", false, 160), threadId: stringField(body.before, "threadId") }
     : null;
-  return json(200, tasks.listArchivedTasks({ agentId, before }));
+  const page = tasks.listArchivedTasks({ agentId, before });
+  return json(200, agentTasksWireSnapshot(page, capabilities, tasks, context.member.id));
 }
 
 export async function routeAgentThreadPages(

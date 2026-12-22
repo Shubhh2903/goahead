@@ -6,9 +6,11 @@ import { onSettled, Show } from "solid-js";
 import { billingReturnText } from "../../components/transactional/page-text";
 import { TransactionalPage } from "../../components/transactional/TransactionalPage";
 import { BILLING_RETURN_KINDS, type BillingReturnKind, landingAnalytics } from "../../lib/analytics";
+import { requireCloudPage } from "../../lib/cloud-page";
 import { loadPageText } from "../../lib/page-text";
 
 export const Route = createFileRoute("/billing/return")({
+  beforeLoad: requireCloudPage,
   headers: () => ({
     "Cache-Control": "no-store",
     "Referrer-Policy": "no-referrer",

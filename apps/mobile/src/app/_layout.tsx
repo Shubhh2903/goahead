@@ -1,4 +1,5 @@
 import "../../global.css";
+import "@/shared/lib/native-splash";
 
 import { QueryClientProvider } from "@tanstack/react-query";
 import { usePathname, useSegments } from "expo-router";
@@ -8,23 +9,27 @@ import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { HeroUINativeProvider } from "heroui-native/provider";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { ReducedMotionConfig, ReduceMotion } from "react-native-reanimated";
 import { useCSSVariable, useUniwind, withUniwind } from "uniwind";
 
 import { MobileAnalyticsLifecycle } from "@/features/analytics/lifecycle";
-import { AppLockOverlay } from "@/features/app-lock/components/app-lock-overlay";
+import { markStartup } from "@/features/analytics/startup-timing";
+import { AppLockOverlay, useAppLockShown } from "@/features/app-lock/components/app-lock-overlay";
 import { installAppLock } from "@/features/app-lock/model/app-lock";
 import { UpdateRequiredOverlay } from "@/features/app-update/components/update-required-overlay";
 import { DevelopmentConnectLinkHandler } from "@/features/auth/components/development-connect-link-handler";
 import { MobileSessionProvider, useMobileSession } from "@/features/auth/context/mobile-session-context";
-import { backgroundRefreshNative } from "@/features/background-refresh/background-refresh-native";
+import { installCarPlay, onCarPlayConnected, resetCarPlay } from "@/features/car-play/car-play-native";
+import { signedOutCarSnapshot } from "@/features/car-play/model/car-snapshot";
+import { loadCameraPreferences } from "@/features/chat/model/camera-preferences";
 import { loadOnboardingProgress } from "@/features/onboarding/model/onboarding-progress";
 import { resetNotificationAvatars } from "@/features/push-notifications/notification-avatars";
 import { installNotificationHandler } from "@/features/push-notifications/use-notification-taps";
 import { installQuickActions, resetQuickActions } from "@/features/quick-actions/quick-actions-native";
+import "@/features/screen-metrics/workspace-cache-perf-probe";
 import { ThemeSweep } from "@/features/settings/components/theme-sweep";
 import { loadAppLanguage } from "@/features/settings/model/app-language";
 import { loadAppearance, useAppearance } from "@/features/settings/model/appearance";
@@ -34,6 +39,7 @@ import { loadChatDetailPreferences } from "@/features/settings/model/chat-detail
 import { loadChatOrderPreference } from "@/features/settings/model/chat-order";
 import { loadChatPullPreference, loadChatSwipePreference } from "@/features/settings/model/chat-swipe";
 import { loadDictationLanguage } from "@/features/settings/model/dictation-language";
+import { loadDrawerSwipePreference } from "@/features/settings/model/drawer-swipe";
 import { loadHapticsPreference } from "@/features/settings/model/haptics";
 import { loadLargeFilePreference } from "@/features/settings/model/large-files";
 import { offerLayoutRestart } from "@/features/settings/model/layout-direction";
@@ -47,25 +53,35 @@ import { loadRoutineCollapsePreference } from "@/features/settings/model/routine
 import { loadTextSize } from "@/features/settings/model/text-size";
 import { loadFullVisualPreference } from "@/features/settings/model/visual-preview";
 import { resetShareExtension } from "@/features/share/model/share-extension";
+import { assistant, assistantNavigation, installAssistant } from "@/features/shortcuts/assistant-native";
 import { resetShortcutDirectory } from "@/features/shortcuts/model/shortcut-directory";
-import { installShortcuts, resetShortcuts } from "@/features/shortcuts/shortcuts-native";
+import {
+  installShortcuts,
+  logShortcutVoice,
+  onShortcutVoiceRequest,
+  resetShortcuts,
+  shortcutDataReadable,
+} from "@/features/shortcuts/shortcuts-native";
 import { supportLog } from "@/features/support/model/support-log";
 import { installSupportLog } from "@/features/support/model/support-log-capture";
 import { checkRecognitionModels } from "@/features/voice/model/recognition-models";
 import { supertonicModel } from "@/features/voice/model/supertonic-model";
 import { loadVoiceServer } from "@/features/voice/model/voice-server";
 import { loadVoiceSettings } from "@/features/voice/model/voice-settings";
+import { installWatch, resetWatch } from "@/features/watch/watch-native";
+import { resetWidgets } from "@/features/widgets/widget-sync";
 import { AppLoadingOverlayProvider, useAppLoadingOverlay } from "@/shared/components/app-loading-overlay";
 import { useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
 import { BloubStage } from "@/shared/components/bloub-stage/bloub-stage";
 import { BloubStageProvider, useBloubStageRequest } from "@/shared/components/bloub-stage/bloub-stage-context";
 import { BLOUB_PRIORITY } from "@/shared/components/bloub-stage/bloub-stage-store";
+import { StateLayer } from "@/shared/components/states/state-layer";
 import { headerFontOptions, navigationFonts } from "@/shared/lib/app-font";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { nativeSplash } from "@/shared/lib/native-splash";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { queryClient } from "@/shared/lib/query-client";
-import { useText } from "@/shared/lib/text";
+import { currentText, useText } from "@/shared/lib/text";
 import { untilForeground } from "@/shared/lib/until-foreground";
 import { SplashContentReadyContext, useSplashGate } from "@/shared/lib/use-splash-gate";
 
@@ -76,9 +92,11 @@ export const unstable_settings = {
 installSupportLog();
 installQuickActions();
 installShortcuts();
+installAssistant();
+installWatch();
+installCarPlay();
 installAppLock();
 installNotificationHandler();
-backgroundRefreshNative?.install();
 
 const UniwindGestureHandlerRootView = withUniwind(GestureHandlerRootView);
 const lightTheme = { ...DefaultTheme, fonts: navigationFonts };
@@ -87,11 +105,15 @@ const SESSION_FADE_MS = 300;
 const SLOW_LAUNCH_MS = 700;
 
 function RootNavigator() {
+  const appLockShown = useAppLockShown();
   const { t } = useText();
   const { loading, session } = useMobileSession();
   const pathname = usePathname();
   const segments = useSegments();
   const screen = segments.filter((segment) => !segment.startsWith("(")).join("/") || "start";
+  const browserOpen =
+    screen === "browser/[agentId]" || screen === "browser-tabs/[agentId]" || screen === "browser-help";
+  const orientation = Platform.OS === "ios" && Platform.isPad ? "all" : browserOpen ? "default" : "portrait_up";
   useEffect(() => {
     supportLog.add("info", "app", `Screen: ${screen}`);
   }, [screen]);
@@ -106,6 +128,15 @@ function RootNavigator() {
     preferencesReady,
   );
   const reducedMotion = useReducedMotion();
+  useEffect(() => {
+    if (preferencesReady) markStartup("preferences");
+  }, [preferencesReady]);
+  useEffect(() => {
+    if (!loading) markStartup("session");
+  }, [loading]);
+  useEffect(() => {
+    if (!covered) markStartup("content");
+  }, [covered]);
 
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -135,7 +166,13 @@ function RootNavigator() {
     resetShareExtension();
     resetShortcutDirectory();
     resetShortcuts();
+    assistantNavigation.reset();
+    const settings = assistant?.preferences?.();
+    if (settings?.screenshot) assistant?.configure(settings.panel, false);
     resetNotificationAvatars();
+    resetWatch();
+    resetCarPlay(signedOutCarSnapshot(currentText()));
+    resetWidgets();
   }, [loading, session]);
 
   useLayoutEffect(() => {
@@ -155,6 +192,7 @@ function RootNavigator() {
             <View className="flex-1" onLayout={session || pathname !== "/" ? reportContentReady : undefined}>
               <Stack
                 screenOptions={{
+                  orientation,
                   headerBackButtonDisplayMode: "minimal",
                   ...headerFontOptions,
                   headerShadowVisible: false,
@@ -194,6 +232,7 @@ function RootNavigator() {
         <BloubStage nativeSplashHidden={nativeHidden} onLayout={() => reportArtwork("stage")} />
         <ThemeSweep />
         <UpdateRequiredOverlay />
+        <StateLayer hidden={appLockShown} />
         <AppLockOverlay />
       </View>
     </SplashContentReadyContext.Provider>
@@ -213,38 +252,67 @@ export default function RootLayout() {
     [canvas],
   );
   useEffect(() => {
-    if (!isAndroid) return;
+    if (!isAndroid || assistant?.panelVisible?.()) return;
     void SystemUI.setBackgroundColorAsync(canvas).catch(() => undefined);
   }, [canvas]);
   useEffect(() => {
-    void untilForeground().then(() => {
-      void loadAppearance().catch(() => undefined);
+    let started = false;
+    const loadSettings = async () => {
+      if (started) return;
+      started = true;
+      const firstScreen = [
+        loadAppearance(),
+        loadMotionPreferences(),
+        loadTextSize(),
+        loadMessageColor(),
+        loadChatBackground(),
+        loadChatBackdrop(),
+        loadFullVisualPreference(),
+        loadRoutineCollapsePreference(),
+        loadChatDetailPreferences(),
+        loadChatOrderPreference(),
+        loadDrawerSwipePreference(),
+      ];
+      const appLanguage = loadAppLanguage().catch(() => undefined);
+      void appLanguage.then(() => offerLayoutRestart(splashColor.current, () => undefined));
+      await Promise.allSettled([...firstScreen, appLanguage, loadOnboardingProgress()]);
       void loadHapticsPreference().catch(() => undefined);
       void loadLargeFilePreference().catch(() => undefined);
       void loadPhotoQualityPreference().catch(() => undefined);
-      void loadMessageColor().catch(() => undefined);
-      void loadChatBackground().catch(() => undefined);
-      void loadChatBackdrop().catch(() => undefined);
-      void loadRoutineCollapsePreference().catch(() => undefined);
-      void loadChatDetailPreferences().catch(() => undefined);
-      void loadFullVisualPreference().catch(() => undefined);
-      void loadChatOrderPreference().catch(() => undefined);
+      void loadCameraPreferences().catch(() => undefined);
       void loadChatSwipePreference().catch(() => undefined);
       void loadChatPullPreference().catch(() => undefined);
-      void loadTextSize().catch(() => undefined);
       void loadLiveActivitiesPreference().catch(() => undefined);
       void loadPushNotificationPreference().catch(() => undefined);
-      void loadMotionPreferences().catch(() => undefined);
       void loadDictationLanguage().catch(() => undefined);
       void loadVoiceSettings().catch(() => undefined);
       void loadVoiceServer().catch(() => undefined);
       supertonicModel.check();
       checkRecognitionModels();
-      void loadAppLanguage()
-        .catch(() => undefined)
-        .then(() => offerLayoutRestart(splashColor.current, () => undefined));
-      void loadOnboardingProgress().catch(() => undefined);
+    };
+    if (assistant?.panelVisible?.()) void loadSettings();
+    else void untilForeground().then(loadSettings);
+    const stopShortcutLaunch = onShortcutVoiceRequest(() => {
+      if (started) return;
+      void shortcutDataReadable().then((readable) => {
+        logShortcutVoice(`Shortcut voice launch: settings ${readable ? "load now" : "wait for the foreground"}`);
+        if (readable) void loadSettings();
+      });
     });
+    const stopCarLaunch = onCarPlayConnected(() => {
+      if (started) return;
+      if (isAndroid) {
+        void loadSettings();
+        return;
+      }
+      void shortcutDataReadable().then((readable) => {
+        if (readable) void loadSettings();
+      });
+    });
+    return () => {
+      stopShortcutLaunch();
+      stopCarLaunch();
+    };
   }, []);
 
   return (

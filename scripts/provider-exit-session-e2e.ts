@@ -1,11 +1,12 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { completeLines } from "./complete-lines";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-exit-session-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-provider-exit-"));
@@ -157,6 +158,7 @@ interface Report {
   driverExitAtQuit?: { announcements: number; sessionState: string | null };
   driverExitWhileRunning?: { announcements: number; sessionState: string | null };
   driverBackAfterExit?: { announcements: number; status: string };
+  profileChangeAvailability?: boolean[];
   error?: string;
 }
 
@@ -189,8 +191,7 @@ const browser: AgentBrowserHost = {
 
 function protocol(): ProtocolLine[] {
   try {
-    return readFileSync(logPath, "utf8")
-      .split("\n")
+    return completeLines(readFileSync(logPath, "utf8"))
       .filter(Boolean)
       .map((line): ProtocolLine => JSON.parse(line));
   } catch {
@@ -228,6 +229,7 @@ function driverRuntime(name: string) {
   const runtime = new CuaDriverRuntime({
     executable: fakeDriver,
     endpoint: { kind: "unix-socket", directory: join(driverRoot, name) },
+    stateDirectory: join(driverRoot, `${name}-home`),
     supported: true,
     hostBundleId: "run.openbot.e2e",
     platform: "darwin",
@@ -244,7 +246,8 @@ function driverRuntime(name: string) {
   const announced = { count: 0 };
   runtime.onMcpServerChanged(() => {
     announced.count += 1;
-    void runCauseEffect(agents.notifyComputerUseChanged()).catch(() => {});
+    const timing = runtime.mcpServerForProviders() ? "after-background-work" : "now";
+    void runCauseEffect(agents.notifyComputerUseChanged(timing)).catch(() => {});
   });
   return { runtime, announced, daemon, quit };
 }
@@ -337,6 +340,17 @@ try {
     status: whileRunning.runtime.lastState.status,
   };
 
+  const availability: boolean[] = [];
+  report.profileChangeAvailability = availability;
+  whileRunning.runtime.onMcpServerChanged(() => {
+    availability.push(whileRunning.runtime.mcpServerForProviders() !== null);
+  });
+  await rename(fakeDriver, `${fakeDriver}.offline`);
+  const failedRestart = await runCauseEffect(whileRunning.runtime.setBrowserProfileAccess(false));
+  await rename(`${fakeDriver}.offline`, fakeDriver);
+  const recovered = await runCauseEffect(whileRunning.runtime.state());
+  const restartedDriver = await runCauseEffect(whileRunning.runtime.setBrowserProfileAccess(true));
+
   report.passed =
     report.sessionAfterExit?.state === "active" &&
     report.secondTurn.resumed === firstThread &&
@@ -345,7 +359,14 @@ try {
     report.driverExitAtQuit.announcements === 0 &&
     report.driverExitAtQuit.sessionState === "active" &&
     report.driverBackAfterExit.announcements === 2 &&
-    report.driverBackAfterExit.status === "ready";
+    report.driverBackAfterExit.status === "ready" &&
+    failedRestart.status === "error" &&
+    recovered.status === "ready" &&
+    restartedDriver.status === "ready" &&
+    availability.length === 3 &&
+    availability[0] === false &&
+    availability[1] === true &&
+    availability[2] === true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
 } finally {

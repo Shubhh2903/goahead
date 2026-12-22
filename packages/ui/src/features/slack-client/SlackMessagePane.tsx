@@ -101,7 +101,6 @@ export function SlackMessagePane(props: SlackMessagePaneProps): JSX.Element {
     getScrollElement: () => scroller ?? null,
     estimateSize: () => ROW_ESTIMATE,
     getItemKey: (index) => props.messages[index]?.ts ?? index,
-    keyVersion: () => `${props.messages[0]?.ts ?? ""}:${props.messages.at(-1)?.ts ?? ""}:${props.messages.length}`,
     scrollMargin,
   });
 

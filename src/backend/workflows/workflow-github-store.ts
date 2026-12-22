@@ -49,6 +49,7 @@ export interface WaitingGitHubDelivery {
   item: WorkflowGitHubItem;
   payload: string;
   causedByBot: boolean;
+  receivedAt: string;
 }
 
 export interface NewGitHubRun {
@@ -255,6 +256,17 @@ export class WorkflowGitHubStore {
     );
   }
 
+  copyRun(fromRunId: string, toRunId: string, startedAt: string): void {
+    this.#database.connection
+      .prepare(
+        `INSERT INTO workflow_github_runs (run_id, workflow_id, node_id, delivery_id, repository, number, pull_request,
+           title, caused_by_bot, started_at)
+         SELECT ?, workflow_id, node_id, delivery_id, repository, number, pull_request, title, caused_by_bot, ?
+         FROM workflow_github_runs WHERE run_id = ?`,
+      )
+      .run(toRunId, startedAt, fromRunId);
+  }
+
   runItem(runId: string): WorkflowGitHubItem | null {
     const row = databaseRow(
       this.#database.connection
@@ -341,6 +353,27 @@ export class WorkflowGitHubStore {
         seen.add(key);
         return true;
       });
+  }
+
+  allWaiting(workflowId: string): WaitingGitHubDelivery[] {
+    return databaseRows(
+      this.#database.connection.prepare(`${WAITING_SELECT} ORDER BY d.received_at, d.delivery_id`).all(workflowId),
+    ).map(toWaiting);
+  }
+
+  waitingByKey(workflowId: string, nodeId: string, deliveryId: string): WaitingGitHubDelivery | null {
+    const row = databaseRow(
+      this.#database.connection
+        .prepare(`${WAITING_SELECT} AND d.node_id = ? AND d.delivery_id = ? LIMIT 1`)
+        .get(workflowId, nodeId, deliveryId),
+    );
+    return row ? toWaiting(row) : null;
+  }
+
+  clearWaiting(workflowId: string): number {
+    const items = this.allWaiting(workflowId);
+    for (const item of items) this.endWaiting(item, { reason: "refused" });
+    return items.length;
   }
 
   waitingWorkflows(): string[] {
@@ -431,6 +464,7 @@ function toWaiting(row: DynamicRecord): WaitingGitHubDelivery {
     item: toItem(row),
     payload: requiredStringColumn(row, "payload"),
     causedByBot: requiredNumberColumn(row, "caused_by_bot") === 1,
+    receivedAt: requiredStringColumn(row, "received_at"),
   };
 }
 

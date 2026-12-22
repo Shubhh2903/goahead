@@ -6,10 +6,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { migrateOpenBotDatabase } from "../src/backend/openbot-database-schema";
+import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "../src/backend/openbot-database-schema";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-threads-upgrade-e2e");
-const THREAD_VERSION = 47;
+const THREAD_VERSION = 52;
 const TASK_COLUMNS =
   "task_id, agent_id, thread_id, origin, title, outcome, error, created_at, updated_at, closed_at, last_event_sequence";
 
@@ -79,7 +79,7 @@ async function upgrade(source: string, workDirectory: string, index: number): Pr
   try {
     report.sourceVersion = version(db);
     assert.ok(report.sourceVersion < THREAD_VERSION, `the source is at version ${report.sourceVersion}, not a release`);
-    if (report.sourceVersion < THREAD_VERSION - 1) migrateUpTo(db, THREAD_VERSION - 1);
+    if (report.sourceVersion < THREAD_VERSION - 1) migrateOpenBotDatabase(db, { throughVersion: THREAD_VERSION - 1 });
     assert.equal(version(db), THREAD_VERSION - 1);
 
     const before = tableHashes(db);
@@ -98,10 +98,10 @@ async function upgrade(source: string, workDirectory: string, index: number): Pr
 
     migrateUpTo(db, THREAD_VERSION - 1);
     assert.equal(version(db), THREAD_VERSION - 1);
-    assert.deepEqual(tableHashes(db), before, "a failed migration 47 changed a table");
+    assert.deepEqual(tableHashes(db), before, "a failed migration 52 changed a table");
     report.rolledBack = true;
 
-    migrateOpenBotDatabase(db);
+    migrateOpenBotDatabase(db, { throughVersion: THREAD_VERSION });
     assert.equal(version(db), THREAD_VERSION);
     const names = tableNames(db);
     assert.ok(!names.includes("projection_agent_tasks"), "the task table is still there");
@@ -109,7 +109,7 @@ async function upgrade(source: string, workDirectory: string, index: number): Pr
     const after = tableHashes(db);
     for (const [name, table] of before) {
       if (name === "projection_agent_tasks") continue;
-      assert.deepEqual(after.get(name), table, `migration 47 changed ${name}`);
+      assert.deepEqual(after.get(name), table, `migration 52 changed ${name}`);
     }
 
     const threads = new Map(
@@ -146,6 +146,8 @@ async function upgrade(source: string, workDirectory: string, index: number): Pr
     report.taskMessages = taskIds.length;
     report.taskMessagesWithoutThread = taskIds.filter((id) => !threads.has(id)).length;
 
+    migrateOpenBotDatabase(db);
+    assert.equal(version(db), LATEST_SCHEMA_VERSION);
     const integrity = db.prepare("PRAGMA integrity_check").all();
     assert.deepEqual(
       integrity.map((row) => row.integrity_check),

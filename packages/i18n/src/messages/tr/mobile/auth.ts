@@ -18,14 +18,9 @@ export const messages = {
   "mobile.auth.scanner.keepCentered": "QR kodunu çerçevenin içinde ortalanmış tutun.",
   "mobile.auth.scanner.connectFallback": "GoAhead bu telefonu bağlayamadı.",
   "mobile.auth.scanner.cameraFailed": "Kamera başlatılamadı. Tekrar deneyin.",
-  "mobile.auth.camera.title": "Kamera erişimi gerekli",
   "mobile.auth.camera.pairingReason":
     "GoAhead kamerayı yalnızca masaüstü uygulamasında gösterilen tek kullanımlık QR kodunu taramak için kullanır.",
   "mobile.auth.camera.invitationReason": "GoAhead kamerayı yalnızca davet QR kodunu taramak için kullanır.",
-  "mobile.auth.camera.blocked":
-    "Kamera erişimi engellendi. Cihaz ayarlarından GoAhead için kamerayı etkinleştirin, ardından kodu taramak için buraya dönün.",
-  "mobile.auth.camera.allow": "Kamera erişimine izin ver",
-  "mobile.auth.camera.openSettings": "Ayarları aç",
   "mobile.auth.signIn.title": "Ajanlarınız, her yerde.",
   "mobile.auth.signIn.subtitle": "Bilgisayarınızdaki GoAhead'e bağlanın.",
   "mobile.auth.signIn.helpTitle": "QR kodu nerede?",

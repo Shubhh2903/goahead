@@ -1,4 +1,5 @@
-import type { ConversationSnapshot } from "@openbot/contracts/ipc";
+import { FEEDBACK_CHECK_CAPABILITY } from "@openbot/contracts/feedback";
+import type { ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
 import { guardedDecoder } from "@openbot/contracts/ipc-decoding";
 import { AGENT_ARCHIVED_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-archived-threads-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "@openbot/contracts/team-protocol/agent-queue-task-v1";
@@ -26,6 +27,7 @@ import {
 import { AGENT_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
+import { ROUTINE_CARDS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-cards-v1";
 import { runTeamEffect } from "@openbot/team-client";
 import {
   agentTaskControl,
@@ -44,6 +46,7 @@ import {
   sendAgentTaskMessage,
   startAgentTask,
   steerQueuedMessage,
+  stopRoutineRun,
   type TeamApiRequest,
   type TeamRequestError,
 } from "@openbot/team-client/team-api-requests";
@@ -57,11 +60,19 @@ import type { WebWorkspace } from "./web-client-context";
 export function withoutPreviewUrls(snapshot: ConversationSnapshot): ConversationSnapshot {
   return {
     ...snapshot,
-    messages: snapshot.messages.map((message) =>
-      message.attachments
-        ? { ...message, attachments: message.attachments.map((attachment) => ({ ...attachment, previewUrl: null })) }
-        : message,
-    ),
+    messages: snapshot.messages.map(withoutMessagePreviewUrls),
+  };
+}
+
+function withoutMessagePreviewUrls(message: ConversationMessage): ConversationMessage {
+  const { voiceRecording, ...rest } = message;
+  if (!message.attachments && !voiceRecording) return message;
+  return {
+    ...rest,
+    ...(message.attachments
+      ? { attachments: message.attachments.map((attachment) => ({ ...attachment, previewUrl: null })) }
+      : {}),
+    ...(voiceRecording ? { voiceRecording: { ...voiceRecording, previewUrl: null } } : {}),
   };
 }
 
@@ -73,11 +84,10 @@ function webAgentTasksPort(
   branchable: () => boolean,
   queued: () => boolean,
   requested: () => boolean,
+  supportsOpeningChat: () => boolean,
 ): AgentTasksPort {
   const run = async <A>(call: (request: TeamApiRequest) => Effect.Effect<A, TeamRequestError>) =>
     runTeamEffect(call(request()).pipe(Effect.mapError((error) => error.cause)));
-  const readQueues = (agentId: string) =>
-    request()("POST", AGENT_THREAD_QUEUE_ROUTES.list, decodeThreadQueues, { agentId });
   const queue: NonNullable<AgentTasksPort["queue"]> = {
     cancelQueuedMessage: (input) => run((host) => cancelQueuedMessage(host, input)),
     steerQueuedMessage: (input) => run((host) => steerQueuedMessage(host, input)),
@@ -88,27 +98,32 @@ function webAgentTasksPort(
   };
   return {
     listTasks: async (agentId) => {
-      const snapshot = await run((host) =>
-        untrack(branchable)
-          ? Effect.gen(function* () {
-              const tasks = yield* listAgentTasks(host, agentId);
-              return withAgentThreadBranches(tasks, yield* listAgentThreadBranches(host, agentId));
-            })
-          : listAgentTasks(host, agentId),
-      );
-      const withRequests = untrack(requested)
-        ? withAgentThreadRequests(
-            snapshot,
-            await request()("POST", AGENT_THREAD_REQUESTS_ROUTES.list, decodeThreadRequests, { agentId }),
-          )
-        : snapshot;
-      return untrack(queued) ? withAgentThreadQueues(withRequests, await readQueues(agentId)) : withRequests;
+      const api = request();
+      const withRequests = untrack(requested);
+      const withQueues = untrack(queued);
+      const [snapshot, branches] = await Promise.all([
+        run((host) => listAgentTasks(host, agentId)),
+        untrack(branchable) ? run((host) => listAgentThreadBranches(host, agentId)) : null,
+      ]);
+      const withBranches = branches ? withAgentThreadBranches(snapshot, branches) : snapshot;
+      if (snapshot.readOnly) return withBranches;
+      const [requests, queues] = await Promise.all([
+        withRequests ? api("POST", AGENT_THREAD_REQUESTS_ROUTES.list, decodeThreadRequests, { agentId }) : null,
+        withQueues ? api("POST", AGENT_THREAD_QUEUE_ROUTES.list, decodeThreadQueues, { agentId }) : null,
+      ]);
+      const tasks = requests ? withAgentThreadRequests(withBranches, requests) : withBranches;
+      return queues ? withAgentThreadQueues(tasks, queues) : tasks;
     },
     get queue() {
       return queued() ? queue : undefined;
     },
     listArchivedTasks: (input) => run((host) => listArchivedAgentTasks(host, input)),
-    readTask: (input) => run((host) => readAgentTask(host, input).pipe(Effect.map(withoutPreviewUrls))),
+    readTask: (input) =>
+      run((host) =>
+        readAgentTask(host, input, input.openingChat === true && untrack(supportsOpeningChat)).pipe(
+          Effect.map(withoutPreviewUrls),
+        ),
+      ),
     readTaskPage: (input) =>
       run((host) =>
         readAgentThreadPage(host, input).pipe(
@@ -123,6 +138,7 @@ function webAgentTasksPort(
       ),
     startTask: (input) => run((host) => startAgentTask(host, input)),
     sendToTask: (input) => run((host) => sendAgentTaskMessage(host, input)),
+    stopRoutineRun: (input) => run((host) => stopRoutineRun(host, input)),
     stopTask: (input) => run((host) => agentTaskControl(host, "stop", input)),
     closeTask: (input) => run((host) => agentTaskControl(host, "close", input)),
     reopenTask: (input) => run((host) => agentTaskControl(host, "reopen", input)),
@@ -138,7 +154,7 @@ function webAgentTasksPort(
 }
 
 export function createWebAgentThreads(options: {
-  workspace: Pick<WebWorkspace, "state" | "onHostEvent">;
+  workspace: Pick<WebWorkspace, "state" | "onHostEvent" | "onHostResync">;
   hostId: string;
   request: () => TeamApiRequest;
 }) {
@@ -146,12 +162,20 @@ export function createWebAgentThreads(options: {
   const branchable = () => workspace.state.capabilities.includes(AGENT_THREAD_BRANCHES_CAPABILITY);
   const queued = () => workspace.state.capabilities.includes(AGENT_THREAD_QUEUE_CAPABILITY);
   const requested = () => workspace.state.capabilities.includes(AGENT_THREAD_REQUESTS_CAPABILITY);
-  const port = webAgentTasksPort(options.request, branchable, queued, requested);
+  const routineCards = () => workspace.state.capabilities.includes(ROUTINE_CARDS_CAPABILITY);
+  const port = webAgentTasksPort(
+    options.request,
+    branchable,
+    queued,
+    requested,
+    () => routineCards() || workspace.state.capabilities.includes(FEEDBACK_CHECK_CAPABILITY),
+  );
   const tasks = createAgentTasks({
     port: () => port,
     activeAgentId: () => workspace.state.selectedId ?? undefined,
     queuedMessageMovable: () => workspace.state.capabilities.includes(AGENT_QUEUE_TASK_CAPABILITY),
     available: () => workspace.state.capabilities.includes(AGENT_TASKS_CAPABILITY),
+    routineCards,
     editable: () => workspace.state.capabilities.includes(AGENT_THREADS_CAPABILITY),
     readable: () => workspace.state.capabilities.includes(AGENT_THREAD_READS_CAPABILITY),
     branchable,
@@ -161,6 +185,7 @@ export function createWebAgentThreads(options: {
     pageable: () => workspace.state.capabilities.includes(AGENT_THREAD_PAGES_CAPABILITY),
     aroundReadable: () => workspace.state.capabilities.includes(MESSAGE_PINS_CAPABILITY),
     archivedPageable: () => workspace.state.capabilities.includes(AGENT_ARCHIVED_THREADS_CAPABILITY),
+    queuesListed: queued,
     reloadKey: () => null,
   });
   const tabs = createAgentThreadTabs({
@@ -171,10 +196,14 @@ export function createWebAgentThreads(options: {
   onCleanup(
     workspace.onHostEvent((event) => {
       if (workspace.state.host?.hostId !== hostId) return;
-      if (event.type === "runtime-snapshot") tasks.reload();
-      else if (event.type === "agent-task-conversation")
+      if (event.type === "agent-task-conversation")
         tasks.applyEvent({ ...event, snapshot: withoutPreviewUrls(event.snapshot) });
       else if (isAgentTaskEvent(event)) tasks.applyEvent(event);
+    }),
+  );
+  onCleanup(
+    workspace.onHostResync(() => {
+      if (workspace.state.host?.hostId === hostId) tasks.reload();
     }),
   );
   return { tasks, tabs };

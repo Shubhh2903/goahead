@@ -4,7 +4,7 @@ import { nativeOnceRoutineSchedule } from "@openbot/team-client/routine-schedule
 import { routineDraftSummary } from "@openbot/ui/features/conversation/routine-schedule-draft";
 import { routineScheduleToDraft } from "@openbot/ui/features/conversation/routine-schedule-saved";
 import { type RoutineText, routineScheduleSummary } from "@openbot/ui/features/conversation/routine-schedule-ui";
-import type { RoutineEditorRecord } from "./routines-port";
+import type { RoutineEditorRecord, RoutineSaveInput } from "./routines-port";
 
 export function isEventRoutine(routine: RoutineEditorRecord): routine is EventRoutine {
   return "owner" in routine;
@@ -28,6 +28,24 @@ export function routineScheduleOf(routine: RoutineEditorRecord): RoutineSchedule
   }
 }
 
+export function routineActiveSaveInput(routine: RoutineEditorRecord, active: boolean): RoutineSaveInput {
+  const schedule = routineScheduleOf(routine);
+  return {
+    routineId: routine.id,
+    name: routine.name,
+    instruction: routine.instruction,
+    active,
+    timezone: routine.timezone,
+    schedule,
+    trigger:
+      isEventRoutine(routine) && routine.trigger.kind === "webhook"
+        ? { kind: "webhook", eventType: routine.trigger.eventType, filters: routine.trigger.filters }
+        : { kind: "schedule", schedule },
+    ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
+    ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
+  };
+}
+
 export function routineListSummary(routine: RoutineEditorRecord, text: RoutineText): string {
   if (isEventRoutine(routine) && routine.trigger.kind === "webhook") {
     const eventType = routine.trigger.eventType;
@@ -48,19 +66,52 @@ export function routinePausedByRunLabel(
 ): string | undefined {
   const scheduledFor = routine.active ? undefined : routine.pausedByRun?.scheduledFor;
   if (!scheduledFor) return undefined;
-  const runAt = new Date(scheduledFor);
-  if (Number.isNaN(runAt.getTime())) return undefined;
-  const timeZone = knownTimeZone(routine.timezone);
-  const day = (date: Date) => text.format.date(date, { year: "numeric", month: "numeric", day: "numeric", timeZone });
-  const time = text.format.date(
-    runAt,
-    day(runAt) === day(now)
-      ? { hour: "numeric", minute: "2-digit", timeZone }
-      : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone },
-  );
+  const time = routineMomentText(scheduledFor, routine, text, now);
+  if (!time) return undefined;
   return [text.t("routine.settings.pausedByRun", { time }), routineTimeZoneLabel(routine, text)]
     .filter(Boolean)
     .join(" · ");
+}
+
+export function routineEndLabel(
+  routine: Pick<RoutineFields, "active" | "endsAt" | "ended">,
+  text: RoutineText,
+  now = new Date(),
+): string | undefined {
+  const ended = routine.active ? undefined : routine.ended;
+  const at = ended?.at ?? (routine.active ? routine.endsAt : undefined);
+  if (!at) return undefined;
+  const time = routineMomentText(at, { timezone: localTimeZone() }, text, now);
+  if (!time) return undefined;
+  if (!ended) return text.t("routine.settings.endsAt", { time });
+  return ended.reason === "done"
+    ? text.t("routine.settings.endedDone", { time })
+    : text.t("routine.settings.endedCutoff", { time });
+}
+
+export function routineEndTimePassed(
+  routine: { active: boolean; endsAt?: string | null | undefined },
+  now = Date.now(),
+): boolean {
+  return !routine.active && typeof routine.endsAt === "string" && Date.parse(routine.endsAt) <= now;
+}
+
+function routineMomentText(
+  value: string,
+  routine: Pick<RoutineFields, "timezone">,
+  text: RoutineText,
+  now: Date,
+): string | undefined {
+  const at = new Date(value);
+  if (Number.isNaN(at.getTime())) return undefined;
+  const timeZone = knownTimeZone(routine.timezone);
+  const day = (date: Date) => text.format.date(date, { year: "numeric", month: "numeric", day: "numeric", timeZone });
+  return text.format.date(
+    at,
+    day(at) === day(now)
+      ? { hour: "numeric", minute: "2-digit", timeZone }
+      : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone },
+  );
 }
 
 export function localTimeZone(): string {

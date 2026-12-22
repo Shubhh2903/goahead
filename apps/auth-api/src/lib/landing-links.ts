@@ -1,3 +1,4 @@
+import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
 import type { FooterColumnId, FooterTextId } from "./site-text";
 
 export const EXTERNAL_LINK_REL = "noopener noreferrer";
@@ -92,7 +93,9 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
       { label: { text: "marketplace" }, external: false, to: "/marketplace" },
       { label: { text: "changelog" }, external: false, to: "/changelog" },
       { label: { text: "teams" }, external: false, to: "/teams" },
-      { label: { text: "pricing" }, external: false, to: "/pricing" },
+      ...(PRODUCT_IDENTITY.cloudServices
+        ? [{ label: { text: "pricing" }, external: false, to: "/pricing" } as const]
+        : []),
       { label: { text: "contact" }, external: false, to: "/contact" },
       { label: { text: "brand" }, external: false, to: "/brand" },
       { label: { text: "sourceCode" }, external: true, href: OPENBOT_LINKS.repository },

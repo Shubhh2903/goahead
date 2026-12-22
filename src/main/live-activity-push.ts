@@ -4,8 +4,13 @@ import {
   type AndroidLiveUpdateRelayPush,
 } from "@openbot/contracts/android-live-update-relay";
 import type { AgentRuntimeSnapshot, DynamicIslandPresentation } from "@openbot/contracts/ipc";
-import { LIVE_ACTIVITY_SEALED_LIMIT, type LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
+import {
+  type AndroidLiveUpdateRelayPush as AndroidLiveActivityRelayPush,
+  LIVE_ACTIVITY_SEALED_LIMIT,
+  type LiveActivityRelayPush,
+} from "@openbot/contracts/live-activity-relay";
 import type { AndroidLiveUpdatePushRegistration } from "@openbot/contracts/team-protocol/android-live-update-push-v1";
+import type { AndroidLiveActivityPushRegistration } from "@openbot/contracts/team-protocol/live-activity-push-android-v1";
 import type { LiveActivityPushRegistration } from "@openbot/contracts/team-protocol/live-activity-push-v1";
 import { mobileTranslateFor, resolveLocale } from "@openbot/i18n/mobile";
 import { redactText, toLogValue } from "@openbot/logging";
@@ -32,23 +37,40 @@ import type { TeamApiAgents } from "./team-api/dependencies";
 import type { markerExclusionsForCapabilities } from "./team-api/request-helpers";
 
 const EVENT_DELAY_MS = 1_000;
-const SAME_MODE_INTERVAL_MS = 5_000;
+const CHANGE_INTERVAL_MS = 30_000;
 const KEEPALIVE_MS = 10 * 60 * 1000;
 const RETRY_MS = 15_000;
 const RETRY_MAX_MS = 5 * 60 * 1000;
 const ACTIVITY_LIFETIME_MS = 8 * 60 * 60 * 1000;
 const REGISTRATION_LIFETIME_MS = ACTIVITY_LIFETIME_MS + 4 * 60 * 60 * 1000;
 
-type LiveActivityPushAgents = Pick<TeamApiAgents, "on" | "off" | "getRuntimeSnapshot" | "listConversationReads">;
+type LiveActivityPushAgents = Pick<
+  TeamApiAgents,
+  "on" | "off" | "getRuntimeSnapshot" | "listConversationReads" | "listAgents"
+>;
+
+type LiveActivityPushTarget =
+  | { platform: "ios"; value: LiveActivityPushRegistration }
+  | { platform: "android"; value: AndroidLiveActivityPushRegistration }
+  | { platform: "android-live-update"; value: AndroidLiveUpdatePushRegistration };
+
+export type AndroidRelayPush = AndroidLiveUpdateRelayPush | AndroidLiveActivityRelayPush;
+
+const SEALED_LIMITS: Record<LiveActivityPushTarget["platform"], number> = {
+  ios: LIVE_ACTIVITY_SEALED_LIMIT,
+  android: LIVE_ACTIVITY_SEALED_LIMIT,
+  "android-live-update": ANDROID_LIVE_UPDATE_SEALED_LIMIT,
+};
 
 export interface LiveActivityPushOptions {
   agents: LiveActivityPushAgents;
   send(push: LiveActivityRelayPush): Effect.Effect<"sent" | "gone", LiveActivitySendFailure>;
-  sendAndroid?(push: AndroidLiveUpdateRelayPush): Effect.Effect<"sent" | "gone", LiveActivitySendFailure>;
+  sendAndroid?(push: AndroidRelayPush): Effect.Effect<"sent" | "gone", LiveActivitySendFailure>;
   now?: () => number;
   randomBytes(size: number): Uint8Array;
   memberActive(memberId: string): boolean;
   sideThreadOfTurn?(agentId: string, turnId: string): string | null;
+  quietAgentIds?(memberId: string): ReadonlySet<string>;
   logger?: { warn(message: string, ...values: unknown[]): void };
 }
 
@@ -58,15 +80,11 @@ export interface LiveActivityPushViewer {
   readOptions: ReturnType<typeof markerExclusionsForCapabilities>;
 }
 
-/** What a phone gave: an iPhone Live Activity, or an Android phone's ongoing notification. */
-type PushTarget =
-  | ({ platform: "ios" } & LiveActivityPushRegistration)
-  | ({ platform: "android" } & AndroidLiveUpdatePushRegistration);
-
 interface Registration {
   sessionId: string;
   viewer: LiveActivityPushViewer;
-  value: PushTarget;
+  target: LiveActivityPushTarget;
+  value: LiveActivityPushTarget["value"];
   keys: LiveActivityKeys;
   photos: Map<string, string>;
   coordinator: DynamicIslandCoordinator;
@@ -75,7 +93,7 @@ interface Registration {
   alert: LiveActivityRelayPush["alert"];
   connected: boolean;
   timer: { handle: ReturnType<typeof setTimeout>; at: number } | null;
-  sent: { key: string; mode: string | null; item: string | null; workers: string[] | null; at: number } | null;
+  sent: { key: string; item: string | null; workers: string[] | null; at: number } | null;
   timestamp: number;
   sending: boolean;
   failures: number;
@@ -97,21 +115,30 @@ export class LiveActivityPushService {
     this.#now = options.now ?? Date.now;
   }
 
-  /** Whether the account service can reach Android phones, so the host offers the Android capability. */
-  get android(): boolean {
+  get supportsAndroid(): boolean {
     return this.#options.sendAndroid !== undefined;
   }
 
   register(sessionId: string, viewer: LiveActivityPushViewer, value: LiveActivityPushRegistration): void {
-    this.#register(sessionId, viewer, { platform: "ios", ...value });
+    this.#register(sessionId, viewer, { platform: "ios", value });
   }
 
-  registerAndroid(sessionId: string, viewer: LiveActivityPushViewer, value: AndroidLiveUpdatePushRegistration): void {
-    if (!this.#options.sendAndroid) throw new Error("Android live updates are not available.");
-    this.#register(sessionId, viewer, { platform: "android", ...value });
+  registerAndroid(sessionId: string, viewer: LiveActivityPushViewer, value: AndroidLiveActivityPushRegistration): void {
+    if (!this.supportsAndroid) throw new Error("Android Live Updates are not available.");
+    this.#register(sessionId, viewer, { platform: "android", value });
   }
 
-  #register(sessionId: string, viewer: LiveActivityPushViewer, value: PushTarget): void {
+  registerAndroidLiveUpdate(
+    sessionId: string,
+    viewer: LiveActivityPushViewer,
+    value: AndroidLiveUpdatePushRegistration,
+  ): void {
+    if (!this.supportsAndroid) throw new Error("Android Live Updates are not available.");
+    this.#register(sessionId, viewer, { platform: "android-live-update", value });
+  }
+
+  #register(sessionId: string, viewer: LiveActivityPushViewer, target: LiveActivityPushTarget): void {
+    const { value } = target;
     const secret = decodeLiveActivityBytes(value.secret);
     if (!secret) throw new Error("The Live Activity secret is not valid.");
     const previous = this.#registrations.get(sessionId);
@@ -125,10 +152,10 @@ export class LiveActivityPushService {
     const registration: Registration = {
       sessionId,
       viewer,
+      target,
       value,
       keys: same && previous ? previous.keys : liveActivityKeys(secret),
-      // An Android notification shows no agent picture.
-      photos: new Map(value.platform === "ios" ? value.photos.map((photo) => [photo.agentId, photo.file]) : []),
+      photos: new Map("photos" in value ? value.photos.map((photo) => [photo.agentId, photo.file]) : []),
       coordinator:
         same && previous
           ? previous.coordinator
@@ -176,7 +203,7 @@ export class LiveActivityPushService {
     const registration = this.#registrations.get(sessionId);
     if (!registration || !away(registration)) return false;
     if (registration.failures > 0) return false;
-    if (this.#now() >= (startedAt ?? registration.startedAt) + ACTIVITY_LIFETIME_MS) return false;
+    if (startedAt === null || this.#now() >= startedAt + ACTIVITY_LIFETIME_MS) return false;
     if (!presentationShows(this.#read(registration).presentation, subject)) return false;
     if (alert) {
       registration.alert = alert;
@@ -236,7 +263,6 @@ export class LiveActivityPushService {
     }
     const view = this.#view(registration);
     const props = view.props;
-    const mode = props?.mode ?? null;
     const item = props ? view.item : null;
     const workers = props ? view.workers : null;
     const key = JSON.stringify(props);
@@ -251,26 +277,34 @@ export class LiveActivityPushService {
     const repeats = !sent && registration.value.away && registration.connected;
     const urgent =
       alert !== null || (item !== null && !repeats && item !== sent?.item) || finished || (!props && !sent);
-    if (!urgent && sent && sent.mode === mode && now - sent.at < SAME_MODE_INTERVAL_MS) {
-      this.#schedule(registration, sent.at + SAME_MODE_INTERVAL_MS - now);
+    const sameItem = sent !== null && props !== null && item === sent.item;
+    if (!urgent && sameItem && now - sent.at < CHANGE_INTERVAL_MS) {
+      this.#schedule(registration, sent.at + CHANGE_INTERVAL_MS - now);
       return;
     }
     const timestamp = Math.max(registration.timestamp + 1, Math.ceil(now / 1000));
     registration.timestamp = timestamp;
-    const value = registration.value;
+    const { target } = registration;
     const update = {
-      token: value.token,
+      token: target.value.token,
       event: props ? ("update" as const) : ("end" as const),
-      sealed: props ? this.#sealToFit(props, registration.keys, sealedLimit(value)) : null,
+      sealed: props ? this.#sealToFit(props, registration.keys, SEALED_LIMITS[target.platform]) : null,
       timestamp,
       staleAt: props ? Math.floor((now + LIVE_ACTIVITY_STALE_AFTER_MS) / 1000) : null,
     };
     registration.sending = true;
-    registration.sent = { key, mode, item, workers, at: now };
+    registration.sent = { key, item, workers, at: now };
     const send =
-      value.platform === "ios"
-        ? this.#options.send({ ...update, environment: value.environment, priority: urgent ? 10 : 5, alert })
-        : this.#sendAndroid({ ...update, priority: urgent ? "high" : "normal" });
+      target.platform === "ios"
+        ? this.#options.send({
+            ...update,
+            environment: target.value.environment,
+            priority: urgent ? 10 : 5,
+            alert,
+          })
+        : target.platform === "android"
+          ? this.#sendAndroid({ ...update, sessionId: registration.sessionId, urgent })
+          : this.#sendAndroid({ ...update, priority: urgent ? "high" : "normal" });
     yield* send.pipe(
       Effect.tap((result) =>
         Effect.sync(() => {
@@ -298,10 +332,10 @@ export class LiveActivityPushService {
     );
   });
 
-  #sendAndroid(push: AndroidLiveUpdateRelayPush): Effect.Effect<"sent" | "gone", LiveActivitySendFailure> {
+  #sendAndroid(push: AndroidRelayPush): Effect.Effect<"sent" | "gone", LiveActivitySendFailure> {
     const sendAndroid = this.#options.sendAndroid;
     if (!sendAndroid)
-      return Effect.fail(new LiveActivitySendFailure({ cause: new Error("Android live updates are not available.") }));
+      return Effect.fail(new LiveActivitySendFailure({ cause: new Error("Android Live Updates are not available.") }));
     return sendAndroid(push);
   }
 
@@ -316,7 +350,8 @@ export class LiveActivityPushService {
 
   #read(registration: Registration) {
     const { value, viewer, coordinator } = registration;
-    const hidden = viewer.hiddenAgentIds();
+    const quiet = this.#options.quietAgentIds?.(viewer.memberId);
+    const hidden = quiet?.size ? new Set([...viewer.hiddenAgentIds(), ...quiet]) : viewer.hiddenAgentIds();
     const snapshot = visibleSnapshot(this.#options.agents.getRuntimeSnapshot(), hidden);
     coordinator.applyEvent({ serverId: value.serverId, event: { type: "runtime-snapshot", snapshot } }, value.serverId);
     const reads = this.#options.agents.listConversationReads(viewer.memberId, viewer.readOptions);
@@ -336,15 +371,17 @@ export class LiveActivityPushService {
       const count = counts.get(agent.id);
       return count && agent.notifications ? [{ ...agent, serverId: value.serverId, count }] : [];
     });
+    const colors = new Map(this.#options.agents.listAgents().map((agent) => [agent.id, agent.avatarColor ?? null]));
     const props = liveActivityView(presentation, {
       t: phoneText(value.locale),
-      agentColor: avatarHeadColor,
+      agentColor: (agent) => avatarHeadColor(agent.avatarSeed, agent.avatarHue, colors.get(agent.id) ?? null),
       avatar: (_serverId, agent, mood) =>
         registration.photos.get(agent.id) ?? liveActivityBloubFile(agent.avatarSeed, agent.avatarHue, mood),
       unreadAgents,
       actionKey: registration.keys.action,
       threadId: this.#threadId(registration, presentation),
       redact: redactText,
+      planStep: (agentId, turnId) => registration.coordinator.planStep(value.serverId, agentId, turnId),
     });
     return {
       props,
@@ -419,10 +456,6 @@ function shownItem(presentation: DynamicIslandPresentation): string | null {
   }
 }
 
-function sealedLimit(value: PushTarget): number {
-  return value.platform === "ios" ? LIVE_ACTIVITY_SEALED_LIMIT : ANDROID_LIVE_UPDATE_SEALED_LIMIT;
-}
-
 function away(registration: Registration): boolean {
   return registration.value.away || !registration.connected;
 }
@@ -440,6 +473,7 @@ function visibleSnapshot(snapshot: AgentRuntimeSnapshot, hidden: ReadonlySet<str
     pendingApprovals: visible(snapshot.pendingApprovals),
     pendingBrowserTakeovers: visible(snapshot.pendingBrowserTakeovers),
     failedTurns: visible(snapshot.failedTurns),
+    ...(snapshot.planSteps ? { planSteps: visible(snapshot.planSteps) } : {}),
   };
 }
 

@@ -150,7 +150,6 @@ export const messages = {
   "error.backend.draftAttachmentLimit": "En fazla {limit} taslak ek tutun.",
   "error.backend.recipientRequired": "En az bir alıcı gereklidir.",
   "error.backend.recipientLimit": "Bir mesaj en fazla {limit} alıcıya sahip olabilir.",
-  "error.backend.attachmentDraftGone": "Ek taslağı artık mevcut değil: {id}",
   "error.backend.attachmentInQueueEdit": "Bir ek bir kuyruk düzenlemesine ait.",
   "error.backend.messageEmpty": "Mesaj boş olamaz.",
   "error.backend.attachLimit": "En fazla {limit} dosya ekleyin.",
@@ -314,8 +313,6 @@ export const messages = {
     "GoAhead bu sunucu için yerel oturum açma bağlantısını başlatamadı. GoAhead'u yeniden başlatın ve tekrar deneyin.",
   "error.backend.mcpOAuthSignInNeeded":
     "Bu MCP sunucusundaki oturum sona erdi. Kullanıcının GoAhead'ta yeniden oturum açması gerekiyor.",
-  "error.backend.mcpOAuthRenewalFailed":
-    "GoAhead bu MCP sunucusundaki oturumu şu anda yenileyemedi. Oturum korunuyor ve sonraki istek yeniden deneyecek. Bu hata sürerse kullanıcı GoAhead'ta sunucudan çıkış yapıp yeniden giriş yapabilir.",
   "error.backend.mcpServerUnreachable": "GoAhead sunucuya ulaşamadı. URL'yi ve ağınızı kontrol edin.",
   "error.backend.mcpLocalServerOff":
     "Bu bilgisayarda {address} adresinde yanıt veren bir sunucu yok. Sunucuyu başlatın veya onu çalıştıran uygulamada açın, ardından tekrar deneyin.",

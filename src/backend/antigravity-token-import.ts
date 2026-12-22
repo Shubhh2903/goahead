@@ -1,10 +1,32 @@
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 const LEGACY_TOKEN_FILE = "acp_token.json";
 
-export const ANTIGRAVITY_TOKEN_FILE = "antigravity-oauth-token";
+const ANTIGRAVITY_TOKEN_FILE = "antigravity-oauth-token";
+
+const ANTIGRAVITY_UNIFIED_TOKEN_FILE = "antigravity-oauth-token-unified";
+
+export const ANTIGRAVITY_UNIFIED_SESSION_FILE = "antigravity-oauth-token-unified-session";
+
+const UNIFIED_LOGIN_ALLOWED = new Set(["", "1", "true", "on"]);
+
+export interface AntigravitySignInFile {
+  readonly tokenFile: string;
+  readonly unified: boolean;
+}
+
+export function antigravitySignInFile(
+  appDataDir: string,
+  env: Readonly<Record<string, string | undefined>>,
+): AntigravitySignInFile {
+  const unified =
+    UNIFIED_LOGIN_ALLOWED.has((env.AGY_UNIFIED_LOGIN ?? "").trim().toLowerCase()) &&
+    existsSync(join(appDataDir, ANTIGRAVITY_UNIFIED_SESSION_FILE));
+  return { tokenFile: join(appDataDir, unified ? ANTIGRAVITY_UNIFIED_TOKEN_FILE : ANTIGRAVITY_TOKEN_FILE), unified };
+}
 
 const IMPORTED_MARKER = "openbot-token-imported";
 
@@ -73,3 +95,14 @@ function writeExclusive(path: string, text: string): void {
 function writeMarker(marker: string): void {
   writeFileSync(marker, "", { mode: 0o600 });
 }
+
+const TokenFileEmail = Schema.Struct({ id_token_email: Schema.optional(Schema.String) });
+
+const decodeTokenFileEmail = Schema.decodeUnknownOption(Schema.fromJsonString(TokenFileEmail));
+
+export const readAntigravityEmail = Effect.fn("AntigravityToken.readEmail")(function* (tokenFile: string) {
+  return yield* Effect.tryPromise(() => readFile(tokenFile, "utf8")).pipe(
+    Effect.map((text) => Option.getOrNull(decodeTokenFileEmail(text))?.id_token_email?.trim() || null),
+    Effect.orElseSucceed(() => null),
+  );
+});

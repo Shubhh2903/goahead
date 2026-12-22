@@ -13,7 +13,6 @@ import { onceRoutineSchedule } from "@openbot/team-client/routine-schedule";
 import { Effect, Exit, Schema } from "effect";
 import { type AgentMarketplaceFailure, AgentMarketplaceService } from "../src/main/agent-marketplace-service";
 import { CentralAuthOperationError } from "../src/main/central-auth-effects";
-import { CentralAuthManager } from "../src/main/central-auth-manager";
 import { SkillMarketplaceFailure } from "../src/main/skill-marketplace-service";
 
 type AgentMarketplaceDependencies = ConstructorParameters<typeof AgentMarketplaceService>;
@@ -28,6 +27,8 @@ interface ScenarioOptions {
   skillFailure?: boolean;
   update?: boolean;
   modifiedSkills?: boolean;
+  keptRoutine?: boolean;
+  renamedRoutine?: boolean;
   receiptAttempts?: number;
   routines?: MarketplaceAgentDetail["routines"];
 }
@@ -94,6 +95,11 @@ const detail: MarketplaceAgentDetail = {
     },
   ],
 };
+const pausedDetail: MarketplaceAgentDetail = {
+  ...detail,
+  activeRoutineCount: 0,
+  routines: detail.routines.map((routine) => ({ ...routine, active: false })),
+};
 const timezone = "UTC";
 const DROPPED_SKILL_ID = "receipt-dropped-skill";
 const report: { status: "running" | "pass" | "fail"; cases: CaseReport[] } = { status: "running", cases: [] };
@@ -151,45 +157,65 @@ async function scenario(
   options: ScenarioOptions,
   check: (state: ScenarioState, input: InstallMarketplaceAgentInput) => Promise<void>,
 ): Promise<void> {
-  const listing = options.routines ? { ...detail, routines: options.routines } : detail;
   const workspace = await mkdtemp(join(tmpdir(), "openbot-agent-receipt-"));
   const agents = new Map<string, AgentSummary>();
   const routines = new Map<string, RoutineInput>();
+  const editedRoutineIds = new Set<string>();
   const skillInstalls: string[] = [];
   const skillUninstalls: string[] = [];
   const receipts: string[] = [];
   let phase = "service setup";
   let receiptAttempts = 0;
-  class ReceiptAuth extends CentralAuthManager {
-    override requestAuthorized<T>(
-      path: string,
-      init: RequestInit,
-      decode: (value: unknown) => T,
-    ): Effect.Effect<T, CentralAuthOperationError> {
-      return Effect.gen(function* () {
-        if (init.method === "GET") {
-          assert.equal(path, `/v1/marketplace/agents/${detail.id}/listing`);
-          return decode(listing);
-        }
-        assert.equal(init.method, "POST");
-        assert.equal(path, `/v1/marketplace/agents/${detail.id}/install`);
-        receiptAttempts += 1;
-        assert.ok(typeof init.body === "string", "Receipt body must be a string.");
-        const { receiptId } = decodeReceipt(init.body);
-        const saved = [...agents.values()].filter((agent) => agent.marketplaceSource?.listingId === detail.id);
-        assert.equal(saved.length, 1);
-        assertSaved({ agents, routines }, saved[0]?.id ?? "", listing);
-        if (options.receiptDefect) return yield* Effect.die(new Error("Test receipt defect."));
-        if (options.receiptInterrupt) return yield* Effect.interrupt;
-        receipts.push(receiptId);
-        if (options.receiptFailure) return yield* Effect.fail(new CentralAuthOperationError({ cause: "test-receipt" }));
-        return decode({ installed: true });
-      });
-    }
+  const base = options.keptRoutine ? pausedDetail : detail;
+  const listing = options.routines ? { ...base, routines: options.routines } : base;
+  const resource = `/v1/marketplace/agents/${detail.id}`;
+  function acceptReceipt(body: RequestInit["body"]): Effect.Effect<{ installed: true }, CentralAuthOperationError> {
+    receiptAttempts += 1;
+    assert.ok(typeof body === "string", "Receipt body must be a string.");
+    const receipt = decodeReceipt(body);
+    const installed = [...agents.values()].filter(
+      ({ marketplaceSource }) => marketplaceSource?.listingId === detail.id,
+    );
+    assert.equal(installed.length, 1);
+    const [agent] = installed;
+    assert.ok(agent);
+    assertSaved({ agents, routines }, agent.id, listing);
+    if (options.receiptDefect) return Effect.die(new Error("Test receipt defect."));
+    if (options.receiptInterrupt) return Effect.interrupt;
+    receipts.push(receipt.receiptId);
+    if (options.receiptFailure) return Effect.fail(new CentralAuthOperationError({ cause: "test-receipt" }));
+    return Effect.succeed({ installed: true });
   }
+  const auth: AgentMarketplaceDependencies[0] = {
+    resolveApiUrl: (path) => new URL(path, "https://example.invalid").href,
+    downloadAuthorized: () => Effect.die(new Error("The agent listing has no downloadable avatar.")),
+    requestAuthorized(path, request, parse) {
+      return Effect.suspend(() => {
+        if (request.method === "GET") {
+          assert.equal(path, `${resource}/listing`);
+          return Effect.succeed(parse(listing));
+        }
+        assert.equal(request.method, "POST");
+        assert.equal(path, `${resource}/install`);
+        return Effect.map(acceptReceipt(request.body), parse);
+      });
+    },
+  };
   const agentStore: AgentStore = {
     listAgents: () => [...agents.values()],
-    listRoutines: () => [],
+    listRoutines: (agentId) =>
+      [...routines]
+        .filter(([, routine]) => routine.agentId === agentId)
+        .map(([id, { name, instruction, active, schedule }]) => ({
+          id,
+          name,
+          instruction,
+          active,
+          timezone: "UTC",
+          trigger: { schedule },
+          createdAt: "2026-10-01T00:00:00.000Z",
+          updatedAt: editedRoutineIds.has(id) ? "2026-10-02T00:00:00.000Z" : "2026-10-01T00:00:00.000Z",
+        })),
     resolveAvatar: () => null,
     createAgentProfile: (profile) =>
       Effect.sync(() => {
@@ -252,13 +278,6 @@ async function scenario(
     uninstall: ({ skillId }) => Effect.sync(() => void skillUninstalls.push(skillId)),
   };
   try {
-    const auth = new ReceiptAuth({
-      apiUrl: "https://example.invalid",
-      storagePath: join(workspace, "auth.json"),
-      canPersist: () => false,
-      encrypt: (value) => Buffer.from(value),
-      decrypt: (value) => value.toString("utf8"),
-    });
     const service = new AgentMarketplaceService(auth, agentStore, skillStore);
     const input: InstallMarketplaceAgentInput = { listingId: detail.id, timezone, receiptId: randomUUID() };
     if (options.update) {
@@ -275,12 +294,17 @@ async function scenario(
       agents.set(old.id, old);
       routines.set(oldRoutineId, {
         agentId: old.id,
-        name: "Old routine",
+        name: options.keptRoutine
+          ? (detail.routines[0]?.name ?? "")
+          : options.renamedRoutine
+            ? "My check"
+            : "Old routine",
         instruction: "Run the old routine.",
         active: true,
-        timezone,
+        timezone: options.keptRoutine ? "Europe/Warsaw" : timezone,
         schedule: { kind: "interval", amount: 1, unit: "hours", anchorAt: "2026-10-01T00:00:00.000Z" },
       });
+      if (options.renamedRoutine) editedRoutineIds.add(oldRoutineId);
       input.agentId = old.id;
     }
     phase = "install";
@@ -372,8 +396,6 @@ await scenario(
     assert.deepEqual(state.skillUninstalls, []);
   },
 );
-// GoAhead: a one-time routine keeps its time; one whose time has passed installs off, time kept.
-// The marketplace wire carries only released schedules, so a listing has the v0.41 interval shape.
 const onceAhead = onceRoutineSchedule(new Date(Date.now() + 24 * 60 * 60_000));
 const oncePassed = onceRoutineSchedule(new Date("2026-01-01T09:00:00.000Z"));
 await scenario(
@@ -393,6 +415,38 @@ await scenario(
         ["Old note", false, oncePassed],
       ],
     );
+  },
+);
+await scenario(
+  "update keeps an enabled routine",
+  { update: true, keptRoutine: true, receiptAttempts: 0 },
+  async (state, input) => {
+    assert.ok(Exit.isSuccess(state.result));
+    const source = state.agents.get(input.agentId ?? "")?.marketplaceSource;
+    assert.equal(source?.versionId, detail.versionId);
+    assert.equal(source?.routineIds.length, 1);
+    assert.equal(state.routines.size, 1);
+    const kept = state.routines.get(source?.routineIds[0] ?? "");
+    assert.ok(kept);
+    assert.equal(kept.active, true);
+    assert.equal(kept.instruction, "Run the old routine.");
+    assert.equal(kept.timezone, "Europe/Warsaw");
+    assert.deepEqual(kept.schedule, {
+      kind: "interval",
+      amount: 1,
+      unit: "hours",
+      anchorAt: "2026-10-01T00:00:00.000Z",
+    });
+  },
+);
+await scenario(
+  "update keeps a renamed routine",
+  { update: true, renamedRoutine: true, receiptAttempts: 0 },
+  async (state, input) => {
+    assert.ok(Exit.isSuccess(state.result));
+    assertSaved(state, input.agentId ?? "");
+    assert.equal(state.routines.size, 2);
+    assert.ok([...state.routines.values()].some((routine) => routine.name === "My check" && routine.active));
   },
 );
 await scenario("receipt defect", { receiptDefect: true }, async (state) => {

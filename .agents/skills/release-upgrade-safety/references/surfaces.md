@@ -24,8 +24,8 @@ any of them before an upgrade. A renamed constant means the old file is never re
 | `openbot-remote-servers-v1.json` | `REMOTE_SERVERS_FILE`, `src/main/application-services.ts` | `src/main/remote-server-stored-shape.ts` reads v1/v2 as v3, preserves unreadable entries, refuses unknown versions |
 | `openbot-central-auth-v1.bin` | `CENTRAL_AUTH_FILE`, `src/main/application-services.ts` | `safeStorage`-encrypted; `src/main/central-auth-manager.ts` **throws** on anything but `version === 2` and `#initialize` catches that into `#clearStoredSession()`, so a bad shape signs the user out; undecryptable if `appId` or the signing identity changes |
 | `openbot-remote-desktop-credential-v1.json` | `LEGACY_REMOTE_DESKTOP_CREDENTIAL_FILE`, `src/main/application-services.ts` | legacy, still read |
-| `openbot-remote-desktop-runtime-v1.json` | `REMOTE_DESKTOP_RUNTIME_SECRET_FILE`, `src/main/application-services.ts` | `safeStorage`-encrypted; `src/main/remote-desktop-secret-store.ts` accepts only `version: 1` |
-| `openbot-dev-remote-connection-v1.json` | `DEVELOPMENT_REMOTE_CONNECTION_FILE`, `src/main/development-remote-bootstrap.ts` | development only |
+| `openbot-remote-desktop-runtime-v1.json` | no owner since #10248 | legacy, not read; the runtime login is made in memory for each process |
+| `remote/connection-<stack pid>.json` in the dev runtime directory | `developmentRemoteConnectionPath`, `src/main/development-runtime-directory.ts` | development only |
 | `bots.json` | `LEGACY_AGENTS_STATE_FILE`, `src/backend/agent-store.ts` | permanent name; imported once under command id `legacy-import:bots:v1` |
 | `mailbox.json` | `src/backend/mailbox-store.ts` | permanent name |
 | `sunshine-credentials.json`, `sunshine-state.json`, `sunshine-apps.json`, `moonlight-config.json`, `moonlight-data.json` | `src/main/sunshine-moonlight-runtime.ts` | written by the vendored runtimes, not by OpenBot |
@@ -55,11 +55,11 @@ use the key-inventory diff there instead. Derive the set rather than reading it 
 | `openbot:sidebar-collapsed:v1` | `src/renderer/src/features/sidebar/sidebar-sections.ts` |
 | `openbot:sidebar-people-order:v1` | `src/renderer/src/features/sidebar/sidebar-people-order.ts` |
 | `openbot:left-panel-collapsed`, `openbot:left-panel-width` | `src/renderer/src/layout.tsx`, `layout-constants.ts` |
-| `openbot:browser-panel-width`, `openbot:browser-pip-native-bounds` | `src/renderer/src/features/conversation/BrowserPanel.tsx` |
-| `openbot:settings-panel-width` | `src/renderer/src/features/settings/settings-context.tsx` |
-| `openbot:completion-sound-enabled` | `src/renderer/src/completion-sound.ts` |
+| `openbot:side-panel-width`; it falls back to the older `openbot:settings-panel-width`. The older `openbot:browser-panel-width` and `openbot:browser-preview-panel-width` are not read | `src/renderer/src/components/side-panel-width.ts` |
+| `openbot:browser-pip-native-bounds` | `src/renderer/src/features/conversation/conversation-controller.ts` |
+| `openbot:completion-sound-enabled`, `openbot:task-sound` | `src/renderer/src/completion-sound.ts`. The app writes both keys; `"false"` in the old key reads as Off, so an older version keeps the choice |
 | `openbot:analytics-app-version` | `src/renderer/src/App.tsx` |
-| `openbot:landing-preview-ready`, `openbot:landing-preview-start` | `src/renderer/src/preview/landing-demo-messages.ts` |
+| `openbot:landing-preview-ready`, `openbot:landing-preview-start` | `packages/contracts/src/landing-preview-messages.ts` |
 
 The three `:v1` suffixes are the renderer's own version handling: bumping one to `:v2` abandons the
 old entry rather than migrating it, so it resets that state for every installed user.
@@ -88,16 +88,16 @@ The paired-phones note under `## [0.5.0]` in `CHANGELOG.md` is what this surface
 it breaks: agent identifiers changed, the phone still held the old ones, and the only remedy was for
 the user to re-pair. Gate B is what should catch the next one before gate G has to apologise for it.
 
-## `~/OpenBot`
+## `~/GoAhead`
 
 Built in the `AgentStore` constructor, `src/backend/agent-store.ts`:
 
 | Directory | Note |
 | --- | --- |
-| `~/OpenBot/Agents/<agent-id>` | the current workspace root |
-| `~/OpenBot/Bots/<bot-id>` | the pre-rename root; permanent, still live after a v13-less restore |
-| `~/OpenBot/Shared` | |
-| `~/OpenBot/Downloads` | |
+| `~/GoAhead/Agents/<agent-id>` | the current workspace root |
+| `~/GoAhead/Bots/<bot-id>` | the pre-rename root; permanent, still live after a v13-less restore |
+| `~/GoAhead/Shared` | |
+| `~/GoAhead/Downloads` | |
 
 `src/backend/workspace-paths.ts` resolves four permanent prefixes — `~/OpenBot/Agents/<id>/`,
 `OpenBot/Agents/<id>/`, `~/OpenBot/Bots/<legacy-id>/`, `OpenBot/Bots/<legacy-id>/` — and
@@ -106,19 +106,16 @@ up on `EXDEV` or a permission error while the message paths have already been re
 
 ## Migration constants
 
-All in `src/backend/openbot-database-schema.ts`:
+In `src/backend/openbot-database-schema.ts`, except where the table names another file:
 
 | Constant | Value or meaning |
 | --- | --- |
-| `BASELINE_SCHEMA_VERSION` | `8` — the frozen baseline, `BASELINE_V8_SCHEMA_SQL` |
-| `MIGRATIONS` | one contiguous entry per version from 8 up; read the last one from the release tag, never from here — a number written down here is stale the next time a migration ships |
+| `BASELINE_SCHEMA_VERSION` | `8` — the frozen baseline (`migrations/0008-baseline.ts`), where a new database starts |
+| `MIGRATIONS` | in `src/backend/migrations/registry.ts`: one entry per frozen file `migrations/<version>-<name>.ts`, contiguous from 8; read the last one from the release tag, never from here — a number written down here is stale the next time a migration ships |
 | `LATEST_SCHEMA_VERSION` | derived from the last `MIGRATIONS` entry |
-| `LATEST_SCHEMA_SQL` | `substituteOnce(BASELINE_V8_SCHEMA_SQL, BASELINE_REACTIONS_TABLE_SQL, V12_REACTIONS_TABLE_SQL)` |
-| `substituteOnce` | throws unless the search string appears **exactly once**; handles one table substitution and no more |
 | `validateMigrationRegistry` | throws on a non-contiguous version |
-| `createLatestDatabase` | execs `LATEST_SCHEMA_SQL`, then stamps every `MIGRATIONS` entry as applied without running it |
 
-Tests: `src/backend/openbot-database-schema-parity.test.ts` (the two build paths must agree),
+Tests: `src/backend/openbot-database-schema-parity.test.ts` (a new database from an empty file must match the recorded history),
 `src/backend/openbot-database.test.ts` (including "rejects a database created by a newer
 application").
 
@@ -167,6 +164,7 @@ untouched — they already spell the agent `agent` on both sides.
 | `apps/auth-api/test/*-migration.test.ts` | `email-challenge-delivery-migration`, `marketplace-migration`, `mobile-auth-migration` |
 | `.github/workflows/ci.yml` | the CI deploy path: "Apply production D1 migrations" before the Worker deploy, one job |
 | `scripts/deploy-auth-api.ts` | the manual deploy path: remote D1 migrations, build, then `wrangler deploy` |
+| `scripts/auth-api-objects-worker.ts` | the objects Worker: its config, the `transferred_classes` migration tag, the bindings of the main Worker, and its deploy before the main Worker |
 | `apps/auth-api/package.json` | `deploy` and `deploy:test` — the entrypoints into that script |
 | `apps/auth-api/wrangler.jsonc` | the D1 binding and environments both paths deploy against |
 
@@ -181,6 +179,5 @@ deploy-race reasoning in gate E only holds while *both* keep that order.
 | --- | --- |
 | `electron-builder.yml` | `appId` (`app.openbot.desktop`), `artifactName`, `electronUpdaterCompatibility`, `publish` owner/repo, `mac.extendInfo.ElectronTeamID` (`ZTRDTUL87R`), `extraResources` |
 | `src/main/update-service.ts` | the four `UpdateAdapter` behaviours, documented on the type |
-| `src/main/electron-updater-assumptions.test.ts` | `VERIFIED_VERSION` |
 | `scripts/verify-update-artifacts.ts` | 700 MiB update artifact, 750 MiB DMG, manifest, blockmap, no voice model |
 | `.github/workflows/release.yml` | macOS ZIP must be under 800,000,000 bytes **and** smaller than the `v0.1.21` ZIP |

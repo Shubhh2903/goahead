@@ -64,8 +64,6 @@ export const messages = {
   "mobile.marketplace.facts.accessNone": "Ohne Anmeldung",
   "mobile.marketplace.facts.accessMac": "Nur Mac",
   "mobile.marketplace.permission.admin": "Nur Eigentümer und Administratoren können aus dem Marketplace installieren.",
-  "mobile.marketplace.permission.unavailable":
-    "Dieser Server ist offline, oder sein GoAhead ist dafür zu alt. Aktualisiere GoAhead auf dem Computer, der ihn ausführt.",
   "mobile.marketplace.error.agentUnsupported":
     "Aktualisiere GoAhead auf dem Server, um Agenten aus dem Marketplace hinzuzufügen.",
   "mobile.marketplace.error.agentUpdateUnsupported":
@@ -123,8 +121,6 @@ export const messages = {
     "Diese App verlangt eine Anmeldung im Browser. Aktualisiere GoAhead auf dem Server oder verbinde die App auf dem Computer.",
   "mobile.marketplace.app.waiting": "Warten auf die Anmeldeseite…",
   "mobile.marketplace.app.openAgain": "Anmeldeseite erneut öffnen",
-  "mobile.marketplace.app.pasteHint":
-    "Am Ende öffnet die Seite eine Adresse, die nicht lädt. Kopiere diese Adresse und füge sie unten ein.",
   "mobile.marketplace.app.pasteLabel": "Adresse nach der Anmeldung",
   "mobile.marketplace.app.pasteInvalid": "Diese Adresse ist nicht das Ende dieser Anmeldung.",
   "mobile.marketplace.app.finishSignIn": "Anmeldung abschließen",

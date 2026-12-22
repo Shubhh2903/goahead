@@ -161,7 +161,6 @@ export const messages = {
   "error.backend.draftAttachmentLimit": "Gardez au maximum {limit} pièces jointes en brouillon.",
   "error.backend.recipientRequired": "Au moins un destinataire est requis.",
   "error.backend.recipientLimit": "Un message peut avoir au maximum {limit} destinataires.",
-  "error.backend.attachmentDraftGone": "Le brouillon de pièce jointe n’existe plus : {id}",
   "error.backend.attachmentInQueueEdit": "Une pièce jointe appartient à une modification de la file d’attente.",
   "error.backend.messageEmpty": "Le message ne peut pas être vide.",
   "error.backend.attachLimit": "Joignez au maximum {limit} fichiers.",
@@ -335,8 +334,6 @@ export const messages = {
     "GoAhead n’a pas pu démarrer sa connexion locale de connexion pour ce serveur. Redémarrez GoAhead, puis réessayez.",
   "error.backend.mcpOAuthSignInNeeded":
     "La connexion à ce serveur MCP a pris fin. L’utilisateur doit se reconnecter dans GoAhead.",
-  "error.backend.mcpOAuthRenewalFailed":
-    "GoAhead n’a pas pu renouveler la connexion à ce serveur MCP pour le moment. La connexion est conservée, et la prochaine requête réessaiera. Si cette erreur persiste, l’utilisateur peut se déconnecter du serveur dans GoAhead, puis se reconnecter.",
   "error.backend.mcpServerUnreachable": "GoAhead n’a pas pu joindre le serveur. Vérifiez l’URL et votre réseau.",
   "error.backend.mcpLocalServerOff":
     "Aucun serveur ne répond à {address} sur cet ordinateur. Démarrez le serveur ou activez-le dans l’app qui l’exécute, puis réessayez.",

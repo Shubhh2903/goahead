@@ -16,12 +16,14 @@ import {
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type DownloadAttachmentsInput,
+  decodeSpreadsheetCellValue,
   decodeWorkspaceDirectory,
   type FileAction,
   type ImportAttachmentsInput,
   LOCAL_SERVER_ID,
   type OpenAttachmentInput,
   type OpenStoredFileInput,
+  type SpreadsheetFileTarget,
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
@@ -32,6 +34,10 @@ import {
   TEAM_SVG_ATTACHMENTS_CAPABILITY,
   TEAM_ZIP_ATTACHMENTS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
+import {
+  SPREADSHEET_CELLS_CAPABILITY,
+  SPREADSHEET_CELLS_ROUTES,
+} from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
 import {
   WORKSPACE_DIRECTORY_CAPABILITY,
   WORKSPACE_DIRECTORY_ROUTES,
@@ -53,11 +59,21 @@ import { decodeVoid } from "../remote-host-decoding";
 import type { RemoteServerManager } from "../remote-server-manager";
 import { remoteCall, remoteDecode } from "../remote-service-effects";
 import {
+  closeSpreadsheetPreview,
+  editSpreadsheetCell,
+  openSpreadsheetPreview,
+  readSpreadsheetCell,
+  readSpreadsheetMedia,
+  readSpreadsheetPreviewCell,
+  renderSpreadsheetViewport,
+} from "../spreadsheet-cell-editor";
+import {
   agentRequest,
   parseAttachmentData,
   parseAttachmentId,
   parseChooseAttachments,
   parseDownloadAttachments,
+  parseEditSpreadsheetCell,
   parseFilePreviewPageUrl,
   parseImportAttachments,
   parseOpenAttachment,
@@ -66,6 +82,12 @@ import {
   parsePreviewPageHtml,
   parsePreviewSharedFile,
   parsePreviewWorkspaceFile,
+  parseSpreadsheetCell,
+  parseSpreadsheetMediaInput,
+  parseSpreadsheetPreviewBytes,
+  parseSpreadsheetPreviewCellInput,
+  parseSpreadsheetPreviewHandle,
+  parseSpreadsheetViewportInput,
 } from "./agent-inputs";
 import { type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { routeToServer } from "./route-to-server";
@@ -93,6 +115,7 @@ export interface AttachmentIpcDependencies {
     | "downloadSharedFile"
     | "downloadWorkspaceFile"
     | "uploadAttachment"
+    | "finishAttachmentDraft"
   >;
   getMainWindow: () => BrowserWindow | null;
   translate: AppTranslate;
@@ -105,6 +128,27 @@ export function attachmentIpcHandlers({
   getMainWindow,
   translate,
 }: AttachmentIpcDependencies): Pick<IpcGroupHandlers, "agentAttachments" | "attachmentImports"> {
+  async function spreadsheetFilePath(file: SpreadsheetFileTarget): Promise<string> {
+    const resolved =
+      file.kind === "shared"
+        ? await runCauseEffect(service.resolveSharedFile(file.path))
+        : await runCauseEffect(
+            service
+              .resolveLocalWorkspaceFile(file.agentId, file.path)
+              .pipe(
+                Effect.flatMap((shown) =>
+                  service.resolveLocalWorkspaceFile(file.agentId, shown.path, { exactPath: true }),
+                ),
+              ),
+          );
+    return resolved.path;
+  }
+
+  function requireSpreadsheetCells(serverId: string): void {
+    if (!remoteServers.supportsCapability(serverId, SPREADSHEET_CELLS_CAPABILITY))
+      throw new Error(sourceText("error.team.spreadsheetCellsUnsupported"));
+  }
+
   async function deliverLocalFile(
     path: string,
     name: string,
@@ -139,19 +183,33 @@ export function attachmentIpcHandlers({
     else await openOrRevealPath(cached);
   }
 
+  function importRoutes<Input>(decode: (raw: unknown) => Input, toImport: (input: Input) => ImportAttachmentsInput) {
+    return scopedHandler(decode, {
+      local: (value) => {
+        const { paths, data } = toImport(value);
+        return runCauseEffect(service.prepareImportedAttachments(paths, data));
+      },
+      remote: (value, serverId) => runCauseEffect(uploadRemoteImports(remoteServers, serverId, toImport(value))),
+    });
+  }
+
+  function previewLocal(
+    resolve: Effect.Effect<{ path: string; name: string; size: number }, { readonly cause: unknown }>,
+    maxBytes?: number,
+  ) {
+    const generation = filePreviewPages.generation;
+    return runCauseEffect(
+      resolve.pipe(Effect.flatMap(({ path, name, size }) => localFilePreview(path, name, size, generation, maxBytes))),
+    );
+  }
+
   return {
     attachmentImports: {
-      importAttachments: scopedHandler(parseImportAttachments, {
-        local: (parsed) => runCauseEffect(service.prepareImportedAttachments(parsed.paths, parsed.data)),
-        remote: (parsed, serverId) => runCauseEffect(uploadRemoteImports(remoteServers, serverId, parsed)),
-      }),
+      importAttachments: importRoutes(parseImportAttachments, (input) => input),
     },
     agentAttachments: {
-      importAttachmentData: scopedHandler(parseAttachmentData, {
-        local: (data) => runCauseEffect(service.prepareImportedAttachments([], data)),
-        remote: (data, serverId) => runCauseEffect(uploadRemoteImports(remoteServers, serverId, { paths: [], data })),
-      }),
-      releaseFilePreview: payloadHandler(parseFilePreviewPageUrl, (pageUrl) => filePreviewPages.release(pageUrl)),
+      importAttachmentData: importRoutes(parseAttachmentData, (data) => ({ data, paths: [] })),
+      releaseFilePreview: payloadHandler(parseFilePreviewPageUrl, filePreviewPages.release.bind(filePreviewPages)),
       addPreviewPage: payloadHandler(
         parsePreviewPageHtml,
         (html) =>
@@ -204,10 +262,12 @@ export function attachmentIpcHandlers({
       }),
       discardDraftAttachment: scopedHandler(parseAttachmentId, {
         local: (attachmentId) => runCauseEffect(service.discardDraftAttachment(attachmentId)),
-        remote: (attachmentId, serverId) =>
-          runCauseEffect(
+        remote: async (attachmentId, serverId) => {
+          await runCauseEffect(
             remoteServers.request(serverId, TEAM_API_ROUTES.attachment(attachmentId), decodeVoid, { method: "DELETE" }),
-          ),
+          );
+          remoteServers.finishAttachmentDraft(serverId, attachmentId);
+        },
       }),
       downloadAttachments: payloadHandler(agentRequest(parseDownloadAttachments), async (scoped) => {
         const parsed = scoped.payload;
@@ -284,13 +344,7 @@ export function attachmentIpcHandlers({
         },
       }),
       previewSharedFile: scopedHandler(parsePreviewSharedFile, {
-        local: async (parsed) => {
-          const generation = filePreviewPages.generation;
-          const sharedFile = await runCauseEffect(service.resolveSharedFile(parsed.path, { followLinks: true }));
-          return runCauseEffect(
-            localFilePreview(sharedFile.path, sharedFile.name, sharedFile.size, generation, parsed.maxBytes),
-          );
-        },
+        local: ({ path, maxBytes }) => previewLocal(service.resolveSharedFile(path, { followLinks: true }), maxBytes),
         remote: async (parsed, serverId) => {
           const generation = filePreviewPages.generation;
           const downloaded = await runCauseEffect(
@@ -300,15 +354,8 @@ export function attachmentIpcHandlers({
         },
       }),
       previewWorkspaceFile: scopedHandler(parsePreviewWorkspaceFile, {
-        local: async (parsed) => {
-          const generation = filePreviewPages.generation;
-          const workspaceFile = await runCauseEffect(
-            service.resolveLocalWorkspaceFile(parsed.agentId, parsed.path, { exactPath: parsed.exactPath === true }),
-          );
-          return runCauseEffect(
-            localFilePreview(workspaceFile.path, workspaceFile.name, workspaceFile.size, generation, parsed.maxBytes),
-          );
-        },
+        local: ({ agentId, path, exactPath, maxBytes }) =>
+          previewLocal(service.resolveLocalWorkspaceFile(agentId, path, { exactPath: exactPath === true }), maxBytes),
         remote: async (parsed, serverId) => {
           const generation = filePreviewPages.generation;
           const downloaded = await runCauseEffect(
@@ -323,6 +370,51 @@ export function attachmentIpcHandlers({
           return filePreviewFromBytes(downloaded.name, downloaded.bytes, generation);
         },
       }),
+      readSpreadsheetCell: scopedHandler(parseSpreadsheetCell, {
+        local: async (parsed) =>
+          readSpreadsheetCell(await spreadsheetFilePath(parsed.file), parsed.sheet, parsed.row, parsed.column),
+        remote: (parsed, serverId) => {
+          requireSpreadsheetCells(serverId);
+          return runCauseEffect(
+            remoteServers.request(serverId, SPREADSHEET_CELLS_ROUTES.read, decodeSpreadsheetCellValue, {
+              method: "POST",
+              body: parsed,
+            }),
+          );
+        },
+      }),
+      editSpreadsheetCell: scopedHandler(parseEditSpreadsheetCell, {
+        local: async (parsed) =>
+          editSpreadsheetCell(
+            await spreadsheetFilePath(parsed.file),
+            parsed.sheet,
+            parsed.row,
+            parsed.column,
+            parsed.input,
+          ),
+        remote: (parsed, serverId) => {
+          requireSpreadsheetCells(serverId);
+          return runCauseEffect(
+            remoteServers.request(serverId, SPREADSHEET_CELLS_ROUTES.edit, decodeVoid, {
+              method: "POST",
+              body: parsed,
+            }),
+          );
+        },
+      }),
+      openSpreadsheetPreview: payloadHandler(parseSpreadsheetPreviewBytes, (bytes) => openSpreadsheetPreview(bytes)),
+      renderSpreadsheetViewport: payloadHandler(parseSpreadsheetViewportInput, (input) =>
+        renderSpreadsheetViewport(input),
+      ),
+      readSpreadsheetMedia: payloadHandler(parseSpreadsheetMediaInput, (input) =>
+        readSpreadsheetMedia(input.handleId, input.assetId),
+      ),
+      readSpreadsheetPreviewCell: payloadHandler(parseSpreadsheetPreviewCellInput, (input) =>
+        readSpreadsheetPreviewCell(input),
+      ),
+      closeSpreadsheetPreview: payloadHandler(parseSpreadsheetPreviewHandle, (handleId) =>
+        closeSpreadsheetPreview(handleId),
+      ),
     },
   };
 }
@@ -393,10 +485,10 @@ async function cacheRemoteFile(
   cacheKeyInput: string,
   downloaded: { name: string; bytes: Uint8Array },
 ): Promise<string> {
-  const cacheRoot = join(app.getPath("userData"), directory);
-  await mkdir(cacheRoot, { recursive: true, mode: 0o700 });
   const cacheKey = createHash("sha256").update(cacheKeyInput).digest("hex");
-  const target = join(cacheRoot, `${cacheKey}-${safeFileName(downloaded.name) || "file"}`);
+  const cacheFolder = join(app.getPath("userData"), directory, cacheKey);
+  await mkdir(cacheFolder, { recursive: true, mode: 0o700 });
+  const target = join(cacheFolder, safeFileName(downloaded.name) || "file");
   await writeFile(target, downloaded.bytes, { mode: 0o600 });
   await chmod(target, 0o600);
   return target;
@@ -449,7 +541,7 @@ async function saveInDownloads(name: string, write: (path: string) => Promise<vo
   }
 }
 
-async function chooseSavePath(
+export async function chooseSavePath(
   mainWindow: BrowserWindow | null,
   translate: AppTranslate,
   suggestedName: string,
@@ -489,7 +581,7 @@ const uploadRemotePaths = Effect.fn("AttachmentIpc.uploadRemotePaths")(function*
         Effect.map((bytes) => ({
           name: basename(path),
           mimeType: mimeTypeForName(path),
-          bytes: new Uint8Array(bytes),
+          bytes,
         })),
       ),
     { concurrency: "unbounded" },
@@ -518,7 +610,7 @@ const uploadRemoteImports = Effect.fn("AttachmentIpc.uploadRemoteImports")(funct
         Effect.map((bytes) => ({
           name: basename(path),
           mimeType: mimeTypeForName(path),
-          bytes: new Uint8Array(bytes),
+          bytes,
         })),
       ),
     { concurrency: "unbounded" },

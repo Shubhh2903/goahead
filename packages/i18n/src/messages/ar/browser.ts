@@ -191,7 +191,6 @@ export const messages = {
   "browser.signIn.sending": "جارٍ الإرسال إلى {server}…",
   "browser.signIn.sent": "سُجّل الدخول إلى {site} على {server}",
   "browser.signIn.notFound": "لم يجد GoAhead تسجيل دخول إلى {site}. سجّل الدخول في النافذة، ثم اختر «تم».",
-  "browser.signIn.stillSignedOut": "لا يزال {server} يعرض صفحة تسجيل الدخول إلى {site}. أكمل تسجيل الدخول في النافذة.",
   "browser.signIn.failed": "تعذّر على GoAhead إرسال تسجيل الدخول.",
   "browser.profiles.title": "ملفات تعريف المتصفح",
   "browser.profiles.subtitle":

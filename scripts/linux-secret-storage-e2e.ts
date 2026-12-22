@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { buildDesktopProbe, electronPath as installedElectron } from "./desktop-probe";
 import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -13,13 +14,7 @@ const OUT = join(ROOT, ".openbot-build", "linux-secret-storage-e2e");
 const READY_TIMEOUT_MS = 30_000;
 const electronPath = process.env.ELECTRON_OVERRIDE_DIST_PATH
   ? join(process.env.ELECTRON_OVERRIDE_DIST_PATH, "electron")
-  : join(
-      ROOT,
-      "node_modules",
-      "electron",
-      "dist",
-      readFileSync(join(ROOT, "node_modules", "electron", "path.txt"), "utf8").trim(),
-    );
+  : installedElectron();
 const KEYRING_SESSION = [
   'export XDG_DATA_HOME="$1"; shift',
   'mkdir -p "$XDG_DATA_HOME/keyrings"',
@@ -43,7 +38,7 @@ interface Step {
   value?: string;
   keyring?: string;
   switches?: string[];
-  platform?: "darwin";
+  platform?: "darwin" | "win32";
 }
 
 interface StepResult extends Step {
@@ -72,15 +67,7 @@ let error: string | undefined;
 let launches = 0;
 
 try {
-  const build = spawnSync(process.execPath, [
-    "build",
-    join(ROOT, "scripts", "linux-secret-storage-electron.ts"),
-    "--target=node",
-    "--format=esm",
-    "--external=electron",
-    `--outfile=${bundle}`,
-  ]);
-  assert.equal(build.status, 0, `bun build failed: ${build.stderr.toString()}`);
+  buildDesktopProbe("linux-secret-storage", bundle);
 
   {
     const steps = await runCase("no keyring", [
@@ -110,6 +97,25 @@ try {
     assert.equal(write?.format, "obk1", "macOS, no Keychain: the key file encrypts");
     assert.equal(write?.keyFileMode, "600", "macOS, no Keychain: only the user reads the key file");
     assert.equal(read?.readValue, "secret-without-keychain", "macOS, no Keychain: the secret opens after a restart");
+  }
+
+  {
+    const steps = await runCase("Windows rules: no secret storage", [
+      { name: "first start writes", step: "write", value: "secret-without-dpapi", platform: "win32" },
+      { name: "restart reads", step: "read", platform: "win32" },
+    ]);
+    const [write, read] = steps;
+    assert.equal(write?.keyringAvailable, false, "Windows, no secret storage: safeStorage has no key");
+    assert.equal(write?.keyFileBeforeReady, false, "Windows, before ready: no key file is made");
+    assert.equal(write?.canPersist, true, "Windows, no secret storage: the secret can be kept");
+    assert.equal(write?.format, "obk1", "Windows, no secret storage: the key file encrypts");
+    assert.equal(write?.madeKeyFile, true, "Windows, no secret storage: the key file is made");
+    assert.equal(
+      read?.readValue,
+      "secret-without-dpapi",
+      "Windows, no secret storage: the secret opens after a restart",
+    );
+    assert.equal(read?.madeKeyFile, false, "Windows, no secret storage: a restart uses the same key file");
   }
 
   if (hasKeyring) {
@@ -179,6 +185,21 @@ try {
       },
       { name: "restart reads", step: "read", keyring: "mac-3", platform: "darwin" },
     ]);
+    const windows = await runCase("Windows rules: the secret storage works again", [
+      { name: "a start with no secret storage writes", step: "write", value: "secret-in-file", platform: "win32" },
+      { name: "the next start reads", step: "read", keyring: "win-1", platform: "win32" },
+      { name: "the next start writes", step: "write", value: "secret-in-dpapi", keyring: "win-1", platform: "win32" },
+      { name: "restart reads", step: "read", keyring: "win-1", platform: "win32" },
+      { name: "a read with another key", step: "read", keyring: "win-2", platform: "win32" },
+    ]);
+    const [winRefused, winFileRead, winWorksAgain, winReadAgain, winOtherKey] = windows;
+    assert.equal(winRefused?.format, "obk1", "Windows, no secret storage: the key file encrypts");
+    assert.equal(winFileRead?.readValue, "secret-in-file", "Windows: a key file secret opens when the storage works");
+    assert.equal(winWorksAgain?.format, "v11", "Windows: a secret storage that works again encrypts new secrets");
+    assert.equal(winReadAgain?.readValue, "secret-in-dpapi", "Windows: the system secret opens after a restart");
+    assert.ok(winOtherKey?.error, "Windows: the secret with another key does not open");
+    assert.equal(winOtherKey?.madeKeyFile, false, "Windows: a failed read makes no new key file");
+
     const [refused, worksAgain, readAgain] = macBack;
     assert.equal(refused?.format, "obk1", "macOS, no Keychain: the key file encrypts");
     assert.equal(worksAgain?.format, "v11", "macOS: a Keychain that works again encrypts new secrets");

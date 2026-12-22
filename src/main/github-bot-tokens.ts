@@ -8,6 +8,7 @@ const logger = createOpenBotLogger("github-bot-tokens");
 
 const RENEW_MARGIN_MS = 10 * 60_000;
 const RETRY_MS = 15 * 60_000;
+const EMPTY_RETRY_MS = 60 * 60_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 
 const answerSchema = z.object({
@@ -38,8 +39,10 @@ export class GitHubBotTokens {
   readonly #fetch: GitHubFetch;
   readonly #now: () => number;
   #byRepository = new Map<string, GitHubBotToken>();
+  #owners: ReadonlySet<string> = new Set();
   #nextAt = 0;
   #epoch = 0;
+  #invalidations = 0;
   #failureLogged = false;
 
   constructor(options: GitHubBotTokensOptions) {
@@ -60,16 +63,26 @@ export class GitHubBotTokens {
       .map(([repository, entry]) => [repository, entry.token]);
   }
 
+  reachesOwner(owner: string): boolean {
+    return this.#owners.has(owner.toLowerCase());
+  }
+
+  owners(): readonly string[] {
+    return [...this.#owners];
+  }
+
   due(): boolean {
     return this.#now() >= this.#nextAt;
   }
 
   invalidate(): void {
     this.#nextAt = 0;
+    this.#invalidations += 1;
   }
 
   clear(): void {
     this.#byRepository = new Map();
+    this.#owners = new Set();
     this.#nextAt = 0;
     this.#epoch += 1;
   }
@@ -80,6 +93,7 @@ export class GitHubBotTokens {
     signal?: AbortSignal,
   ): Effect.fn.Return<boolean, GitHubOperationError> {
     const epoch = this.#epoch;
+    const invalidations = this.#invalidations;
     let refused = false;
     yield* Effect.gen({ self: this }, function* () {
       const response = yield* githubCall((fiberSignal) =>
@@ -115,8 +129,9 @@ export class GitHubBotTokens {
         }
       }
       this.#byRepository = next;
+      this.#owners = new Set(answer.installations.map((installation) => installation.account.toLowerCase()));
       const firstExpiry = Math.min(...[...next.values()].map((entry) => entry.expiresAt));
-      this.#nextAt = next.size > 0 ? firstExpiry - RENEW_MARGIN_MS : this.#now() + RETRY_MS;
+      this.#nextAt = next.size > 0 ? firstExpiry - RENEW_MARGIN_MS : this.#now() + EMPTY_RETRY_MS;
       this.#failureLogged = false;
     }).pipe(
       Effect.catch(({ cause: error }) =>
@@ -134,6 +149,7 @@ export class GitHubBotTokens {
         }),
       ),
     );
+    if (invalidations !== this.#invalidations) this.#nextAt = 0;
     return refused;
   });
 }

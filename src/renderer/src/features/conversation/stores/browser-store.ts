@@ -1,4 +1,4 @@
-import type { BrowserPreview, BrowserTab, BrowserTeachStep } from "@openbot/contracts/ipc";
+import type { BrowserElementNotesChange, BrowserPreview, BrowserTab, BrowserTeachStep } from "@openbot/contracts/ipc";
 import { BROWSER_TEACH_CAPABILITY } from "@openbot/contracts/team-protocol/browser-teach-v1";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/browser-user-control-v1";
 import { TEAM_BROWSER_NAVIGATION_CAPABILITY } from "@openbot/contracts/team-protocol/current";
@@ -16,6 +16,7 @@ import {
   ownsBrowserTab,
   browserControlForTab as sharedBrowserControlForTab,
 } from "../../browser/browser-window-model";
+import { answerLocationRequest } from "../../browser/device-location";
 import { serverSupportsCapability } from "../../servers/server-capabilities";
 import { conversationPort } from "../conversation-port";
 import { conversationRuntime } from "../conversation-runtime";
@@ -77,9 +78,11 @@ function canonicalBrowserUrl(url: string): string {
 
 interface BrowserPanels {
   activeRightPanel: () => RightPanelMode;
+  paneShown: (pane: "browser") => boolean;
   setActiveRightPanel: (mode: RightPanelMode, agentId?: string) => void;
   reattachBrowserWindow: () => void;
   closeBrowserPane: () => void;
+  dropBrowserPane: () => void;
 }
 
 export interface BrowserStoreDeps {
@@ -106,7 +109,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
   const browserInteractionAvailable = createMemo(
     () => deps.props.browserEnabled !== false && !deps.props.browserVisibilitySuspended,
   );
-  const browserSidebarOpen = () => browserInteractionAvailable() && deps.panels.activeRightPanel() === "browser";
+  const browserSidebarOpen = () => browserInteractionAvailable() && deps.panels.paneShown("browser");
   const browserExpandedOpen = () =>
     browserInteractionAvailable() && deps.panels.activeRightPanel() === "browser-expanded";
   const browserPipOpen = () => browserInteractionAvailable() && deps.panels.activeRightPanel() === "browser-pip";
@@ -171,36 +174,67 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     preview: null,
   });
   let browserTakeoverPreviewKey: string | null = null;
+  let browserTakeoverPreviewPage: string | null = null;
   let browserTakeoverPreviewGeneration = 0;
+  let browserTakeoverPreviewCapture: { generation: number; again: boolean } | null = null;
+  function captureBrowserTakeoverPreview(tabId: string, generation: number) {
+    const running = browserTakeoverPreviewCapture;
+    if (running?.generation === generation) {
+      running.again = true;
+      return;
+    }
+    const capture = { generation, again: false };
+    browserTakeoverPreviewCapture = capture;
+    void Promise.resolve()
+      .then(() => conversationRuntime(deps.props).browser.capturePreview(tabId))
+      .then(
+        (preview) => {
+          if (browserTakeoverPreviewGeneration === generation) setBrowserTakeoverPreview({ status: "ready", preview });
+        },
+        () => {
+          if (browserTakeoverPreviewGeneration !== generation) return;
+          setBrowserTakeoverPreview((current) => (current.preview ? current : { status: "failed", preview: null }));
+        },
+      )
+      .finally(() => {
+        if (browserTakeoverPreviewCapture !== capture) return;
+        browserTakeoverPreviewCapture = null;
+        if (capture.again && browserTakeoverPreviewGeneration === generation)
+          captureBrowserTakeoverPreview(tabId, generation);
+      });
+  }
   createEffect(
-    () => ({
-      request: deps.props.browserTakeover,
-      suspended: deps.props.browserVisibilitySuspended,
-    }),
-    ({ request, suspended }) => {
+    () => {
+      const tab = browserTakeoverTab();
+      return {
+        request: deps.props.browserTakeover,
+        suspended: deps.props.browserVisibilitySuspended,
+        page: tab && !tab.loading ? JSON.stringify([tab.url, tab.title]) : null,
+      };
+    },
+    ({ request, suspended, page }) => {
       if (!request || request.secret || suspended) {
         browserTakeoverPreviewKey = null;
+        browserTakeoverPreviewPage = null;
+        browserTakeoverPreviewCapture = null;
         browserTakeoverPreviewGeneration += 1;
         setBrowserTakeoverPreview({ status: "idle", preview: null });
         return;
       }
 
       const requestKey = String(request.requestId);
-      if (browserTakeoverPreviewKey === requestKey) return;
+      if (browserTakeoverPreviewKey === requestKey) {
+        if (page === null || page === browserTakeoverPreviewPage) return;
+        browserTakeoverPreviewPage = page;
+        captureBrowserTakeoverPreview(request.tabId, browserTakeoverPreviewGeneration);
+        return;
+      }
 
       browserTakeoverPreviewKey = requestKey;
+      browserTakeoverPreviewPage = page;
       const generation = ++browserTakeoverPreviewGeneration;
       setBrowserTakeoverPreview({ status: "loading", preview: null });
-      void conversationRuntime(deps.props)
-        .browser.capturePreview(request.tabId)
-        .then((preview) => {
-          if (browserTakeoverPreviewGeneration !== generation) return;
-          setBrowserTakeoverPreview({ status: "ready", preview });
-        })
-        .catch(() => {
-          if (browserTakeoverPreviewGeneration !== generation) return;
-          setBrowserTakeoverPreview({ status: "failed", preview: null });
-        });
+      captureBrowserTakeoverPreview(request.tabId, generation);
     },
   );
   const latestMessageMarker = createMemo(() => {
@@ -279,8 +313,9 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       previousBrowserTabs = { owner, count };
       if (!enabled || previous.owner !== owner || previous.count === 0 || count > 0) return;
       const mode = untrack(deps.panels.activeRightPanel);
-      if (mode === "browser" || mode === "browser-expanded" || mode === "browser-pip")
+      if (untrack(() => deps.panels.paneShown("browser")) || mode === "browser-expanded" || mode === "browser-pip")
         untrack(deps.panels.closeBrowserPane);
+      else untrack(deps.panels.dropBrowserPane);
     },
   );
 
@@ -324,7 +359,8 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     !deps.props.runtime &&
     deps.props.server?.kind === "remote" &&
     serverSupportsCapability(deps.props.server, "browser-sign-in") &&
-    webHost(tab?.url) !== null;
+    webHost(tab?.url) !== null &&
+    !tab?.httpSignIn;
 
   const canSignInLocally = (tab: BrowserTab | undefined) =>
     canSendLocalSignIn(tab) && !isLoopbackOAuthPage(tab?.url ?? "");
@@ -336,7 +372,9 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
   };
 
   const takeoverNeedsDesktopSignIn = () =>
-    deps.props.runtime !== undefined && deps.props.browserTakeover?.reason === "sign-in-blocked";
+    deps.props.runtime !== undefined &&
+    deps.props.browserTakeover?.reason === "sign-in-blocked" &&
+    !browserTakeoverTab()?.httpSignIn;
 
   function blockedTakeoverSignIn() {
     const tab = browserTakeoverTab();
@@ -378,10 +416,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     conversationPort()
       .browser.openLocalSignIn({ tabId, url })
       .then(
-        ({ signedIn }) => {
-          if (!signedIn) updateLocalSignIn(tabId, { windowOpen: false });
-          else if (localSignIn()?.tabId === tabId) void finishLocalSignIn(true);
-        },
+        () => updateLocalSignIn(tabId, { windowOpen: false }),
         (error: unknown) =>
           updateLocalSignIn(tabId, {
             windowOpen: false,
@@ -405,24 +440,20 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     startLocalSignIn(tab.id);
   }
 
-  async function finishLocalSignIn(check = false) {
+  async function finishLocalSignIn() {
     const current = localSignIn();
     if (!current || current.pending) return;
     const { t, errorMessage } = currentText();
     const server = deps.props.server?.name ?? "";
     updateLocalSignIn(current.tabId, { pending: true, error: undefined });
     try {
-      const result = await conversationPort().browser.finishLocalSignIn({ send: true, check });
+      const result = await conversationPort().browser.finishLocalSignIn({ send: true });
       if (!result?.signedIn) {
         updateLocalSignIn(current.tabId, {
           pending: false,
-          windowOpen: result !== null && (check || current.windowOpen),
-          error:
-            result && result.cookies > 0
-              ? t("browser.signIn.stillSignedOut", { site: current.site, server })
-              : t("browser.signIn.notFound", { site: current.site }),
+          windowOpen: result !== null && current.windowOpen,
+          error: t("browser.signIn.notFound", { site: current.site }),
         });
-        if (result && check) waitForLocalSignIn(current.tabId, current.url);
         return;
       }
       setLocalSignIn(null);
@@ -578,6 +609,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const index = tabsOwnedBy(agent).findIndex((tab) => tab.id === tabId);
     if (index < 0) return false;
     lastShownTabs.set(agent.id, { id: tabId, index });
+    deps.props.onActivateBrowserTab(tabId);
     return true;
   }
 
@@ -605,6 +637,29 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     }
   }
 
+  const [permissionAnswerPending, setPermissionAnswerPending] = createSignal(false);
+
+  async function answerBrowserPermission(tabId: string, requestId: string, allow: boolean, always = false) {
+    if (!browserInteractionAvailable() || permissionAnswerPending()) return;
+    const agentId = deps.props.agent?.id;
+    const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
+    const browser = conversationRuntime(deps.props).browser;
+    setPermissionAnswerPending(true);
+    try {
+      const result = await answerLocationRequest(browser, deps.props.server?.kind === "remote", {
+        tabId,
+        requestId,
+        allow,
+        ...(allow && always ? { always: true } : {}),
+      });
+      if (result === "unavailable") deps.setComposerError(currentText().t("browser.location.unavailable"), target);
+    } catch (error) {
+      deps.setComposerError(currentText().t("browser.location.answerFailed"), target, error);
+    } finally {
+      setPermissionAnswerPending(false);
+    }
+  }
+
   async function stopBrowserTab(tabId: string) {
     if (
       !browserInteractionAvailable() ||
@@ -620,6 +675,12 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     } catch (error) {
       deps.setComposerError(currentText().t("browser.error.stopLoading"), target, error);
     }
+  }
+
+  async function answerBrowserHttpSignIn(tabId: string, answer: { username: string; password: string } | null) {
+    await conversationRuntime(deps.props).browser.answerHttpSignIn(
+      answer ? { tabId, username: answer.username, password: answer.password } : { tabId, cancel: true },
+    );
   }
 
   async function navigateBrowserTab(tabId: string, direction: "back" | "forward") {
@@ -651,6 +712,38 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
 
   async function releaseBrowserControl(tabId: string) {
     if (await setBrowserControl(tabId, "release")) takenBrowserTabIds.delete(tabId);
+  }
+
+  const startedBrowserElementPickers = new Map<string, boolean>();
+  function trackElementPicker(change: BrowserElementNotesChange) {
+    if (change.kind === "start") startedBrowserElementPickers.set(change.tabId, false);
+    else if (change.kind === "stop") startedBrowserElementPickers.delete(change.tabId);
+    else if (change.kind === "open" && !browserTabs().find((tab) => tab.id === change.tabId)?.elementNotes?.picking)
+      startedBrowserElementPickers.set(change.tabId, false);
+  }
+
+  async function changeBrowserElementNotes(change: BrowserElementNotesChange) {
+    if (!browserInteractionAvailable() || closingBrowserTabIds.has(change.tabId)) return;
+    trackElementPicker(change);
+    const agentId = deps.props.agent?.id;
+    const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
+    try {
+      await conversationRuntime(deps.props).browser.changeElementNotes(change);
+    } catch (error) {
+      const text = currentText();
+      deps.setComposerError(text.errorMessage(error, text.t("browser.elementNotes.error")), target, error);
+    }
+  }
+
+  async function takeBrowserElementNotes(tabId: string) {
+    const agentId = deps.props.agent?.id;
+    const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
+    try {
+      await conversationRuntime(deps.props).browser.takeElementNotes(tabId);
+    } catch (error) {
+      const text = currentText();
+      deps.setComposerError(text.errorMessage(error, text.t("browser.elementNotes.error")), target, error);
+    }
   }
 
   let fullViewWasOpen = false;
@@ -688,9 +781,10 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
   }
 
   type BrowserTeachState =
-    | { phase: "ready"; pending: boolean }
+    | { phase: "ready"; pending: boolean; threadId: string | undefined; agentId: string | undefined }
     | {
         phase: "recording";
+        threadId: string | undefined;
         tabId: string;
         agentId: string | undefined;
         startedAt: number;
@@ -739,12 +833,12 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     serverSupportsCapability(deps.props.server, BROWSER_TEACH_CAPABILITY) &&
     serverSupportsCapability(deps.props.server, BROWSER_USER_CONTROL_CAPABILITY);
 
-  async function openBrowserTeach() {
+  async function openBrowserTeach(threadId?: string) {
     if (!canTeachBrowserTask() || teach()) return;
     const tab = activeBrowserTab() ?? (await openBrowserAddress(BROWSER_NEW_TAB_URL, true));
     if (!tab || closingBrowserTabIds.has(tab.id)) return;
     deps.panels.reattachBrowserWindow();
-    setTeach({ phase: "ready", pending: false });
+    setTeach({ phase: "ready", pending: false, threadId, agentId: deps.props.agent?.id });
   }
 
   function closeBrowserTeach() {
@@ -757,12 +851,14 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     if (!tab || current?.phase !== "ready" || current.pending) return;
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
-    setTeach({ phase: "ready", pending: true });
+    const threadId = current.agentId === agentId ? current.threadId : undefined;
+    setTeach({ phase: "ready", pending: true, threadId, agentId });
     try {
       await conversationRuntime(deps.props).browser.startTeach(tab.id);
       takenBrowserTabIds.add(tab.id);
       setTeach({
         phase: "recording",
+        threadId,
         tabId: tab.id,
         agentId,
         startedAt: Date.now(),
@@ -770,16 +866,18 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
         pending: false,
       });
     } catch (error) {
-      setTeach({ phase: "ready", pending: false });
+      setTeach({ phase: "ready", pending: false, threadId, agentId });
       const text = currentText();
       deps.setComposerError(text.errorMessage(error, text.t("browser.error.teachStart")), target, error);
     }
   }
 
-  async function stopBrowserTeach(save: boolean): Promise<BrowserTeachStep[] | undefined> {
+  async function stopBrowserTeach(
+    save: boolean,
+  ): Promise<{ steps: BrowserTeachStep[]; threadId: string | undefined } | undefined> {
     const current = teach();
     if (current?.phase !== "recording" || current.pending) return undefined;
-    const { tabId } = current;
+    const { tabId, threadId } = current;
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     setTeach({ ...current, pending: true });
@@ -789,7 +887,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       setTeach(null);
       if (!save) return undefined;
       deps.panels.setActiveRightPanel("none");
-      if (steps.length > 1) return steps;
+      if (steps.length > 1) return { steps, threadId };
       toast(currentText().t("browser.error.teachEmpty"));
       return undefined;
     } catch (error) {
@@ -830,7 +928,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       blockedTakeover: blockedTakeoverSignIn,
       needsDesktopForTakeover: takeoverNeedsDesktopSignIn,
       reopen: openLocalSignInWindow,
-      finish: () => finishLocalSignIn(),
+      finish: finishLocalSignIn,
       cancel: cancelLocalSignIn,
     },
     activeBrowserControl,
@@ -845,8 +943,14 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     browserTabOwner,
     reloadBrowserTab,
     stopBrowserTab,
+    answerBrowserPermission,
+    permissionAnswerPending,
+    answerBrowserHttpSignIn,
     navigateBrowserTab,
     takeBrowserControl,
     releaseBrowserControl,
+    changeBrowserElementNotes,
+    takeBrowserElementNotes,
+    startedBrowserElementPickers,
   };
 }

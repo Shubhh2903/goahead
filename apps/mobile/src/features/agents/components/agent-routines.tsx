@@ -1,21 +1,26 @@
 import type { RoutineSchedule } from "@openbot/contracts/ipc";
 import { routineOnceInstant } from "@openbot/team-client/routine-schedule";
-import { routineScheduleToDraft } from "@openbot/team-client/routine-schedule-draft";
+import {
+  ROUTINE_EVERY_DAY,
+  routineScheduleToDraft,
+  sameRoutineDays,
+} from "@openbot/team-client/routine-schedule-draft";
 import { type QueryKey, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
-import AlarmClock from "lucide-react-native/icons/alarm-clock";
-import CircleCheck from "lucide-react-native/icons/circle-check";
-import Webhook from "lucide-react-native/icons/webhook";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
+import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { type MobileAgent, useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
 import { type MobileText, useText } from "@/shared/lib/text";
+import { AlarmClock, CircleCheck, Webhook } from "@/shared/ui/icons";
 import { isWebhookRoutine, type RoutineRecord, saveRoutineActive } from "./agent-record-editor";
 import { RoutineActiveSwitch } from "./routine-active-switch";
+import { routineEndText, routineEndTimePassed } from "./routine-end-time";
+import { routineDaysText } from "./routine-schedule-fields";
 import { TRIGGER_TEXT } from "./routine-trigger-picker";
 
 export function AgentRoutines({
@@ -31,12 +36,10 @@ export function AgentRoutines({
   const workspace = useMobileWorkspaceActions();
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const [error, setError] = useState<string | null>(null);
 
   function setActive(routine: RoutineRecord, active: boolean) {
     if (pending.has(routine.id)) return;
     void haptics.selection();
-    setError(null);
     setPending((current) => new Map(current).set(routine.id, active));
     saveRoutineActive(workspace, { kind: "agent", id: agent.id }, agent.serverId, routine, active)
       .then(() => {
@@ -44,8 +47,12 @@ export function AgentRoutines({
         return queryClient.invalidateQueries({ queryKey });
       })
       .catch((cause: unknown) => {
-        void haptics.notification("error");
-        setError(errorMessage(cause, t("mobile.agent.record.saveFailed")));
+        showFailureAlert(
+          cause,
+          "routine",
+          t("mobile.agent.record.changeFailedTitle"),
+          errorMessage(cause, t("mobile.agent.record.saveFailed")),
+        );
       })
       .finally(() =>
         setPending((current) => {
@@ -73,11 +80,6 @@ export function AgentRoutines({
           }
         />
       ))}
-      {error ? (
-        <Typography.Paragraph accessibilityRole="alert" className="px-4 text-danger-text">
-          {error}
-        </Typography.Paragraph>
-      ) : null}
       <SettingsSection>
         {!routines.length ? (
           <SettingsRow>
@@ -117,8 +119,11 @@ function RoutineCard({
   const text = useText();
   const [success, muted] = useCSSVariable(["--openbot-success-text", "--openbot-text-grouped-secondary"]);
   const completed = routineCompleted(routine);
+  const endPassed = routineEndTimePassed(routine);
   const Icon = completed ? CircleCheck : isWebhookRoutine(routine) ? Webhook : AlarmClock;
-  const summary = routineSummary(routine, completed, text);
+  const summary = [routineSummary(routine, completed, text), routineEndText(routine, text)]
+    .filter((part) => part !== null)
+    .join(" · ");
   return (
     <SettingsSection>
       <View className="flex-row items-center gap-3 pr-4">
@@ -132,18 +137,23 @@ function RoutineCard({
             onPress();
           }}
         >
-          <Icon size={20} color={String(active ? success : muted)} strokeWidth={1.75} />
+          <Icon size={20} color={String(active ? success : muted)} />
           <View className="min-w-0 flex-1 gap-1">
             <Typography.Paragraph numberOfLines={1}>{routine.name}</Typography.Paragraph>
             <Typography.Paragraph type="body-xs" numberOfLines={2} className="text-grouped-secondary">
               {summary}
             </Typography.Paragraph>
+            {endPassed ? (
+              <Typography.Paragraph type="body-xs" numberOfLines={2} className="text-grouped-secondary">
+                {text.t("mobile.agent.record.endTime.resumeHint")}
+              </Typography.Paragraph>
+            ) : null}
           </View>
         </Pressable>
         <RoutineActiveSwitch
           label={routine.name}
           value={active}
-          disabled={busy || completed}
+          disabled={busy || completed || endPassed}
           onValueChange={onActiveChange}
         />
       </View>
@@ -161,14 +171,19 @@ function routineCompleted(routine: RoutineRecord): boolean {
   return Date.parse(routine.updatedAt) >= routineOnceInstant(schedule, routine.timezone).getTime();
 }
 
-function routineSummary(routine: RoutineRecord, completed: boolean, { t, format }: MobileText): string {
+function routineSummary(routine: RoutineRecord, completed: boolean, text: MobileText): string {
+  const { t, format } = text;
   const schedule = routineSchedule(routine);
   if (!schedule) return t(TRIGGER_TEXT.webhook.title);
   const clock = (time: string) => {
     const [hour = 0, minute = 0] = time.split(":").map(Number);
     return format.date(Date.UTC(2000, 0, 1, hour, minute), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
   };
-  const parts = [t(TRIGGER_TEXT[routineScheduleToDraft(schedule).kind].title)];
+  const draft = routineScheduleToDraft(schedule);
+  const someDays =
+    "days" in draft && !sameRoutineDays(draft.days, ROUTINE_EVERY_DAY) ? routineDaysText(draft.days, text) : null;
+  const parts = [draft.kind === "daily" && someDays ? someDays : t(TRIGGER_TEXT[draft.kind].title)];
+  if (draft.kind === "hourly" && someDays) parts.push(someDays);
   if (schedule.kind === "once") {
     const [year = 0, month = 1, day = 1] = schedule.date.split("-").map(Number);
     parts.push(
@@ -177,8 +192,8 @@ function routineSummary(routine: RoutineRecord, completed: boolean, { t, format 
     );
   } else if (schedule.kind === "weekly") {
     parts.push(format.date(new Date(2024, 0, 7 + schedule.weekday), { weekday: "long" }), clock(schedule.time));
-  } else if (schedule.kind === "daily" || schedule.kind === "weekdays" || schedule.kind === "monthly") {
-    parts.push(clock(schedule.time));
+  } else if (draft.kind === "daily" || draft.kind === "monthly") {
+    parts.push(clock(draft.time));
   }
   if (completed) parts.unshift(t("mobile.server.routines.status.completed"));
   return parts.join(" · ");

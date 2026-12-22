@@ -64,8 +64,6 @@ export const messages = {
   "mobile.marketplace.facts.accessNone": "Geen inlog",
   "mobile.marketplace.facts.accessMac": "Alleen Mac",
   "mobile.marketplace.permission.admin": "Alleen eigenaren en beheerders kunnen installeren uit de marktplaats.",
-  "mobile.marketplace.permission.unavailable":
-    "Deze server is offline, of de OpenBot-versie is hiervoor te oud. Werk GoAhead bij op de computer waarop de server draait.",
   "mobile.marketplace.error.agentUnsupported":
     "Werk GoAhead bij op de server om agents uit de marktplaats toe te voegen.",
   "mobile.marketplace.error.agentUpdateUnsupported":
@@ -123,8 +121,6 @@ export const messages = {
     "Voor deze app moet je inloggen in een browser. Werk GoAhead bij op de server, of verbind de app op de computer.",
   "mobile.marketplace.app.waiting": "Wachten op de inlogpagina…",
   "mobile.marketplace.app.openAgain": "Open de inlogpagina opnieuw",
-  "mobile.marketplace.app.pasteHint":
-    "Aan het eind opent de pagina een adres dat niet laadt. Kopieer dat adres en plak het hieronder.",
   "mobile.marketplace.app.pasteLabel": "Adres na het inloggen",
   "mobile.marketplace.app.pasteInvalid": "Dit adres is niet het einde van deze inlog.",
   "mobile.marketplace.app.finishSignIn": "Rond inloggen af",

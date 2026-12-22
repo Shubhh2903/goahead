@@ -15,6 +15,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "../../database/database-rows";
+import { withTransaction } from "../../database/sqlite-transaction";
 import type { OpenBotDatabase } from "../../openbot-database";
 import type { HistoryConversation, HistoryMessage, HistoryReaction, InboxFile } from "../messaging-types";
 
@@ -514,18 +515,8 @@ export class SlackCacheStore {
     });
   }
 
-  /** Runs `write` in a transaction, only when no caller holds one already: a nested BEGIN fails. */
   #write(write: () => void): void {
-    const db = this.#database.connection;
-    const own = !db.isTransaction;
-    if (own) db.exec("BEGIN IMMEDIATE");
-    try {
-      write();
-      if (own) db.exec("COMMIT");
-    } catch (error) {
-      if (own && db.isTransaction) db.exec("ROLLBACK");
-      throw error;
-    }
+    withTransaction(this.#database.connection, write);
   }
 
   #rangeState(connectionId: string, channelId: string): RangeState | null {

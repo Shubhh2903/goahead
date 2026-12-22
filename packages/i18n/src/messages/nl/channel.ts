@@ -7,7 +7,6 @@ export const messages = {
   "channel.activity.status": "{sentence}: {label}",
   "channel.stoppedTask.label": "Gestopte taak van {name}",
   "channel.stoppedTask.reassignLabel": "Gestopte taak van {name} opnieuw toewijzen",
-  "channel.stoppedTask.reassign": "Opnieuw toewijzen",
   "channel.stoppedTask.cancel": "Taak annuleren",
   "channel.stoppedTask.assignmentLoop":
     "{names} gaven deze taak te vaak aan elkaar door. De taak is gestopt om een lus te voorkomen.",

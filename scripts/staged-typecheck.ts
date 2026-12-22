@@ -10,7 +10,7 @@ const SELECTS_ALL = /^(tsconfig[^/]*\.json|package\.json|bun\.lock)$/;
 
 const RELATIVE_IMPORTS: Record<string, string[]> = {
   "typecheck:node": ["apps/mobile/src", "apps/auth-api/src"],
-  "typecheck:api": ["apps/site-router/src"],
+  "typecheck:api": ["apps/site-router/src", "apps/landing", "apps/web"],
   "typecheck:renderer": ["src/preload/clipboard-files.ts"],
   "typecheck:storybook": ["src/renderer/src"],
 };

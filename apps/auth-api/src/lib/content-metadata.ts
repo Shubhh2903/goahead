@@ -9,7 +9,7 @@ import {
   collectionFeedUrl,
   collectionIndexUrl,
 } from "./content-collection";
-import { PLUGIN_PAGE_SOCIAL_IMAGE, pluginUrl, type SitePlugin } from "./plugins";
+import { pluginUrl, type SitePlugin } from "./plugins";
 import {
   OPENBOT_LOGO_URL,
   OPENBOT_SITE_TITLE,
@@ -18,6 +18,7 @@ import {
   OPENBOT_X_HANDLE,
   pageSocialImageMeta,
 } from "./site-metadata";
+import { pluginSocialImage } from "./social-cards";
 
 const OG_IMAGE_WIDTH = 1200;
 const OG_IMAGE_HEIGHT = 630;
@@ -210,9 +211,9 @@ function collectionStructuredData(collection: ContentCollection, siteUrl: string
 
 export function pluginHead(plugin: SitePlugin, siteUrl: string) {
   const url = pluginUrl(plugin.slug, siteUrl);
-  const title = `${plugin.name} MCP Plugin for AI Agents — GoAhead`;
+  const title = `${plugin.name} MCP Server and Connector for AI Agents — GoAhead`;
   const description = searchDescription(plugin.description);
-  const image = pageSocialImageMeta(PLUGIN_PAGE_SOCIAL_IMAGE, siteUrl);
+  const image = pageSocialImageMeta(pluginSocialImage(plugin), siteUrl);
 
   return {
     meta: [

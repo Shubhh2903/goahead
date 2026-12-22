@@ -7,7 +7,6 @@ export const messages = {
   "channel.activity.status": "{sentence}：{label}",
   "channel.stoppedTask.label": "{name} 的任务已停止",
   "channel.stoppedTask.reassignLabel": "重新分配 {name} 被停止的任务",
-  "channel.stoppedTask.reassign": "重新分配",
   "channel.stoppedTask.cancel": "取消任务",
   "channel.stoppedTask.assignmentLoop": "{names} 互相传递这个任务的次数过多。为防止循环，任务已停止。",
   "channel.stoppedTask.assignmentLoopMembers": "成员互相传递这个任务的次数过多。为防止循环，任务已停止。",

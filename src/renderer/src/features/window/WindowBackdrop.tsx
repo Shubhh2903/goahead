@@ -25,7 +25,7 @@ function dataUrl(backdrop: SavedBackdrop): Promise<string> {
   });
 }
 
-export function WindowBackdrop(props: { pages?: "desktop" | "srcdoc" }) {
+export function WindowBackdrop(props: { pages?: "desktop" | "srcdoc"; remoteContent?: boolean | undefined }) {
   const choice = useChatBackdrop();
   /* The backdrop GoAhead v0.40/v0.41 saved in main shows until a backdrop is chosen here. */
   const legacy = useChatBackdropState();
@@ -158,9 +158,15 @@ export function WindowBackdrop(props: { pages?: "desktop" | "srcdoc" }) {
       fallback={
         <Show
           when={custom()}
-          fallback={<Show when={legacyUpload()}>{(source) => <CustomBackdrop source={source()} title="" />}</Show>}
+          fallback={
+            <Show when={legacyUpload()}>
+              {(source) => <CustomBackdrop source={source()} title="" remoteContent={props.remoteContent} />}
+            </Show>
+          }
         >
-          {(current) => <CustomBackdrop source={current().source} title={current().name} />}
+          {(current) => (
+            <CustomBackdrop source={current().source} title={current().name} remoteContent={props.remoteContent} />
+          )}
         </Show>
       }
     >

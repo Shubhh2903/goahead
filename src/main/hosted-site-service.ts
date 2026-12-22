@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open, readdir, readFile, realpath } from "node:fs/promises";
-import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { extname, isAbsolute, join, relative, resolve } from "node:path";
+import { DASHBOARD_ARTIFACT_DESCRIPTION } from "@openbot/contracts/artifact-links";
 import {
   checkHostedSitePath,
   HOSTED_SITE_ACCOUNT_LIMIT,
@@ -28,6 +29,7 @@ import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Result, Schema } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
 import { isMissingFileError } from "../backend/file-errors";
+import { isPathInside } from "../backend/path-containment";
 import type { CentralAuthOperationError } from "./central-auth-effects";
 
 const PATH_PROBLEM_KEYS = {
@@ -87,6 +89,8 @@ export class HostedSiteDesktopService {
   constructor(
     private readonly auth: HostedSiteAuthClient,
     private readonly serverCredential: () => HostedSiteServerCredential | null = () => null,
+    private readonly onSiteDetached: (siteId: string) => Effect.Effect<void, { readonly cause: unknown }> = () =>
+      Effect.void,
   ) {}
 
   list(): Effect.Effect<HostedSiteList, HostedSiteFailure> {
@@ -122,7 +126,9 @@ export class HostedSiteDesktopService {
     input: ReplaceHostedSiteInput,
     allowedRoots?: readonly string[],
   ): Effect.Effect<HostedSiteSummary, HostedSiteFailure> {
-    return this.upload(input, input.siteId, allowedRoots);
+    const upload = this.upload(input, input.siteId, allowedRoots);
+    if (input.description === DASHBOARD_ARTIFACT_DESCRIPTION) return upload;
+    return upload.pipe(Effect.tap(() => this.onSiteDetached(input.siteId).pipe(toHostedSiteFailure)));
   }
 
   delete(siteId: string): Effect.Effect<void, HostedSiteFailure> {
@@ -192,7 +198,10 @@ export class HostedSiteDesktopService {
         { method: "DELETE", headers: { "Idempotency-Key": key, ...headers } },
         decodeDeleteResult,
       )
-      .pipe(toHostedSiteFailure);
+      .pipe(
+        Effect.tap(() => this.onSiteDetached(siteId)),
+        toHostedSiteFailure,
+      );
   }
 
   private readonly upload = Effect.fn("HostedSite.upload")(function* (
@@ -357,7 +366,7 @@ const prepareSite = Effect.fn("HostedSite.prepare")(function* (
     const roots = yield* Effect.forEach(allowedRoots, (candidate) => siteIO(() => realpath(resolve(candidate))), {
       concurrency: "unbounded",
     });
-    if (!roots.some((candidate) => isInside(candidate, root))) {
+    if (!roots.some((candidate) => isPathInside(candidate, root))) {
       return yield* new HostedSiteFailure({ cause: new Error(sourceText("error.site.outsideWorkspace")) });
     }
   }
@@ -423,7 +432,7 @@ const staticAstroOutput = Effect.fn("HostedSite.staticAstroOutput")(function* (
   if (stats.isSymbolicLink() || !stats.isDirectory())
     return yield* new HostedSiteFailure({ cause: new Error(sourceText("error.site.astroDistNotDirectory")) });
   const canonicalOutput = yield* siteIO(() => realpath(output));
-  if (!isInside(root, canonicalOutput))
+  if (!isPathInside(root, canonicalOutput))
     return yield* new HostedSiteFailure({ cause: new Error(sourceText("error.site.astroDistOutside")) });
   return canonicalOutput;
 });
@@ -436,7 +445,7 @@ const collectFiles = Effect.fn("HostedSite.collectFiles")(function* (
   function visit(directory: string): Effect.Effect<void, HostedSiteFailure> {
     return Effect.gen(function* () {
       const canonicalDirectory = yield* siteIO(() => realpath(directory));
-      if (!isInside(root, canonicalDirectory))
+      if (!isPathInside(root, canonicalDirectory))
         return yield* new HostedSiteFailure({ cause: new Error(sourceText("error.site.directoryOutsideRoot")) });
       const entries = yield* siteIO(() => readdir(directory, { withFileTypes: true }));
       entries.sort((left, right) => left.name.localeCompare(right.name));
@@ -475,7 +484,7 @@ const collectFiles = Effect.fn("HostedSite.collectFiles")(function* (
             Effect.gen(function* () {
               const openedStats = yield* siteIO(() => handle.stat());
               const canonicalFile = yield* siteIO(() => realpath(absolute));
-              if (!openedStats.isFile() || !isInside(root, canonicalFile) || canonicalFile !== absolute) {
+              if (!openedStats.isFile() || !isPathInside(root, canonicalFile) || canonicalFile !== absolute) {
                 return yield* new HostedSiteFailure({
                   cause: new Error(sourceText("error.site.fileOutsideRoot", { path })),
                 });
@@ -591,11 +600,6 @@ function arrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   return copy.buffer;
-}
-
-function isInside(root: string, target: string): boolean {
-  const path = relative(root, target);
-  return path === "" || (path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path));
 }
 
 const firstExisting = Effect.fn("HostedSite.firstExisting")(function* (

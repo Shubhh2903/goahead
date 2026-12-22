@@ -1,7 +1,10 @@
-import { Typography } from "heroui-native";
-import Check from "lucide-react-native/icons/check";
+import { router } from "expo-router";
+import { Skeleton, Spinner, Typography } from "heroui-native";
+import { useThemeColor } from "heroui-native/hooks";
 import { useEffect, useState } from "react";
-import { useCSSVariable } from "uniwind";
+import { Alert, AppState, Linking, Pressable, View } from "react-native";
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import { useCSSVariable, useUniwind } from "uniwind";
 import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import {
@@ -10,23 +13,46 @@ import {
   SettingsRow,
   SettingsSection,
 } from "@/features/settings/components/settings-content";
+import { SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
+import { useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
+import {
+  ArrowRightLeft,
+  AudioWaveform,
+  List,
+  MessageSquareText,
+  Send,
+  Smartphone,
+  Sparkles,
+  Zap,
+} from "@/shared/ui/icons";
+import { assistant } from "../assistant-native";
 import { loadShortcutAgent, saveShortcutAgent, useShortcutAgent } from "../model/shortcut-agent";
-import type { ShortcutTarget } from "../model/shortcut-target";
 import { shortcutsSupported } from "../shortcuts-native";
+
+const HERO_PICTURE = 116;
+const HERO_INSET = Math.round(HERO_PICTURE * 0.14);
+const BADGE_SIZE = 36;
+const BADGE_CENTER = HERO_PICTURE / 2 + (HERO_PICTURE / 2 - HERO_INSET) * 0.72;
+const BADGE_OFFSET = Math.round(HERO_PICTURE - BADGE_CENTER - BADGE_SIZE / 2);
+const ICON_SIZE = 20;
+
+function useChosenAgent() {
+  const target = useShortcutAgent((state) => state.target);
+  const agent = useMobileWorkspaceSelector((current) =>
+    target ? current.agents.find((agent) => agent.serverId === target.serverId && agent.id === target.agentId) : null,
+  );
+  const server = useMobileWorkspaceSelector((current) =>
+    agent ? current.servers.find((server) => server.id === agent.serverId) : null,
+  );
+  return { target, agent: agent ?? null, serverName: server?.name ?? null };
+}
 
 export function ShortcutsSettingsScreen() {
   const { t } = useText();
   const { session } = useMobileSession();
-  const servers = useMobileWorkspaceSelector((current) => current.servers);
-  const agents = useMobileWorkspaceSelector((current) => current.agents);
-  const target = useShortcutAgent((state) => state.target);
-  const ready = useShortcutAgent((state) => state.account !== null);
-  const saving = useShortcutAgent((state) => state.saving);
-  const accent = String(useCSSVariable("--openbot-accent"));
-  const [error, setError] = useState<string | null>(null);
   const apiUrl = session?.apiUrl;
   const userId = session?.user.id;
 
@@ -34,7 +60,7 @@ export function ShortcutsSettingsScreen() {
     if (apiUrl && userId) void loadShortcutAgent(apiUrl, userId);
   }, [apiUrl, userId]);
 
-  if (!shortcutsSupported) {
+  if (!shortcutsSupported && !assistant) {
     return (
       <SettingsContent>
         <SettingsNote>{t("mobile.settings.shortcuts.unsupported")}</SettingsNote>
@@ -42,68 +68,316 @@ export function ShortcutsSettingsScreen() {
     );
   }
 
-  const choose = (next: ShortcutTarget | null) => {
-    if (!apiUrl || !userId) return;
-    if (next?.serverId === target?.serverId && next?.agentId === target?.agentId) return;
-    setError(null);
-    void haptics.selection();
-    void saveShortcutAgent(apiUrl, userId, next).catch(() => {
-      setError(t("mobile.settings.saveFailed"));
-      void haptics.notification("error");
-    });
-  };
-  const mark = <Check size={18} color={accent} strokeWidth={2} />;
-  const groups = servers
-    .map((server) => ({ server, agents: agents.filter((agent) => agent.serverId === server.id) }))
-    .filter((group) => group.agents.length > 0);
-  const footer = error ?? t("mobile.settings.shortcuts.footer");
-
   return (
     <SettingsContent>
-      <SettingsSection title={t("mobile.settings.shortcuts.agent")} footer={groups.length === 0 ? footer : undefined}>
+      <AgentHero />
+      {assistant ? <AssistantSettings device={assistant} /> : <ShortcutPlaces />}
+      {shortcutsSupported ? <ShortcutList /> : null}
+    </SettingsContent>
+  );
+}
+
+function AssistantSettings({ device }: { device: NonNullable<typeof assistant> }) {
+  const { t } = useText();
+  const { theme } = useUniwind();
+  const { session } = useMobileSession();
+  const { agent, target } = useChosenAgent();
+  const saving = useShortcutAgent((state) => state.saving);
+  const failed = useShortcutAgent((state) => state.failed);
+  const [status, setStatus] = useState(() => device.status());
+  const [preferences, setPreferences] = useState(() => device.preferences?.());
+  const selected = status !== "other";
+  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") setStatus(device.status());
+    });
+    return () => subscription.remove();
+  }, [device]);
+
+  async function openSettings() {
+    if (!(await device.openSettings().catch(() => false))) Alert.alert(t("mobile.settings.assistant.choose"));
+  }
+
+  return (
+    <>
+      <SettingsSection footer={selected ? undefined : t("mobile.settings.assistant.choose")}>
         <SettingsRow
-          checked={target === null}
-          disclosure={false}
-          disabled={!ready || saving}
-          trailing={target === null ? mark : null}
-          onPress={() => choose(null)}
+          leading={<Smartphone size={ICON_SIZE} color={muted} />}
+          onPress={() => void openSettings()}
+          supportingText={selected ? t("mobile.settings.assistant.selected") : undefined}
         >
-          <Typography.Paragraph>{t("mobile.settings.shortcuts.none")}</Typography.Paragraph>
+          <Typography.Paragraph>
+            {selected ? t("mobile.settings.notifications.openSettingsAndroid") : t("mobile.settings.assistant.set")}
+          </Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
-      {groups.map((group, index) => (
+      {preferences && status === "active" ? (
         <SettingsSection
-          key={group.server.id}
-          title={group.server.name}
-          footer={index === groups.length - 1 ? footer : undefined}
+          footer={t(preferences.panel ? "mobile.settings.assistant.screenDetail" : "mobile.settings.assistant.direct")}
         >
-          {group.agents.map((agent) => {
-            const chosen = target?.serverId === agent.serverId && target.agentId === agent.id;
-            return (
-              <SettingsRow
-                key={agent.id}
-                checked={chosen}
-                disclosure={false}
-                disabled={!ready || saving}
-                leading={
-                  <BloubAvatarThumbnail
-                    agentId={agent.id}
-                    serverId={agent.serverId}
-                    hue={agent.avatarHue}
-                    color={agent.avatarColor}
-                    seed={agent.avatarSeed}
-                    size={32}
-                  />
-                }
-                trailing={chosen ? mark : null}
-                onPress={() => choose({ serverId: agent.serverId, agentId: agent.id })}
-              >
-                <Typography.Paragraph>{agent.name}</Typography.Paragraph>
-              </SettingsRow>
-            );
-          })}
+          <SettingsRow>
+            <SettingsSwitch
+              label={t("mobile.settings.assistant.panel")}
+              dark={theme === "dark"}
+              disabled={false}
+              value={preferences.panel}
+              onValueChange={(panel) => {
+                device.configure(panel, false);
+                setPreferences(device.preferences());
+              }}
+            />
+          </SettingsRow>
+          {preferences.panel ? (
+            <SettingsRow>
+              <SettingsSwitch
+                label={t("mobile.settings.assistant.screen")}
+                dark={theme === "dark"}
+                disabled={false}
+                value={preferences.screenshot}
+                onValueChange={(screen) => {
+                  device.configure(true, screen);
+                  setPreferences(device.preferences());
+                }}
+              />
+            </SettingsRow>
+          ) : null}
         </SettingsSection>
+      ) : null}
+      <SettingsSection
+        footer={
+          failed
+            ? t("mobile.settings.saveFailed")
+            : status === "selected"
+              ? t("mobile.settings.assistant.chatOnly")
+              : t("mobile.settings.assistant.detail")
+        }
+      >
+        <SettingsRow>
+          <SettingsSwitch
+            label={t("mobile.settings.assistant.voice")}
+            dark={theme === "dark"}
+            disabled={saving || !agent || status !== "active"}
+            value={Boolean(agent && target?.startVoice && status === "active")}
+            onValueChange={(startVoice) => {
+              if (session && target)
+                void saveShortcutAgent(session.apiUrl, session.user.id, { ...target, startVoice }).catch(() =>
+                  haptics.notification("error"),
+                );
+            }}
+          />
+        </SettingsRow>
+        <VoiceSettingsRow />
+      </SettingsSection>
+    </>
+  );
+}
+
+function VoiceSettingsRow() {
+  const { t } = useText();
+  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  return (
+    <SettingsRow
+      leading={<AudioWaveform size={ICON_SIZE} color={muted} />}
+      onPress={() => router.push("/settings/voice")}
+    >
+      <Typography.Paragraph>{t("mobile.settings.voice.title")}</Typography.Paragraph>
+    </SettingsRow>
+  );
+}
+
+function AgentHero() {
+  const { t } = useText();
+  const reduced = useReducedMotion();
+  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const ready = useShortcutAgent((state) => state.account !== null);
+  const saving = useShortcutAgent((state) => state.saving);
+  const hasAgents = useMobileWorkspaceSelector((current) => current.agents.length > 0);
+  const { target, agent, serverName } = useChosenAgent();
+  const pressed = useSharedValue(0);
+  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - pressed.get() * 0.05 }] }));
+
+  if (!ready) {
+    return (
+      <View className="items-center gap-3">
+        <Skeleton
+          className="rounded-full"
+          style={{ width: HERO_PICTURE - HERO_INSET * 2, height: HERO_PICTURE - HERO_INSET * 2 }}
+        />
+        <Skeleton className="h-6 w-32 rounded-full" />
+        <Skeleton className="h-4 w-24 rounded-full" />
+      </View>
+    );
+  }
+
+  const title = agent
+    ? agent.name
+    : !hasAgents
+      ? t("mobile.settings.shortcuts.card.noAgents")
+      : target
+        ? t("mobile.settings.shortcuts.unavailable")
+        : t("mobile.settings.shortcuts.none");
+  const detail = agent
+    ? serverName
+    : hasAgents
+      ? assistant
+        ? t("mobile.settings.shortcuts.card.noAgent.action")
+        : t("mobile.settings.shortcuts.chooseAgent")
+      : null;
+  const key = agent ? `${agent.serverId}/${agent.id}` : target ? "unavailable" : "none";
+  const picture = agent ? (
+    <BloubAvatarThumbnail
+      agentId={agent.id}
+      serverId={agent.serverId}
+      hue={agent.avatarHue}
+      color={agent.avatarColor}
+      seed={agent.avatarSeed}
+      size={HERO_PICTURE}
+    />
+  ) : (
+    <View style={{ width: HERO_PICTURE, height: HERO_PICTURE }} className="items-center justify-center">
+      <View
+        className="items-center justify-center rounded-full bg-grouped"
+        style={{ width: HERO_PICTURE - HERO_INSET * 2, height: HERO_PICTURE - HERO_INSET * 2 }}
+      >
+        <AudioWaveform size={32} color={muted} />
+      </View>
+    </View>
+  );
+
+  return (
+    <Pressable
+      className="items-center gap-1 px-6"
+      accessibilityRole="button"
+      accessibilityLabel={[t("mobile.settings.shortcuts.changeAgent"), title, serverName].filter(Boolean).join(", ")}
+      accessibilityState={{ disabled: !hasAgents || saving, busy: saving }}
+      disabled={!hasAgents || saving}
+      onPressIn={() => pressed.set(withSpring(1, { damping: 22, stiffness: 420 }))}
+      onPressOut={() => pressed.set(withSpring(0, { damping: 18, stiffness: 300 }))}
+      onPress={() => {
+        void haptics.impact("soft");
+        router.push("/settings/shortcut-agent");
+      }}
+    >
+      <Animated.View style={[pressStyle, { marginTop: -HERO_INSET - 8, marginBottom: -HERO_INSET + 4 }]}>
+        <Animated.View
+          key={key}
+          entering={reduced ? undefined : FadeIn.duration(260)}
+          exiting={reduced ? undefined : FadeOut.duration(120)}
+        >
+          {picture}
+        </Animated.View>
+        {hasAgents ? <SwitchBadge saving={saving} /> : null}
+      </Animated.View>
+      <Animated.View
+        key={key}
+        entering={reduced ? undefined : FadeIn.duration(260)}
+        className="items-center gap-1"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Typography type="h2" numberOfLines={2} className="text-center font-semibold tracking-tight">
+          {title}
+        </Typography>
+        {detail ? (
+          <Typography type="body-sm" numberOfLines={2} className="text-center text-grouped-secondary">
+            {detail}
+          </Typography>
+        ) : null}
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+function SwitchBadge({ saving }: { saving: boolean }) {
+  const ink = String(useThemeColor("foreground"));
+  return (
+    <View
+      pointerEvents="none"
+      className="items-center justify-center rounded-full border-[3px] border-sheet bg-grouped"
+      style={{ position: "absolute", right: BADGE_OFFSET, bottom: BADGE_OFFSET, width: BADGE_SIZE, height: BADGE_SIZE }}
+    >
+      {saving ? <Spinner size="sm" color={ink} /> : <ArrowRightLeft size={16} color={ink} />}
+    </View>
+  );
+}
+
+function ShortcutList() {
+  const { t } = useText();
+  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const failed = useShortcutAgent((state) => state.failed);
+  const { agent } = useChosenAgent();
+  const name = agent?.name;
+  const rows = [
+    {
+      title: t("mobile.settings.shortcuts.talk.title"),
+      detail: name
+        ? t("mobile.settings.shortcuts.talk.detail", { name })
+        : t("mobile.settings.shortcuts.talk.detailAny"),
+      Icon: AudioWaveform,
+    },
+    {
+      title: t("mobile.settings.shortcuts.message.title"),
+      detail: name
+        ? t("mobile.settings.shortcuts.message.detail", { name })
+        : t("mobile.settings.shortcuts.message.detailAny"),
+      Icon: Send,
+    },
+    {
+      title: t("mobile.settings.shortcuts.open.title"),
+      detail: name
+        ? t("mobile.settings.shortcuts.open.detail", { name })
+        : t("mobile.settings.shortcuts.open.detailAny"),
+      Icon: MessageSquareText,
+    },
+    {
+      title: t("mobile.settings.shortcuts.list.title"),
+      detail: t("mobile.settings.shortcuts.list.detail"),
+      Icon: List,
+    },
+  ];
+  return (
+    <SettingsSection
+      title={t("mobile.settings.shortcuts.title")}
+      footer={failed ? t("mobile.settings.saveFailed") : undefined}
+    >
+      {rows.map(({ title, detail, Icon }) => (
+        <SettingsRow key={title} leading={<Icon size={ICON_SIZE} color={muted} />} supportingText={detail}>
+          <Typography.Paragraph>{title}</Typography.Paragraph>
+        </SettingsRow>
       ))}
-    </SettingsContent>
+    </SettingsSection>
+  );
+}
+
+function ShortcutPlaces() {
+  const { t } = useText();
+  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  return (
+    <SettingsSection title={t("mobile.settings.shortcuts.useWith")}>
+      <SettingsRow
+        leading={<Sparkles size={ICON_SIZE} color={muted} />}
+        supportingText={t("mobile.settings.shortcuts.siri.detail")}
+      >
+        <Typography.Paragraph>{t("mobile.settings.shortcuts.siri.title")}</Typography.Paragraph>
+      </SettingsRow>
+      <SettingsRow
+        leading={<Smartphone size={ICON_SIZE} color={muted} />}
+        supportingText={t("mobile.settings.shortcuts.actionButton.detail")}
+      >
+        <Typography.Paragraph>{t("mobile.settings.shortcuts.actionButton.title")}</Typography.Paragraph>
+      </SettingsRow>
+      <SettingsRow
+        leading={<Zap size={ICON_SIZE} color={muted} />}
+        supportingText={t("mobile.settings.shortcuts.app.detail")}
+        onPress={() =>
+          void Linking.openURL("shortcuts://").catch(() => Alert.alert(t("mobile.settings.about.openFailed")))
+        }
+      >
+        <Typography.Paragraph>{t("mobile.settings.shortcuts.app.title")}</Typography.Paragraph>
+      </SettingsRow>
+      <VoiceSettingsRow />
+    </SettingsSection>
   );
 }

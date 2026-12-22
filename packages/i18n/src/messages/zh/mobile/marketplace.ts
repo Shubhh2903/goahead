@@ -64,8 +64,6 @@ export const messages = {
   "mobile.marketplace.facts.accessNone": "无需登录",
   "mobile.marketplace.facts.accessMac": "仅限 Mac",
   "mobile.marketplace.permission.admin": "只有所有者和管理员可以从市场安装。",
-  "mobile.marketplace.permission.unavailable":
-    "该服务器已离线，或其 GoAhead 版本过旧。请更新运行它的电脑上的 GoAhead。",
   "mobile.marketplace.error.agentUnsupported": "请更新服务器上的 GoAhead，才能从市场添加助手。",
   "mobile.marketplace.error.agentUpdateUnsupported": "请更新服务器上的 GoAhead，才能从市场更新助手。",
   "mobile.marketplace.error.signInUnsupported": "请更新服务器上的 GoAhead，才能在手机上登录应用。",
@@ -115,7 +113,6 @@ export const messages = {
     "该应用需要在浏览器中登录。请更新服务器上的 GoAhead，或在电脑上连接该应用。",
   "mobile.marketplace.app.waiting": "正在等待登录页面…",
   "mobile.marketplace.app.openAgain": "重新打开登录页面",
-  "mobile.marketplace.app.pasteHint": "最后，页面会打开一个无法加载的地址。请复制该地址并粘贴到下方。",
   "mobile.marketplace.app.pasteLabel": "登录后的地址",
   "mobile.marketplace.app.pasteInvalid": "该地址不是本次登录的结束地址。",
   "mobile.marketplace.app.finishSignIn": "完成登录",

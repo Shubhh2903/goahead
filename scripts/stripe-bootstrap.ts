@@ -65,6 +65,7 @@ export const BILLING_WEBHOOK_EVENTS = [
   "refund.failed",
   "charge.dispute.created",
   "charge.dispute.closed",
+  "customer.tax_id.updated",
 ] as const;
 
 const productSchema = z.object({ id: z.string(), active: z.boolean() });
@@ -553,7 +554,7 @@ async function defaultPortalConfiguration(stripe: StripeAdmin): Promise<string> 
     await stripe.request(
       "POST",
       "/v1/billing_portal/sessions",
-      new URLSearchParams({ customer: customer.id, return_url: "https://openbot.run" }),
+      new URLSearchParams({ customer: customer.id, return_url: "https://goahead.multicodegenius.com" }),
       z.object({ id: z.string() }),
     );
   } finally {

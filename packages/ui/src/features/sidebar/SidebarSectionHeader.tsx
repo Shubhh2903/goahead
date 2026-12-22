@@ -12,12 +12,11 @@ import {
   FolderInput,
   FolderOpen,
   FolderPlus,
-  Pencil,
   Trash2,
 } from "@openbot/ui";
 import { createMemo, For, Show } from "solid-js";
 import { useText } from "../../text";
-import { SidebarSectionEditor } from "./SidebarSectionEditor";
+import { SidebarSectionAction, SidebarSectionEditor } from "./SidebarSectionEditor";
 import { useSidebarScope } from "./sidebar-scope";
 
 export function SidebarSectionHeader(headerProps: { sectionId: string; name: string; depth?: number }) {
@@ -42,7 +41,6 @@ export function SidebarSectionHeader(headerProps: { sectionId: string; name: str
     sectionUnreadCount,
     sidebarClickIsSuppressed,
     startCreateSection,
-    startRenameSection,
     startSectionDragging,
     stopSidebarDragging,
     visibleSectionIds,
@@ -146,10 +144,7 @@ export function SidebarSectionHeader(headerProps: { sectionId: string; name: str
             <ContextMenu.Portal>
               <ContextMenu.Content class="agent-context-menu" aria-label={t("sidebar.section.actions")}>
                 <Show when={custom()}>
-                  <ContextMenu.Item onSelectAfterClose={() => startRenameSection(headerProps.sectionId)}>
-                    <Pencil class="agent-context-icon size-4" aria-hidden="true" />
-                    <span>{t("common.rename")}</span>
-                  </ContextMenu.Item>
+                  <SidebarSectionAction kind="rename" sectionId={headerProps.sectionId} />
                   <Show when={foldersSupported()}>
                     <ContextMenu.Item disabled={!canHoldFolder()} onSelectAfterClose={createInside}>
                       <FolderPlus class="agent-context-icon size-4" aria-hidden="true" />

@@ -1,4 +1,7 @@
 import {
+  decodeWorkflowSummary,
+  isOpenBotCreditBalance,
+  isWorkflowBuilderSession,
   isWorkflowDetail,
   isWorkflowFields,
   isWorkflowFileHostExport,
@@ -12,11 +15,14 @@ import {
   isWorkflowMediaPrice,
   isWorkflowMediaServiceAccount,
   isWorkflowMediaUnavailableModel,
+  isWorkflowQueueClearResult,
+  isWorkflowQueuePage,
   isWorkflowRunDetail,
   isWorkflowRunPage,
   isWorkflowSaveResult,
   isWorkflowStep,
   isWorkflowStepSource,
+  isWorkflowStopAllRunsResult,
   isWorkflowSummary,
   isWorkflowVersion,
   isWorkflowWebhookSecret,
@@ -99,13 +105,23 @@ const saveResult = onRecord((record) =>
   record.ok === false ? { ...record, conflict: detail(record.conflict) } : record,
 );
 
-const runPage = onRecord((record) => mapList(mapList(record, "runs", runDetail), "soloSteps", step));
+const queuedEvent = onRecord((record) => withKnown(record, "source", WORKFLOW_RUN_SOURCES, "manual"));
+
+const runPage = onRecord((record) =>
+  mapList(mapList(mapList(record, "runs", runDetail), "soloSteps", step), "queued", queuedEvent),
+);
+
+const queuePage = onRecord((record) => mapList(record, "items", queuedEvent));
 
 function mapped<T>(map: (value: unknown) => unknown, decode: (value: unknown) => T) {
   return (value: unknown): T => decode(map(value));
 }
 
-export const decodeRemoteWorkflowSummary = mapped(summary, guardedDecoder(isWorkflowSummary, "remote workflow"));
+export const decodeRemoteWorkflowSummary = decodeWorkflowSummary;
+export const decodeRemoteWorkflowBuilderSession = guardedDecoder(
+  isWorkflowBuilderSession,
+  "remote workflow builder session",
+);
 export const decodeRemoteWorkflowDetail = mapped(detail, guardedDecoder(isWorkflowDetail, "remote workflow"));
 export const decodeRemoteWorkflowFileExport = guardedDecoder(isWorkflowFileHostExport, "remote workflow file");
 export function decodeRemoteWorkflowVersionGraph(value: unknown) {
@@ -123,6 +139,23 @@ export const decodeRemoteWorkflowRunDetail = mapped(
   guardedDecoder(isWorkflowRunDetail, "remote workflow run"),
 );
 export const decodeRemoteWorkflowRunPage = mapped(runPage, guardedDecoder(isWorkflowRunPage, "remote workflow runs"));
+export const decodeRemoteWorkflowQueuePage = mapped(
+  queuePage,
+  guardedDecoder(isWorkflowQueuePage, "remote workflow queue"),
+);
+export function decodeRemoteWorkflowQueueRemoved(value: unknown): boolean {
+  if (!isDynamicRecord(value) || typeof value.removed !== "boolean")
+    throw new Error("Invalid remote workflow queue removal.");
+  return value.removed;
+}
+export const decodeRemoteWorkflowQueueCleared = guardedDecoder(
+  isWorkflowQueueClearResult,
+  "remote workflow queue clear",
+);
+export const decodeRemoteWorkflowStoppedAll = guardedDecoder(
+  isWorkflowStopAllRunsResult,
+  "remote workflow stop all runs",
+);
 export const decodeRemoteWorkflowStep = mapped(step, guardedDecoder(isWorkflowStep, "remote workflow step"));
 export function decodeRemoteWorkflowStepSettings(value: unknown): WorkflowStepSettings {
   if (
@@ -164,9 +197,12 @@ export function decodeRemoteHiggsfieldProviders(value: unknown): { higgsfield: b
   return { higgsfield: value.higgsfield };
 }
 
-function remoteCreditBalance(value: unknown): WorkflowMediaCreditBalance | null {
+function remoteCreditBalance(
+  value: unknown,
+  isBalance: (entry: unknown) => entry is WorkflowMediaCreditBalance = isWorkflowMediaCreditBalance,
+): WorkflowMediaCreditBalance | null {
   if (value === null) return null;
-  if (!isWorkflowMediaCreditBalance(value)) throw new Error("Invalid remote workflow credits.");
+  if (!isBalance(value)) throw new Error("Invalid remote workflow credits.");
   return { available: value.available, quota: value.quota };
 }
 
@@ -182,7 +218,7 @@ export function decodeRemoteHiggsfieldCredits(value: unknown): { higgsfield: Wor
 
 export function decodeRemoteCreditMediaCredits(value: unknown): { openbot: WorkflowMediaCreditBalance | null } {
   if (!isDynamicRecord(value)) throw new Error("Invalid remote workflow credits.");
-  return { openbot: remoteCreditBalance(value.openbot) };
+  return { openbot: remoteCreditBalance(value.openbot, isOpenBotCreditBalance) };
 }
 
 function remoteAccountList<T>(value: unknown, item: (entry: unknown) => entry is T): T[] {

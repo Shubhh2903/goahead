@@ -143,7 +143,6 @@ export const messages = {
   "error.backend.draftAttachmentLimit": "احتفظ بـ {limit} مرفقات مسودة كحد أقصى.",
   "error.backend.recipientRequired": "يلزم مستلم واحد على الأقل.",
   "error.backend.recipientLimit": "يمكن أن تحتوي الرسالة على {limit} مستلمين كحد أقصى.",
-  "error.backend.attachmentDraftGone": "مسودة المرفق لم تعد موجودة: {id}",
   "error.backend.attachmentInQueueEdit": "ينتمي أحد المرفقات إلى تعديل في قائمة الانتظار.",
   "error.backend.messageEmpty": "لا يمكن أن تكون الرسالة فارغة.",
   "error.backend.attachLimit": "أرفق {limit} ملفات كحد أقصى.",
@@ -302,8 +301,6 @@ export const messages = {
     "تعذّر على GoAhead بدء اتصال تسجيل الدخول المحلي لهذا الخادم. أعد تشغيل GoAhead، ثم حاول مرة أخرى.",
   "error.backend.mcpOAuthSignInNeeded":
     "انتهى تسجيل الدخول إلى خادم MCP هذا. يجب على المستخدم تسجيل الدخول إليه مرة أخرى في GoAhead.",
-  "error.backend.mcpOAuthRenewalFailed":
-    "تعذّر على GoAhead تجديد تسجيل الدخول إلى خادم MCP هذا الآن. يبقى تسجيل الدخول محفوظًا، وسيحاول الطلب التالي مرة أخرى. إذا استمر هذا الخطأ، يمكن للمستخدم تسجيل الخروج من الخادم في GoAhead ثم تسجيل الدخول مرة أخرى.",
   "error.backend.mcpServerUnreachable": "تعذّر على GoAhead الوصول إلى الخادم. تحقق من URL ومن شبكتك.",
   "error.backend.mcpLocalServerOff":
     "لا يُجيب أي خادم على {address} في هذا الحاسوب. شغّل الخادم، أو فعّله في التطبيق الذي يشغّله، ثم حاول مرة أخرى.",

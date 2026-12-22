@@ -13,7 +13,6 @@ export const messages = {
   "mobile.chat.dictation.networkNeeded": "Spraakherkenning heeft een netwerkverbinding nodig. Probeer opnieuw.",
   "mobile.chat.dictation.busy": "Een andere app gebruikt spraakherkenning. Probeer opnieuw.",
   "mobile.chat.dictation.failed": "Spraakherkenning is mislukt. Probeer opnieuw.",
-  "mobile.chat.dictation.openSettings": "Open Instellingen",
   "mobile.chat.routine.invoked": "Routine gestart",
   "mobile.chat.routine.running": "Routine wordt uitgevoerd",
   "mobile.chat.routine.needsAttention": "Routine vraagt aandacht",
@@ -138,8 +137,6 @@ export const messages = {
   "mobile.chat.attachment.unavailable": "De bijlage is niet beschikbaar. Probeer opnieuw.",
   "mobile.chat.attachment.openFailed": "Kan bijlage niet openen",
   "mobile.chat.attachment.photosNeedUpdate": "Voor het bewaren van foto’s is de nieuwste versie van de app nodig.",
-  "mobile.chat.attachment.photosPermission":
-    "Sta GoAhead in Instellingen toe foto’s toe te voegen om deze afbeelding te bewaren.",
   "mobile.chat.attachment.imageUnavailable": "De afbeelding is niet beschikbaar. Probeer opnieuw.",
   "mobile.chat.attachment.saveImageFailed": "Kan afbeelding niet bewaren",
   "mobile.chat.attachment.copyImageFailed": "Kan afbeelding niet kopiëren",
@@ -322,8 +319,6 @@ export const messages = {
   "mobile.chat.imageGallery.saveAll": "Alles bewaren",
   "mobile.chat.imageGallery.saved": "Bewaard in Foto’s",
   "mobile.chat.imageGallery.shareAll": "Alles delen",
-  "mobile.chat.imageGallery.photosPermission":
-    "Sta GoAhead in Instellingen toe foto’s toe te voegen om deze afbeeldingen te bewaren.",
   "mobile.chat.imageGallery.saveFailed": "Kan afbeeldingen niet bewaren",
   "mobile.chat.imageGallery.shareFailed": "Kan afbeeldingen niet delen",
   "mobile.chat.imageGallery.shareNeedsUpdate":
@@ -334,8 +329,6 @@ export const messages = {
   "mobile.chat.video.loading": "{name} laden",
   "mobile.chat.video.share": "Deel {name}",
   "mobile.chat.video.save": "Bewaar {name} in Foto’s",
-  "mobile.chat.video.photosPermission":
-    "Sta GoAhead in Instellingen toe foto’s toe te voegen om deze video te bewaren.",
   "mobile.chat.video.saveFailed": "Kan video niet bewaren",
   "mobile.chat.audio.play": "Speel {name} af",
   "mobile.chat.audio.pause": "Pauzeer {name}",
@@ -408,7 +401,6 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "Wordt verstuurd als de server online is",
   "mobile.chat.outbox.waiting": "Wacht op versturen",
   "mobile.chat.outbox.failed": "Niet verstuurd",
-  "mobile.chat.outbox.failedHold": "Niet verstuurd. Houd het bericht ingedrukt om het opnieuw te proberen.",
   "mobile.chat.outbox.cancelSend": "Niet versturen",
   "mobile.chat.outbox.menuHint": "Toont de opties voor dit bericht.",
   "mobile.chat.outbox.unconfirmed": "Niet bevestigd. Controleer de chat voordat je het opnieuw verstuurt.",
@@ -472,7 +464,6 @@ export const messages = {
   "mobile.chat.thinking.empty": "Geen gedachten voor deze beurt.",
   "mobile.chat.thinking.latest": "Nieuwste",
   "mobile.chat.history.loadingOlder": "Oudere berichten laden…",
-  "mobile.chat.history.retryOlder": "Probeer oudere berichten opnieuw te laden",
   "mobile.chat.history.connecting": "Verbinden met server",
   "mobile.chat.history.loading": "Chatgeschiedenis laden",
   "mobile.chat.history.waiting": "Wachten op verbinding",
@@ -503,7 +494,6 @@ export const messages = {
   "mobile.chat.queue.signIn": "Wacht op aanmelding bij {provider}",
   "mobile.chat.providerSignIn.title": "{provider} is niet aangemeld",
   "mobile.chat.providerSignIn.action": "Aanmelden",
-  "mobile.chat.providerSignIn.open": "{label}. Providerinstellingen openen",
   "mobile.chat.queue.replyState.asked": "Gevraagd",
   "mobile.chat.queue.replyState.working": "Bezig",
   "mobile.chat.queue.replyState.replied": "Beantwoord",
@@ -650,7 +640,5 @@ export const messages = {
   "mobile.chat.locationRequest.shared": "Locatie gedeeld",
   "mobile.chat.locationRequest.declined": "Niet gedeeld",
   "mobile.chat.locationRequest.unavailable": "Je telefoon kon je locatie niet vinden. Probeer het opnieuw.",
-  "mobile.chat.locationRequest.deniedTitle": "Locatietoegang staat uit",
   "mobile.chat.locationRequest.denied": "Sta GoAhead in Instellingen toe je locatie te gebruiken om die te delen.",
-  "mobile.chat.locationRequest.openSettings": "Open Instellingen",
 } as const satisfies PartialTranslation<typeof source>;

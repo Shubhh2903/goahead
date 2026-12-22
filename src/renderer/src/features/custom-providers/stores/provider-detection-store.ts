@@ -17,7 +17,7 @@ import {
   customAgentInput,
   formatAgentArgs,
 } from "@openbot/ui/features/custom-providers/custom-acp-agent-form";
-import { customProviderUpdate } from "@openbot/ui/features/custom-providers/custom-provider-form";
+import { customProviderUpdate, type DiscoveredModel } from "@openbot/ui/features/custom-providers/custom-provider-form";
 import type {
   DetectedProvider,
   DetectedProviderApi,
@@ -25,7 +25,7 @@ import type {
 } from "@openbot/ui/features/custom-providers/detected-providers";
 import type { ProviderDetectionSettingsValue } from "@openbot/ui/features/custom-providers/ProviderDetectionSettings";
 import { currentText } from "@openbot/ui/text";
-import { createStore } from "solid-js";
+import { createStore, snapshot } from "solid-js";
 import type { createCustomAgentsStore } from "../../custom-agents/stores/custom-agents-store";
 import type { createCustomProvidersStore } from "./custom-providers-store";
 
@@ -76,6 +76,18 @@ function savedAgent(found: DetectedAcpAgent, saved: readonly CustomAgentSummary[
   return saved.find((agent) => agent.resolvedCommand === found.command || agent.command === found.command);
 }
 
+function savedModel(model: CustomProviderSummary["models"][number]): DiscoveredModel {
+  const { id, name, reasoningEfforts, inputs } = model;
+  const result: DiscoveredModel = { id, name };
+  for (const limit of ["contextWindow", "maxOutput"] as const) {
+    const count = model[limit];
+    if (count !== undefined) result[limit] = count;
+  }
+  if (reasoningEfforts !== undefined) result.reasoningEfforts = [...reasoningEfforts];
+  if (inputs !== undefined) result.inputs = [...inputs];
+  return result;
+}
+
 function modelsRow(server: DetectedModelServer, saved: CustomProviderSummary | undefined): DetectedProvider {
   const base = { kind: "models" as const, key: detectedModelServerKey(server.baseUrl), models: server.models };
   if (!saved) return { ...base, id: server.id, name: server.name, baseUrl: server.baseUrl };
@@ -85,14 +97,7 @@ function modelsRow(server: DetectedModelServer, saved: CustomProviderSummary | u
     name: saved.name,
     baseUrl: saved.baseUrl,
     added: true,
-    savedModels: saved.models.map((model) => ({
-      id: model.id,
-      name: model.name,
-      ...(model.contextWindow !== undefined ? { contextWindow: model.contextWindow } : {}),
-      ...(model.maxOutput !== undefined ? { maxOutput: model.maxOutput } : {}),
-      ...(model.reasoningEfforts !== undefined ? { reasoningEfforts: [...model.reasoningEfforts] } : {}),
-      ...(model.inputs !== undefined ? { inputs: [...model.inputs] } : {}),
-    })),
+    savedModels: saved.models.map(savedModel),
     keyStored: saved.hasApiKey,
     savedHeaderNames: saved.headerNames ?? [],
     ...(saved.harness ? { harness: saved.harness } : {}),
@@ -211,7 +216,7 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
     });
     writes = writes.then(async () => {
       try {
-        const saved = await group.setSettings(payload());
+        const saved = await group.setSettings(snapshot(payload()));
         lastSaved = saved;
         if (listsChanged && saveTimer === undefined) {
           setState((draft) => {

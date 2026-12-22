@@ -4,25 +4,31 @@ import {
   CHANNEL_FOLDER_LIMIT,
   type ChannelFolderChange,
   type ChannelFolderList,
+  isWholeDrivePath,
 } from "@openbot/contracts/ipc";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { Button, Typography } from "heroui-native";
+import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import Folder from "lucide-react-native/icons/folder";
-import Plus from "lucide-react-native/icons/plus";
-import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import { useState } from "react";
-import { Alert, View } from "react-native";
-import { alertFolderFailure, FolderBrowserListing, FolderRowAction } from "@/features/agents/components/agent-folders";
+import {
+  alertFolderFailure,
+  FolderBrowserListing,
+  FolderRowAction,
+  useTypedHostFolder,
+} from "@/features/agents/components/agent-folders";
+import { showWarningAlert } from "@/features/analytics/failure-reports";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
+import { LoadFailedView } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
+import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
+import { Folder, Plus, TriangleAlert } from "@/shared/ui/icons";
 
 export interface ChannelFolderTarget {
   serverId: string;
@@ -96,12 +102,13 @@ export function ChannelFolders({ channel, available }: { channel: ChannelFolderT
   if (query.isPending) return <Typography.Paragraph>{t("mobile.agent.folders.loading")}</Typography.Paragraph>;
   if (query.isError)
     return (
-      <View className="gap-2">
-        <Typography.Paragraph accessibilityRole="alert">{t("mobile.agent.folders.readFailed")}</Typography.Paragraph>
-        <Button variant="ghost" onPress={() => void query.refetch()}>
-          <Button.Label>{t("mobile.agent.folders.retry")}</Button.Label>
-        </Button>
-      </View>
+      <LoadFailedView
+        icon={Folder}
+        title={t("mobile.agent.folders.readFailed")}
+        error={query.error}
+        retrying={query.isFetching}
+        onRetry={() => void query.refetch()}
+      />
     );
   const list = query.data;
 
@@ -121,7 +128,7 @@ export function ChannelFolders({ channel, available }: { channel: ChannelFolderT
 
   function confirmRemove(path: string) {
     const folder = agentFolderName(path);
-    Alert.alert(
+    showConfirmSheet(
       t("mobile.agent.folders.removeTitle", { folder }),
       t("mobile.channel.folders.removeBody", { channel: channel.name, folder }),
       [
@@ -188,7 +195,10 @@ function folderRefusal(change: ChannelFolderChange): string | null {
   if (change.outcome !== "refused") return null;
   const folder = agentFolderName(change.path);
   if (change.refusal === "limit") return text.t("mobile.agent.folders.limit", { count: CHANNEL_FOLDER_LIMIT });
-  if (change.refusal === "protected") return text.t("mobile.agent.folders.protected", { folder });
+  if (change.refusal === "protected")
+    return isWholeDrivePath(change.path)
+      ? text.t("mobile.agent.folders.wholeDrive", { folder })
+      : text.t("mobile.agent.folders.protected", { folder });
   return text.t("mobile.agent.folders.missing", { folder });
 }
 
@@ -210,7 +220,7 @@ export function ChannelFolderBrowser({ channel, available }: { channel: ChannelF
     placeholderData: keepPreviousData,
   });
   const [saving, setSaving] = useState(false);
-  const folder = query.data;
+  const typed = useTypedHostFolder(query);
   const moving = query.isPlaceholderData;
 
   function go(next: string) {
@@ -218,16 +228,16 @@ export function ChannelFolderBrowser({ channel, available }: { channel: ChannelF
   }
 
   async function choose(): Promise<void> {
-    if (!folder || moving || saving) return;
+    const target = typed.target;
+    if (!target || moving || saving) return;
     setSaving(true);
     try {
-      const change = await addChannelFolder({ channelId: channel.channelId, path: folder.path }, channel.serverId);
+      const change = await addChannelFolder({ channelId: channel.channelId, path: target }, channel.serverId);
       await queryClient.cancelQueries({ queryKey: foldersKey, exact: true });
       queryClient.setQueryData<ChannelFolderList>(foldersKey, change.list);
       const refusal = folderRefusal(change);
       if (refusal) {
-        void haptics.notification("warning");
-        Alert.alert(t("mobile.agent.folders.notAddedTitle"), refusal);
+        showWarningAlert("team", t("mobile.agent.folders.notAddedTitle"), refusal);
         return;
       }
       void haptics.notification("success");
@@ -247,12 +257,12 @@ export function ChannelFolderBrowser({ channel, available }: { channel: ChannelF
     <>
       <SheetSaveAction
         dirty
-        canSave={Boolean(folder) && !moving}
+        canSave={Boolean(typed.target) && !moving}
         pending={saving}
         label={t("mobile.agent.folders.addHere")}
         onSave={() => void choose()}
       />
-      <FolderBrowserListing query={query} path={path} busy={saving} onGo={go} />
+      <FolderBrowserListing query={query} path={path} typed={typed} busy={saving} onGo={go} />
     </>
   );
 }

@@ -24,6 +24,7 @@ function state(overrides: Partial<ComputerUseState>): ComputerUseState {
       { id: "accessibility", granted: false },
     ],
     message: null,
+    browserProfileAccess: false,
     ...overrides,
   };
 }

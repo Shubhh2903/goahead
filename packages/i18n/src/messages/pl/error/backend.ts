@@ -155,7 +155,6 @@ export const messages = {
   "error.backend.draftAttachmentLimit": "Zachowaj maksymalnie {limit} załączników wersji roboczej.",
   "error.backend.recipientRequired": "Wymagany jest co najmniej jeden odbiorca.",
   "error.backend.recipientLimit": "Wiadomość może mieć maksymalnie {limit} odbiorców.",
-  "error.backend.attachmentDraftGone": "Wersja robocza załącznika już nie istnieje: {id}",
   "error.backend.attachmentInQueueEdit": "Załącznik należy do edycji w kolejce.",
   "error.backend.messageEmpty": "Wiadomość nie może być pusta.",
   "error.backend.attachLimit": "Załącz maksymalnie {limit} plików.",
@@ -321,8 +320,6 @@ export const messages = {
     "GoAhead nie mógł uruchomić lokalnego połączenia logowania dla tego serwera. Uruchom ponownie GoAhead i spróbuj jeszcze raz.",
   "error.backend.mcpOAuthSignInNeeded":
     "Logowanie do tego serwera MCP wygasło. Użytkownik musi zalogować się ponownie w GoAhead.",
-  "error.backend.mcpOAuthRenewalFailed":
-    "GoAhead nie mógł teraz odnowić logowania do tego serwera MCP. Logowanie zostaje zachowane, a następne żądanie spróbuje ponownie. Jeśli błąd się powtarza, użytkownik może wylogować się z serwera w GoAhead i zalogować ponownie.",
   "error.backend.mcpServerUnreachable": "GoAhead nie mógł połączyć się z serwerem. Sprawdź URL i sieć.",
   "error.backend.mcpLocalServerOff":
     "Żaden serwer nie odpowiada pod adresem {address} na tym komputerze. Uruchom serwer lub włącz go w aplikacji, która go obsługuje, i spróbuj ponownie.",

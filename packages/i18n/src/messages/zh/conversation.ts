@@ -118,7 +118,6 @@ export const messages = {
   "conversation.threads.deleteUndo.action": "撤销",
   "conversation.sidePanel.pane.settings": "助手设置",
   "conversation.sidePanel.pane.question": "旁问",
-  "conversation.sidePanel.pane.voice": "语音",
   "conversation.sidePanel.pane.subagent": "子助手",
   "conversation.sideQuestion.emptyTitle": "就这段对话提问",
   "conversation.sideQuestion.emptyBody": "{name} 会读取这段对话来回答，这里的内容不会写回对话。",

@@ -42,6 +42,7 @@ import {
   Match,
   Show,
   Switch,
+  untrack,
 } from "solid-js";
 import { useText } from "../../text";
 import { DiscordTile, SlackTile } from "./brand-marks";
@@ -70,6 +71,7 @@ import {
   WizardDialog,
   type WizardLink,
 } from "./IntegrationLayout";
+import { type MessagingStatusProps, MessagingStatusRow } from "./MessagingStatusRow";
 
 export type SlackIntegrationAgent = ChannelAgent;
 
@@ -84,7 +86,7 @@ export interface DiscordAccessControl {
   unsupported?: boolean | undefined;
 }
 
-export interface SlackIntegrationPanelProps extends IntegrationPageSlots {
+export interface SlackIntegrationPanelProps extends IntegrationPageSlots, MessagingStatusProps {
   platform?: WorkspacePlatform | undefined;
   agents: SlackIntegrationAgent[];
   connections: MessagingConnection[];
@@ -111,9 +113,10 @@ export interface SlackIntegrationPanelProps extends IntegrationPageSlots {
   loadError?: string | null | undefined;
   onRetry?: (() => void) | undefined;
   access?: DiscordAccessControl | undefined;
+  setup?: boolean | undefined;
 }
 
-export type WorkspacePlatform = Exclude<MessagingPlatform, "telegram" | "whatsapp">;
+export type WorkspacePlatform = Exclude<MessagingPlatform, "telegram" | "whatsapp" | "whatsapp-agent">;
 
 const STATE_HELP: Record<WorkspacePlatform, Partial<Record<MessagingConnection["state"], AppTextKey>>> = {
   slack: {
@@ -303,19 +306,24 @@ type DialogTarget = { kind: "new"; before: ReadonlySet<string> } | { kind: "exis
 
 export function SlackIntegrationPanel(props: SlackIntegrationPanelProps) {
   const { t, format } = useText();
-  const [target, setTarget] = createSignal<DialogTarget | null>(null);
+  const state = () => slackIntegrationState(props.connections, props.agents, props.platform, props.loadError);
+  const newTarget = (): DialogTarget => ({
+    kind: "new",
+    before: new Set(props.connections.map((connection) => connection.workspaceId)),
+  });
+  const [target, setTarget] = createSignal<DialogTarget | null>(
+    untrack(() => (props.setup === true && state().status === "idle" ? newTarget() : null)),
+  );
   const [disconnecting, setDisconnecting] = createSignal<MessagingConnection | null>(null);
   const [picking, setPicking] = createSignal<MessagingConnection | null>(null);
   const slack = () => (props.platform ?? "slack") === "slack";
   const [choosingRoles, setChoosingRoles] = createSignal<MessagingConnection | null>(null);
   const text = () => messagingPlatformText(props.platform);
   const avatar = () => ORCHESTRATOR_AVATAR[props.platform ?? "slack"];
-  const state = () => slackIntegrationState(props.connections, props.agents, props.platform, props.loadError);
   const access = () => (props.platform === "discord" ? props.access : undefined);
   const needsAgent = () => props.connections.find((connection) => !slackOrchestrator(connection, props.agents)) ?? null;
   const atLimit = () => props.connections.length >= MESSAGING_LIMITS.connections;
-  const openNew = () =>
-    setTarget({ kind: "new", before: new Set(props.connections.map((connection) => connection.workspaceId)) });
+  const openNew = () => setTarget(newTarget());
   const openAddAgent = () => {
     const connection = needsAgent();
     if (connection) setTarget({ kind: "existing", workspaceId: connection.workspaceId });
@@ -405,18 +413,26 @@ export function SlackIntegrationPanel(props: SlackIntegrationPanelProps) {
             }
           >
             <ItemGroup class="settings-modal-card">
-              <For each={props.connections}>
+              <For each={props.connections} keyed={(connection) => connection.workspaceId}>
                 {(connection) => (
-                  <ChannelConnectionRow
-                    text={text()}
-                    logo={<MessagingMark platform={props.platform} />}
-                    connection={connection}
-                    note={note(connection)}
-                    busy={props.busy}
-                    onReconnect={() => props.onReconnect(connection.workspaceId)}
-                    onSetEnabled={(enabled) => props.onSetEnabled(connection.workspaceId, enabled)}
-                    onDisconnect={() => setDisconnecting(connection)}
-                  />
+                  <>
+                    <ChannelConnectionRow
+                      text={text()}
+                      logo={<MessagingMark platform={props.platform} />}
+                      connection={connection()}
+                      note={note(connection())}
+                      busy={props.busy}
+                      onReconnect={() => props.onReconnect(connection().workspaceId)}
+                      onSetEnabled={(enabled) => props.onSetEnabled(connection().workspaceId, enabled)}
+                      onDisconnect={() => setDisconnecting(connection())}
+                    />
+                    <MessagingStatusRow
+                      connection={connection()}
+                      statusMessages={props.statusMessages}
+                      statusServer={props.statusServer}
+                      busy={props.busy}
+                    />
+                  </>
                 )}
               </For>
               <Show when={slack()}>

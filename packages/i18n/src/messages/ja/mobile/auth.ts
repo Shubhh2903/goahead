@@ -18,14 +18,9 @@ export const messages = {
   "mobile.auth.scanner.keepCentered": "QR コードを枠の中央に合わせてください。",
   "mobile.auth.scanner.connectFallback": "GoAhead はこのスマートフォンを接続できませんでした。",
   "mobile.auth.scanner.cameraFailed": "カメラを起動できませんでした。もう一度お試しください。",
-  "mobile.auth.camera.title": "カメラへのアクセスが必要です",
   "mobile.auth.camera.pairingReason":
     "GoAhead はデスクトップアプリに表示されるワンタイム QR コードをスキャンするためにのみカメラを使用します。",
   "mobile.auth.camera.invitationReason": "GoAhead は招待の QR コードをスキャンするためにのみカメラを使用します。",
-  "mobile.auth.camera.blocked":
-    "カメラへのアクセスがブロックされています。端末の設定で GoAhead のカメラを許可してから、ここに戻ってコードをスキャンしてください。",
-  "mobile.auth.camera.allow": "カメラへのアクセスを許可",
-  "mobile.auth.camera.openSettings": "設定を開く",
   "mobile.auth.signIn.title": "エージェントを、どこでも。",
   "mobile.auth.signIn.subtitle": "コンピューターの GoAhead に接続します。",
   "mobile.auth.signIn.helpTitle": "QR コードはどこにありますか？",

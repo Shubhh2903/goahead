@@ -19,7 +19,6 @@ export const messages = {
   "update.provider.updating": "Aggiornamento di {name}",
   "update.provider.downloading": "Download di {name}",
   "update.provider.downloaded": "{name} è stato scaricato",
-  "update.provider.downloadFailed": "Download di {name} non riuscito",
   "update.provider.downloadFailedRetry": "Il download non è riuscito. Riprova.",
   "update.provider.waiting": "Aggiornamento di {name} in attesa",
   "update.provider.failed": "Aggiornamento di {name} non riuscito",

@@ -3,18 +3,26 @@ import tailwindcss from "@tailwindcss/vite";
 import { build, defineConfig, type Plugin } from "vite";
 import rootPackage from "../../package.json" with { type: "json" };
 import { X_PAGE_RULES_ROUTE } from "../../packages/contracts/src/browser-extension-x";
+import { PRODUCT_IDENTITY } from "../../packages/contracts/src/product-identity";
 import { lazyLanguageCatalogs } from "../../packages/i18n/src/vite-plugin";
 
-const PRODUCTION_API_URL = "https://goahead-api.multicodegenius.com";
-const PRODUCTION_WEB_URL = "https://goahead.multicodegenius.com";
+const PRODUCTION_API_URL = PRODUCT_IDENTITY.controlPlaneOrigin;
+const PRODUCTION_WEB_URL = PRODUCT_IDENTITY.siteOrigin;
+
+function loopbackCaptureUrl(value: string | undefined): string {
+  if (!value || !URL.canParse(value)) return "";
+  const url = new URL(value);
+  return url.protocol === "http:" && (url.hostname === "127.0.0.1" || url.hostname === "localhost") ? url.origin : "";
+}
 
 const X_CONTENT_SCRIPT = "x-content.js";
+const X_PAGES = ["https://x.com/*", "https://twitter.com/*"];
 
-function extensionManifest(apiUrl: string, development: boolean): Plugin {
+function extensionManifest(apiUrl: string, webUrl: string, development: boolean): Plugin {
   return {
     name: "openbot-extension-manifest",
     generateBundle() {
-      const hostPermissions = [`${new URL(apiUrl).origin}/*`];
+      const hostPermissions = [`${new URL(apiUrl).origin}/*`, ...X_PAGES];
       if (development) hostPermissions.push("http://localhost/*", "http://127.0.0.1/*");
       const manifest = {
         manifest_version: 3,
@@ -36,15 +44,18 @@ function extensionManifest(apiUrl: string, development: boolean): Plugin {
           "tabGroups",
           "debugger",
           "downloads",
+          "scripting",
         ],
         host_permissions: hostPermissions,
+        externally_connectable: {
+          matches: [
+            `${new URL(webUrl).origin}/*`,
+            ...(development ? ["http://localhost/*", "http://127.0.0.1/*"] : []),
+          ],
+        },
         content_scripts: [
           {
-            matches: [
-              "https://x.com/*",
-              "https://twitter.com/*",
-              ...(development ? ["http://127.0.0.1/x-fixture/*"] : []),
-            ],
+            matches: [...X_PAGES, ...(development ? ["http://127.0.0.1/x-fixture/*"] : [])],
             js: [X_CONTENT_SCRIPT],
             css: ["x-content.css"],
             run_at: "document_idle",
@@ -86,6 +97,9 @@ export default defineConfig(({ mode }) => {
     define: {
       "import.meta.env.VITE_OPENBOT_API_URL": JSON.stringify(apiUrl),
       "import.meta.env.VITE_OPENBOT_WEB_URL": JSON.stringify(webUrl),
+      "import.meta.env.VITE_OPENBOT_ANALYTICS_URL": JSON.stringify(
+        loopbackCaptureUrl(process.env.OPENBOT_ANALYTICS_CAPTURE_URL),
+      ),
       "import.meta.env.VITE_OPENBOT_X_RULES_URL": JSON.stringify(
         (development && process.env.VITE_OPENBOT_X_RULES_URL) || `${apiUrl}${X_PAGE_RULES_ROUTE}`,
       ),
@@ -112,7 +126,7 @@ export default defineConfig(({ mode }) => {
       lazyLanguageCatalogs(),
       tailwindcss(),
       solidPlugin(),
-      extensionManifest(apiUrl, development),
+      extensionManifest(apiUrl, webUrl, development),
       xContentScript(development),
     ],
   };

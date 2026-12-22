@@ -537,9 +537,6 @@ export const messages = {
   "settings.profile.sessions.disconnectConfirm.description":
     "Dit apparaat wordt uitgelogd van je account. Het moet opnieuw inloggen om te verbinden.",
   "settings.updates.title": "OpenBot-updates",
-  "settings.updates.track.title": "Updatekanaal",
-  "settings.updates.track.description": "Stabiel ontvangt geteste releases va GoAhead.",
-  "settings.updates.track.stable": "Stabiel",
   "settings.updates.version": "Versie {version}",
   "settings.updates.versionUnknown": "Onbekend",
   "settings.updates.followsStable": "Updates volgen het kanaal Stabiel.",
@@ -681,8 +678,6 @@ export const messages = {
   "settings.voice.language.description": "De taal die je spreekt. Automatisch herkent hem uit de opname.",
   "settings.voice.language.modelLanguages":
     "De taal die je spreekt. Dit model kent alleen deze talen en herkent de taal niet zelf.",
-  "settings.voice.language.modelDetects":
-    "Parakeet herkent zelf de gesproken taal. Gebruik Whisper, Cohere of ElevenLabs om een taal in te stellen.",
   "settings.voice.language.englishOnly":
     "Bark herkent alleen Engels. Gebruik Whisper, Cohere of ElevenLabs om een taal in te stellen.",
   "settings.voice.language.parakeetUnifiedEnglishOnly":

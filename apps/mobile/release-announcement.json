@@ -1,10 +1,10 @@
 {
-  "version": "1.4.12",
+  "version": "1.4.17",
   "highlights": [
-    "Added chat backdrops with animated scenes or your own photo, and a redesigned Appearance screen.",
-    "Added side questions: ask an agent about a chat without adding to it.",
-    "Added an Open Agent shortcut for the iPhone Home Screen and Action button.",
-    "Redesigned the chat header and made chats faster and smoother while agents reply.",
-    "Improved server connections, with clear reasons when a server cannot start or is too old."
+    "GoAhead is on CarPlay: talk to your agents by voice, hear new channel messages and start workflows from the car (iOS 26.4+).",
+    "New Home Screen and Lock Screen widgets show who needs you, your agents, the newest replies and the next routines, plus an \"Ask your agent\" widget.",
+    "The chat camera is new, with a zoom dial, document scanning and Camera Control on iPhone 16 and newer.",
+    "Agents can read and log your Apple Health data, and the Dashboard is now in the app.",
+    "Connect Gmail, Drive, Docs, Sheets, Slides and Calendar from the Marketplace, with no Google Cloud setup."
   ]
 }

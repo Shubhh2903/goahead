@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { connectorEnabled } from "@openbot/contracts/disabled-connectors";
 import {
   isSkillCategory,
   MAC_AUTOMATION_TARGETS,
@@ -173,7 +174,7 @@ export async function loadPluginCatalog(
   const missing = spec.order.filter((slug) => !slugs.includes(slug));
   if (missing.length > 0) throw new Error(`Plugin catalog order lists missing directories: ${missing.join(", ")}.`);
   const plugins: PluginDetail[] = [];
-  for (const slug of spec.order) {
+  for (const slug of spec.order.filter(connectorEnabled)) {
     const raw = JSON.parse(await readFile(join(sourceRoot, "plugins", slug, "plugin.json"), "utf8"));
     plugins.push(validatePlugin(slug, raw, spec.featured.includes(slug), spec.updatedAt));
   }
@@ -333,10 +334,10 @@ function parseServer(slug: string, value: unknown): PluginServer {
     if (!isString(value.command) || value.command.trim().length === 0 || !Array.isArray(value.args)) {
       throw new Error(`Plugin ${slug} server needs a command and args.`);
     }
-    if (!value.args.every(isString)) {
-      throw new Error(`Plugin ${slug} server args must all be strings: ${JSON.stringify(value.args)}.`);
-    }
-    const args = [...value.args];
+    const args = value.args.map((item, index) => {
+      if (isString(item)) return item;
+      throw new Error(`Plugin ${slug} server argument ${index + 1} must be a string.`);
+    });
     const env = parseServerEnv(slug, value.env, auth);
     return {
       name: value.name,
@@ -643,18 +644,6 @@ import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { OPENBOT_PLUGIN_ORIGIN, OPENBOT_PLUGIN_PATH_PREFIX } from "@openbot/contracts/plugin-links";
 import type { MarketplacePluginApp, MarketplacePluginDetail } from "@openbot/ui/features/settings/marketplace-plugins";
 
-/**
- * The configuration an app installs as. The catalog states the name and how the server is reached -
- * an address, or a command, its words and its fixed settings; the rest of the record and \`enabled\`
- * are made here rather than stored as catalog data that could disagree with \`normalizeMcpConfig\`.
- *
- * A credential is never among them. What a server asks for is declared in \`server.auth\`, and the
- * value is typed by the user in the connect dialog, which hands back the configuration that
- * connected.
- *
- * The id is empty, which is what the store reads as "new". An id it does not hold is an edit of a
- * row that is gone, and the save is refused.
- */
 export function createPluginAppConfig(app: MarketplacePluginApp): McpServerConfig {
   return {
     id: "",
@@ -783,16 +772,18 @@ function renderWorkerModule(spec: PluginCatalogSpec, plugins: PluginDetail[]): s
     const { featured: _featured, updatedAt: _updatedAt, ...detail } = plugin;
     details[plugin.slug] = { ...detail, skills: [] };
   }
+  const entries = plugins.map((plugin) => ({
+    slug: plugin.slug,
+    version: plugin.version,
+    featured: spec.featured.includes(plugin.slug),
+    detailSha256: sha256(jsonLiteral(details[plugin.slug])),
+  }));
   const index = {
     schemaVersion: spec.schemaVersion,
     catalogVersion: spec.catalogVersion,
+    catalogSha256: sha256(jsonLiteral({ updatedAt: spec.updatedAt, plugins: entries })),
     updatedAt: spec.updatedAt,
-    plugins: plugins.map((plugin) => ({
-      slug: plugin.slug,
-      version: plugin.version,
-      featured: spec.featured.includes(plugin.slug),
-      detailSha256: sha256(jsonLiteral(details[plugin.slug])),
-    })),
+    plugins: entries,
   };
   return `/**
  * Plugin catalog served by the Account Worker.
@@ -804,6 +795,7 @@ function renderWorkerModule(spec: PluginCatalogSpec, plugins: PluginDetail[]): s
 export interface PluginCatalogIndex {
   schemaVersion: number;
   catalogVersion: string;
+  catalogSha256: string;
   /** When the catalog last changed. The public site dates its listing pages by it. */
   updatedAt: string;
   plugins: Array<{ slug: string; version: string; featured: boolean; detailSha256: string }>;

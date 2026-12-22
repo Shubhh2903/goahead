@@ -1,6 +1,6 @@
 import {
   CHAT_VISUAL_FRAME_SANDBOX,
-  type ChatVisualKey,
+  CHAT_VISUAL_STATIC_SANDBOX,
   type ChatVisualRect,
   type ChatVisualReplyResult,
   type ChatVisualTheme,
@@ -9,13 +9,15 @@ import {
   chatVisualFrameHeight,
   chatVisualFrameUrl,
   chatVisualReplyMessage,
+  chatVisualStaticDocument,
+  chatVisualStaticFrameUrl,
   chatVisualThemeMessage,
   parseChatVisualMessage,
 } from "@openbot/contracts/chat-visual";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
-import { Button, Maximize2, PanelRight, Wallpaper } from "@openbot/ui";
+import { Button, buttonVariants, DropdownMenu, Ellipsis, Maximize2, PanelRight, Wallpaper } from "@openbot/ui";
 import { Portal } from "@solidjs/web";
-import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 import { documentColorScheme } from "../../document-color-scheme";
 import { useText } from "../../text";
 import { CloseIcon } from "./ConversationIcons";
@@ -41,12 +43,17 @@ const THEME_TOKENS: ReadonlyArray<readonly [`--${string}`, string]> = [
   ["--accent", "--openbot-accent-text"],
   ["--destructive", "--openbot-danger-text"],
   ["--success", "--openbot-success-text"],
-  ["--chart-1", "--openbot-chart-storage-workspaces"],
-  ["--chart-2", "--openbot-chart-storage-files"],
-  ["--chart-3", "--openbot-chart-storage-chats"],
-  ["--chart-4", "--openbot-chart-storage-downloads"],
-  ["--chart-5", "--openbot-chart-series-codex"],
-  ["--chart-6", "--openbot-chart-series-grok"],
+  ["--chart-1", "--openbot-chart-1"],
+  ["--chart-2", "--openbot-chart-2"],
+  ["--chart-3", "--openbot-chart-3"],
+  ["--chart-4", "--openbot-chart-4"],
+  ["--chart-5", "--openbot-chart-5"],
+  ["--chart-6", "--openbot-chart-6"],
+  ["--chart-7", "--openbot-chart-7"],
+  ["--chart-8", "--openbot-chart-8"],
+  ["--chart-positive", "--openbot-chart-positive"],
+  ["--chart-negative", "--openbot-chart-negative"],
+  ["--chart-other", "--openbot-chart-other"],
   ["--radius", "--openbot-radius-lg"],
   ["--font-sans", "--openbot-font-sans"],
   ["--font-mono", "--openbot-font-mono"],
@@ -70,15 +77,17 @@ interface ChatVisualProps {
   failed?: boolean;
   fill?: boolean;
   onOpenLink: (url: string) => void;
+  onOpenFile?: ((path: string) => void) | undefined;
   onMessage?: ((text: string) => void) | undefined;
   onContext?: ((text: string) => void) | undefined;
   onUse?: (() => void) | undefined;
-  isAppShortcut?: ((key: ChatVisualKey) => boolean) | undefined;
+  isAppShortcut?: ((event: KeyboardEvent) => boolean) | undefined;
   onQuote?: ((text: string) => void) | undefined;
   onOpenInSidePanel?: (() => void) | undefined;
   onUseAsBackdrop?: (() => void) | undefined;
   quoteShortcut?: QuoteShortcutModifier | undefined;
   macWindowControls?: boolean | undefined;
+  remoteContent?: boolean | undefined;
 }
 
 export function ChatVisual(props: ChatVisualProps) {
@@ -107,20 +116,42 @@ function VisualFrame(props: ChatVisualProps) {
   const [fullscreen, setFullscreen] = createSignal(false);
   const [image, setImage] = createSignal<ImageLightboxOpening | null>(null);
   const [selection, setSelection] = createSignal<{ text: string; rect: ChatVisualRect } | null>(null);
+  const [running, setRunning] = createSignal(false);
   let frame: HTMLIFrameElement | undefined;
   let box: HTMLDivElement | undefined;
   let expandButton: HTMLButtonElement | undefined;
+  const staticPage = createMemo(() => props.remoteContent !== true && !running());
   const url = () => {
     const current = theme();
-    return current && props.html === undefined && props.src !== undefined
-      ? chatVisualFrameUrl(props.src, current)
-      : undefined;
+    if (!current || props.html !== undefined || props.src === undefined) return undefined;
+    return staticPage()
+      ? chatVisualStaticFrameUrl(props.src, documentColorScheme())
+      : chatVisualFrameUrl(props.src, current);
   };
   const pageDocument = () => {
     const current = theme();
-    return current && props.html !== undefined ? chatVisualDocument(props.html, { theme: current }) : undefined;
+    if (!current || props.html === undefined) return undefined;
+    return staticPage()
+      ? chatVisualStaticDocument(props.html, { theme: current })
+      : chatVisualDocument(props.html, { theme: current });
   };
   const filled = () => props.fill === true || fullscreen();
+  const pageFrame = (isStatic: boolean) => (
+    <iframe
+      ref={(element) => (frame = element)}
+      class={{ "chat-visual-frame": true, "chat-visual-frame-fill": filled() }}
+      title={props.title}
+      sandbox={isStatic ? CHAT_VISUAL_STATIC_SANDBOX : CHAT_VISUAL_FRAME_SANDBOX}
+      referrerpolicy="no-referrer"
+      loading={props.fill ? undefined : "lazy"}
+      src={url()}
+      srcdoc={pageDocument()}
+      style={filled() ? undefined : `height: ${chatVisualFrameHeight(reported(), props.height)}px`}
+      onLoad={() => {
+        if (frame && untrack(theme)) frame.contentWindow?.postMessage(chatVisualThemeMessage(visualTheme(frame)), "*");
+      }}
+    />
+  );
 
   const userActed = () => document.activeElement === frame && navigator.userActivation.isActive;
   const shown = () => box?.matches(":popover-open") === true;
@@ -178,6 +209,12 @@ function VisualFrame(props: ChatVisualProps) {
         props.onOpenLink(url);
         return;
       }
+      case "open-file":
+        if (!props.onOpenFile || !userActed()) return reply(null);
+        exitFullscreen();
+        frame?.blur();
+        props.onOpenFile(message.path);
+        return reply({});
       case "display-mode":
         if (message.mode === "inline") exitFullscreen();
         else if (userActed()) enterFullscreen();
@@ -216,10 +253,11 @@ function VisualFrame(props: ChatVisualProps) {
           frame.blur();
           return quote();
         }
-        if (!props.isAppShortcut?.(key)) return;
+        const event = new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true, composed: true });
+        if (!props.isAppShortcut?.(event)) return;
         exitFullscreen();
         frame.blur();
-        frame.dispatchEvent(new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true, composed: true }));
+        frame.dispatchEvent(event);
         return;
       }
     }
@@ -290,21 +328,19 @@ function VisualFrame(props: ChatVisualProps) {
             </Button>
           </header>
         </Show>
-        <iframe
-          ref={(element) => (frame = element)}
-          class={{ "chat-visual-frame": true, "chat-visual-frame-fill": filled() }}
-          title={props.title}
-          sandbox={CHAT_VISUAL_FRAME_SANDBOX}
-          referrerpolicy="no-referrer"
-          loading={props.fill ? undefined : "lazy"}
-          src={url()}
-          srcdoc={pageDocument()}
-          style={filled() ? undefined : `height: ${chatVisualFrameHeight(reported(), props.height)}px`}
-          onLoad={() => {
-            if (frame && untrack(theme))
-              frame.contentWindow?.postMessage(chatVisualThemeMessage(visualTheme(frame)), "*");
-          }}
-        />
+        <div class="chat-visual-stage" data-fill={filled() ? "" : undefined}>
+          <Show when={staticPage()} fallback={pageFrame(false)}>
+            {pageFrame(true)}
+          </Show>
+          <Show when={staticPage()}>
+            <div class="chat-visual-static-bar">
+              <span>{t("chat.remoteContent.pageStatic")}</span>
+              <Button variant="outline" size="sm" type="button" onClick={() => setRunning(true)}>
+                {t("chat.remoteContent.runPage")}
+              </Button>
+            </div>
+          </Show>
+        </div>
       </section>
       <Show when={!props.fill}>
         <div class="chat-visual-actions">
@@ -325,16 +361,23 @@ function VisualFrame(props: ChatVisualProps) {
           </Show>
           <Show when={props.onUseAsBackdrop}>
             {(setBackdrop) => (
-              <Button
-                variant="secondary"
-                size="icon-sm"
-                type="button"
-                aria-label={t("chat.menu.useAsBackdrop")}
-                title={t("chat.menu.useAsBackdrop")}
-                onClick={() => setBackdrop()()}
-              >
-                <Wallpaper aria-hidden="true" />
-              </Button>
+              <DropdownMenu.Root placement="bottom-end" gutter={4} modal={false}>
+                <DropdownMenu.Trigger
+                  class={buttonVariants({ variant: "secondary", size: "icon-sm" })}
+                  aria-label={t("chat.actions.more")}
+                  title={t("chat.actions.more")}
+                >
+                  <Ellipsis aria-hidden="true" />
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content aria-label={t("chat.actions.more")}>
+                    <DropdownMenu.Item onSelectAfterClose={setBackdrop()}>
+                      <Wallpaper aria-hidden="true" />
+                      <span>{t("chat.menu.useAsBackdrop")}</span>
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
             )}
           </Show>
           <Button

@@ -1,3 +1,4 @@
+import type { AgentTask } from "@openbot/contracts/ipc";
 import type { SidebarWaitReason } from "@openbot/ui/features/sidebar/sidebar-types";
 import type { JSX } from "@solidjs/web";
 
@@ -11,11 +12,13 @@ export type ThreadStatus =
 
 export interface ThreadItem {
   id: string;
-  kind: "side" | "draft";
+  kind: "side" | "draft" | "archived";
   title: string;
   updatedAt: string;
   status: ThreadStatus;
   unread?: number | undefined;
+  naming?: boolean | undefined;
+  liveMeeting?: boolean;
   stem?: ThreadStem | undefined;
 }
 
@@ -26,8 +29,22 @@ export interface ThreadStem {
 
 export type ThreadRowMode = "tabs" | "compact" | "minimal";
 
-export function threadBusy(status: ThreadStatus): boolean {
-  return status.kind === "working" || status.kind === "waiting";
+export interface ThreadReadingPlace {
+  messageId: string;
+  offset: number;
+}
+
+export interface ThreadReadingPlaces {
+  read: (taskId: string) => ThreadReadingPlace | undefined;
+  write: (taskId: string, place: ThreadReadingPlace | undefined) => void;
+}
+
+export function threadBusy(thread: ThreadItem): boolean {
+  return thread.liveMeeting === true || thread.status.kind === "working" || thread.status.kind === "waiting";
+}
+
+export function canSendToThread(task: AgentTask | null | undefined, readOnly: boolean | undefined): boolean {
+  return !readOnly && (task?.state !== "closed" || !task.routineId);
 }
 
 export interface ThreadHeaderProps {
@@ -40,6 +57,7 @@ export interface ThreadHeaderProps {
   onNew: () => void;
   onClose: (id: string) => void;
   onCloseOthers: (id: string) => void;
+  onCloseToTheLeft: (id: string) => void;
   onCloseToTheRight: (id: string) => void;
   onMove: (id: string, index: number) => void;
   onArchive?: ((id: string) => void) | undefined;
@@ -50,7 +68,7 @@ export interface ThreadHeaderProps {
   onDelete?: ((id: string) => void) | undefined;
   onMoveToSide?: ((id: string) => void) | undefined;
   tabText?: ThreadTabText | undefined;
-  tabIcon?: (() => JSX.Element) | undefined;
+  tabIcon?: ((id: string) => JSX.Element) | undefined;
 }
 
 export interface ThreadTabText {

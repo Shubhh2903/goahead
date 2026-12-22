@@ -546,9 +546,6 @@ export const messages = {
   "settings.profile.sessions.disconnectConfirm.description":
     "سيُسجَّل خروج هذا الجهاز من حسابك. يجب أن يسجّل الدخول مرة أخرى للاتصال.",
   "settings.updates.title": "تحديثات GoAhead",
-  "settings.updates.track.title": "مسار التحديث",
-  "settings.updates.track.description": "يتلقى المسار المستقر إصدارات GoAhead المختبرة.",
-  "settings.updates.track.stable": "مستقر",
   "settings.updates.version": "الإصدار {version}",
   "settings.updates.versionUnknown": "غير معروف",
   "settings.updates.followsStable": "تتبع التحديثات المسار المستقر.",
@@ -709,8 +706,6 @@ export const messages = {
   "settings.voice.language.description": "اللغة التي تتحدث بها. يتعرّف عليها الخيار «تلقائي» من التسجيل.",
   "settings.voice.language.modelLanguages":
     "اللغة التي تتحدث بها. يعرف هذا النموذج هذه اللغات فقط، ولا يكتشف اللغة بنفسه.",
-  "settings.voice.language.modelDetects":
-    "يتعرّف Parakeet على اللغة المنطوقة بنفسه. لتحديد لغة، استخدم Whisper أو Cohere أو ElevenLabs.",
   "settings.voice.language.englishOnly":
     "يتعرّف Bark على الإنجليزية فقط. لتحديد لغة، استخدم Whisper أو Cohere أو ElevenLabs.",
   "settings.voice.language.parakeetUnifiedEnglishOnly":

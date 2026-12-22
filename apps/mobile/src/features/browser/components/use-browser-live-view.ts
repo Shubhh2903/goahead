@@ -1,8 +1,15 @@
-import type { BrowserViewContextMenu, BrowserViewCursor } from "@openbot/contracts/team-protocol/browser-view-v1";
+import type {
+  BrowserViewContextMenu,
+  BrowserViewCursor,
+  BrowserViewDialog,
+} from "@openbot/contracts/team-protocol/browser-view-v1";
 import { type SkImage, Skia } from "@shopify/react-native-skia";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSharedValue } from "react-native-reanimated";
+import { Alert } from "react-native";
+import { type SharedValue, useSharedValue } from "react-native-reanimated";
+import { scheduleOnUI } from "react-native-worklets";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import { currentText } from "@/shared/lib/text";
 import type { RemoteBrowserViewSession } from "../model/browser-view-bridge";
 import type { Size } from "../model/live-view-geometry";
 import { createLiveViewInputQueue } from "../model/live-view-input-queue";
@@ -14,7 +21,13 @@ export type BrowserLiveViewStatus =
   | { kind: "offline" };
 
 const SELECTION_TIMEOUT_MS = 5_000;
-const RETIRED_FRAMES = 2;
+const RETAINED_FRAMES = 3;
+
+function displayFrame(image: SharedValue<SkImage | null>, next: SkImage, expired: SkImage | undefined) {
+  "worklet";
+  image.value = next;
+  expired?.dispose();
+}
 
 export function useBrowserLiveView(
   serverId: string,
@@ -36,6 +49,7 @@ export function useBrowserLiveView(
   const drawn = useRef<number | null>(null);
   const selections = useRef<((text: string | null) => void)[]>([]);
   const shownTab = useRef(tabId);
+  const shownDialog = useRef<string | null>(null);
   const queue = useMemo(
     () =>
       createLiveViewInputQueue(
@@ -59,27 +73,27 @@ export function useBrowserLiveView(
     setStatus({ kind: "connecting" });
     setCursor("default");
     drawn.current = null;
-    const retired: SkImage[] = [];
+    const recent: SkImage[] = [];
+    let size: Size | null = null;
     let live = false;
     const view = openBrowserView(serverId, tabId, (event) => {
       if (event.type === "frame") {
         let decoded: SkImage | null = null;
         try {
-          decoded = Skia.Image.MakeImageFromEncoded(Skia.Data.fromBase64(event.jpeg));
+          const data =
+            typeof event.jpeg === "string" ? Skia.Data.fromBase64(event.jpeg) : Skia.Data.fromBytes(event.jpeg);
+          decoded = Skia.Image.MakeImageFromEncoded(data);
         } catch {
           decoded = null;
         }
         if (decoded) {
-          const previous = image.value;
-          image.value = decoded;
-          if (previous) retired.push(previous);
-          while (retired.length > RETIRED_FRAMES) retired.shift()?.dispose();
+          recent.push(decoded);
+          scheduleOnUI(displayFrame, image, decoded, recent.length > RETAINED_FRAMES ? recent.shift() : undefined);
           drawn.current = event.sequence;
-          setFrame((current) =>
-            current?.width === event.width && current.height === event.height
-              ? current
-              : { width: event.width, height: event.height },
-          );
+          if (size?.width !== event.width || size.height !== event.height) {
+            size = { width: event.width, height: event.height };
+            setFrame(size);
+          }
           if (!live) {
             live = true;
             setStatus({ kind: "live" });
@@ -93,7 +107,16 @@ export function useBrowserLiveView(
         else if (message.type === "copied") selections.current.shift()?.(message.text);
         else if (message.type === "copyTooLarge") selections.current.shift()?.(null);
         else if (message.type === "pageCopied") pageCopy.current(message.text);
-        else contextMenu.current(message);
+        else if (message.type === "dialog") {
+          const dialog = message.dialog;
+          if (dialog && dialog.id !== shownDialog.current) {
+            shownDialog.current = dialog.id;
+            showPageDialog(dialog, (input) => {
+              if (shownDialog.current === input.id) shownDialog.current = null;
+              queue.push(input);
+            });
+          }
+        } else contextMenu.current(message);
       } else {
         session.current = null;
         setStatus({ kind: "ended", reason: event.reason });
@@ -141,4 +164,23 @@ export function useBrowserLiveView(
     send: queue.push,
     requestSelection,
   };
+}
+
+function showPageDialog(
+  dialog: BrowserViewDialog,
+  send: (input: { type: "dialog"; id: string; accept: boolean }) => void,
+) {
+  const { t } = currentText();
+  const answer = (accept: boolean) => send({ type: "dialog", id: dialog.id, accept });
+  Alert.alert(
+    t("mobile.browser.dialog.title"),
+    dialog.message,
+    [
+      ...(dialog.type === "confirm"
+        ? [{ text: t("common.cancel"), style: "cancel" as const, onPress: () => answer(false) }]
+        : []),
+      { text: t("mobile.browser.dialog.ok"), onPress: () => answer(true) },
+    ],
+    { cancelable: true, onDismiss: () => answer(false) },
+  );
 }

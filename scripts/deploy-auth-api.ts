@@ -1,9 +1,20 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { Schema } from "effect";
+import { unstable_readConfig } from "wrangler";
 import { readFcmServiceAccount } from "../apps/auth-api/src/server/android-notification-relay";
+import {
+  bindBuiltMainToObjects,
+  builtConfigPath,
+  deployObjectsWorker,
+  OBJECT_CLASSES,
+  objectSecrets,
+  objectsWrangler,
+} from "./auth-api-objects-worker";
+import { assertServerModuleSize } from "./auth-api-server-size";
 
 const logger = createOpenBotLogger("deploy-auth-api");
 
@@ -16,20 +27,92 @@ const wranglerExecutable = join(projectRoot, "node_modules", ".bin", `wrangler${
 const cloudflareEnvironment = readCloudflareEnvironment(process.argv.slice(2));
 const environmentArgs = cloudflareEnvironment ? ["--env", cloudflareEnvironment] : [];
 
+const DATABASES = [
+  ["DB", "Remote D1 migrations"],
+  ["BILLING_DB", "Remote billing D1 migrations"],
+  ["APPS_DB", "Remote apps D1 migrations"],
+  ["HOST_DB", "Remote host D1 migrations"],
+  ["SIGNIN_DB", "Remote sign-in D1 migrations"],
+] as const;
+const REQUIRED_SECRETS = [
+  "EMAIL_SMTP_PASSWORD",
+  "SKILLS_ADMIN_TOKEN",
+  "SITE_REPORT_HASH_SECRET",
+  "REMOTE_TICKET_PRIVATE_JWK",
+  "REMOTE_TICKET_PUBLIC_JWKS",
+  "REMOTE_AUTH_WEBHOOK_SECRET",
+] as const;
+
+const decodeWorkerConfig = Schema.decodeUnknownSync(
+  Schema.Struct({
+    d1_databases: Schema.Array(
+      Schema.Struct({
+        binding: Schema.String,
+        database_id: Schema.optional(Schema.String),
+        migrations_dir: Schema.optional(Schema.String),
+      }),
+    ),
+    durable_objects: Schema.Struct({ bindings: Schema.Array(Schema.Struct({ class_name: Schema.String })) }),
+  }),
+);
+
+interface DeploymentPlan {
+  databases: (typeof DATABASES)[number][];
+  objects: boolean;
+}
+
+function readDeploymentPlan(): DeploymentPlan {
+  const config = decodeWorkerConfig(
+    unstable_readConfig({
+      config: join(apiRoot, "wrangler.jsonc"),
+      ...(cloudflareEnvironment ? { env: cloudflareEnvironment } : {}),
+    }),
+  );
+  const bound = new Map(config.d1_databases.map((database) => [database.binding, database]));
+  const databases = DATABASES.filter(([binding]) => bound.has(binding));
+  if (!bound.has("DB")) throw new Error("The Worker environment has no DB binding. Nothing was changed.");
+  for (const [binding] of databases) {
+    const database = bound.get(binding);
+    if (!database?.database_id || database.database_id.startsWith("REPLACE_") || !database.migrations_dir)
+      throw new Error(`The ${binding} database of the Worker environment is not complete. Nothing was changed.`);
+  }
+  const unknown = [...bound.keys()].filter((binding) => !DATABASES.some(([known]) => known === binding));
+  if (unknown.length > 0)
+    throw new Error(`deploy-auth-api.ts does not migrate ${unknown.join(", ")}. Nothing was changed.`);
+  const classes = config.durable_objects.bindings.map((binding) => binding.class_name);
+  if (classes.length > 0 && [...classes].sort().join() !== [...OBJECT_CLASSES].sort().join())
+    throw new Error("The Worker environment must bind all Durable Objects or none. Nothing was changed.");
+  const skipped = DATABASES.filter(([binding]) => !bound.has(binding)).map(([binding]) => binding);
+  if (!cloudflareEnvironment && (skipped.length > 0 || classes.length === 0))
+    throw new Error("The production Worker must bind all databases and Durable Objects. Nothing was changed.");
+  if (skipped.length > 0) logger.info(`The Worker environment does not bind ${skipped.join(", ")}. Skip them.`);
+  if (classes.length === 0) logger.info("The Worker environment has no Durable Objects. Skip the objects Worker.");
+  return { databases, objects: classes.length > 0 };
+}
+
+function readObjectSecrets(): ReturnType<typeof objectSecrets> {
+  return objectSecrets((name) => (process.env[name]?.trim() ? requiredSecret(name) : undefined));
+}
+
 async function main(): Promise<void> {
   if (!cloudflareEnvironment) {
     requiredSecret("OPENPANEL_CLIENT_ID");
     requiredSecret("OPENPANEL_CLIENT_SECRET");
-    assertLandingBeam();
   }
+  const plan = readDeploymentPlan();
+  for (const name of REQUIRED_SECRETS) requiredSecret(name);
+  if (plan.objects) readObjectSecrets();
   assertFcmServiceAccount();
+  assertStripeKeyMode();
   await putRequiredSecret("EMAIL_SMTP_PASSWORD");
+  await putOptionalSecret("EMAIL_SMTP_OVERFLOW_PASSWORD");
+  await putOptionalSecret("EMAIL_SMTP_OVERFLOW_2_PASSWORD");
+  await putOptionalSecret("EMAIL_SMTP_OVERFLOW_3_PASSWORD");
   await putRequiredSecret("SKILLS_ADMIN_TOKEN");
   await putRequiredSecret("SITE_REPORT_HASH_SECRET");
   await putRequiredSecret("REMOTE_TICKET_PRIVATE_JWK");
   await putRequiredSecret("REMOTE_TICKET_PUBLIC_JWKS");
   await putRequiredSecret("REMOTE_AUTH_WEBHOOK_SECRET");
-  assertStripeKeyMode();
   await putOptionalSecretSet("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET");
   await putOptionalSecretSet("BOAT_API_KEY", "BOAT_WEBHOOK_SECRET");
   await putOptionalSecret("HOSTED_SERVER_TEMPLATE");
@@ -37,6 +120,8 @@ async function main(): Promise<void> {
   await putOptionalSecret("COMPANY_SIGN_IN_SECRET");
   await putOptionalSecretSet("HOSTED_ARCHIVE_KEY_SECRET", "B2_WORKER_KEY_ID_EU", "B2_WORKER_APPLICATION_KEY_EU");
   await putOptionalSecret("SERVER_CLAIMS_ADMIN_TOKEN");
+  await putOptionalSecretSet("STORE_REVIEW_EMAIL", "STORE_REVIEW_CODE");
+  await putOptionalSecretSet("TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY");
   if (!cloudflareEnvironment) await putOptionalSecret("HOSTED_POOL_ALERT_WEBHOOK_URL");
   await putOptionalSecretSet("SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "SLACK_STATE_SECRET");
   await putOptionalSecretSet("SLACK_ROUTE_PRIVATE_JWK", "SLACK_ROUTE_KEY_ID");
@@ -54,36 +139,42 @@ async function main(): Promise<void> {
   await putOptionalSecretSet("APNS_PRIVATE_KEY", "APNS_KEY_ID");
   await putOptionalSecretSet("FCM_PROJECT_ID", "FCM_CLIENT_EMAIL", "FCM_PRIVATE_KEY");
   await putOptionalSecret("FCM_SERVICE_ACCOUNT");
-  await putOptionalSecretSet("MEDIA_API_URL", "MEDIA_API_KEY");
-  await putOptionalSecretSet("MEDIA_API_TASKS_URL", "MEDIA_API_TASKS_KEY");
-  await run(wranglerExecutable, ["d1", "migrations", "apply", "DB", "--remote", ...environmentArgs], {
-    label: "Remote D1 migrations",
-  });
-  await run(bunExecutable, ["run", "build"], {
+  await putOptionalSecret("NEAR_INTENTS_PARTNER_KEY");
+  await putOptionalSecret("RESEND_WEBHOOK_SECRET");
+  for (const [binding, label] of plan.databases) {
+    await run(wranglerExecutable, ["d1", "migrations", "apply", binding, "--remote", ...environmentArgs], { label });
+  }
+  await run(bunExecutable, ["run", cloudflareEnvironment ? "build" : "build:account"], {
     label: "Auth API build",
     env: cloudflareEnvironment ? { CLOUDFLARE_ENV: cloudflareEnvironment } : undefined,
   });
-  if (!cloudflareEnvironment) {
-    await run(bunExecutable, [join(apiRoot, "scripts", "keep-previous-assets.ts")], {
-      label: "Earlier code files",
-    });
-  }
+  assertServerModuleSize();
   if (!cloudflareEnvironment) {
     await run(wranglerExecutable, ["deploy", "--config", "wrangler.email-relay.jsonc"], {
       label: "Email relay deployment",
     });
   }
-  await run(wranglerExecutable, ["deploy", "--keep-vars", ...environmentArgs], {
-    label: "Auth API deployment",
-  });
+  const environment = { ...process.env };
+  delete environment.CLOUDFLARE_API_TOKEN;
+  if (!plan.objects) {
+    await deployWorker();
+    return;
+  }
+  await deployObjectsWorker(apiRoot, readObjectSecrets(), objectsWrangler(projectRoot, apiRoot, environment), []);
+  await deployMainWorker();
 }
 
-function assertLandingBeam(): void {
-  const port = join(apiRoot, "src", "vendor", "laser-flow", "LandingLaserFlow.tsx");
-  if (existsSync(port)) return;
-  throw new Error(
-    "The home page beam is missing. Clone nightly-labs/openbot-laser-flow into apps/auth-api/src/vendor/laser-flow.",
-  );
+async function deployWorker(): Promise<void> {
+  await run(wranglerExecutable, ["deploy", "--keep-vars", ...environmentArgs], { label: "Auth API deployment" });
+}
+
+async function deployMainWorker(): Promise<void> {
+  const original = bindBuiltMainToObjects(apiRoot);
+  try {
+    await deployWorker();
+  } finally {
+    writeFileSync(builtConfigPath(apiRoot), original);
+  }
 }
 
 function requiredSecret(name: string): string {
@@ -179,7 +270,9 @@ async function run(
 }
 
 function readCloudflareEnvironment(args: string[]): string | null {
-  if (args.length === 0) return null;
+  if (args.length === 0)
+    throw new Error("Pass --env goahead. The top-level Worker config belongs to OpenBot: use --production for it.");
+  if (args.length === 1 && args[0] === "--production") return null;
   if (args.length === 2 && args[0] === "--env" && /^[a-z0-9-]+$/u.test(args[1] ?? "")) {
     return args[1] ?? null;
   }

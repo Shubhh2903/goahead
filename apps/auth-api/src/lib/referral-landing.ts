@@ -1,3 +1,4 @@
+import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
 import { isReferralCode } from "@openbot/contracts/referral";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { createServerFn } from "@tanstack/solid-start";
@@ -20,20 +21,15 @@ export interface ReferralLanding {
 
 export function referralSearch(value: unknown): ReferralSearch {
   const code = isDynamicRecord(value) && isString(value.ref) ? value.ref.toLowerCase() : "";
-  return isReferralCode(code) ? { ref: code } : {};
+  return PRODUCT_IDENTITY.cloudServices && isReferralCode(code) ? { ref: code } : {};
 }
 
 const readReferralInviter = createServerFn({ method: "GET" })
   .validator((code: unknown) => (isString(code) ? code : ""))
   .handler(async ({ data }): Promise<{ found: boolean; inviterName: string | null }> => {
     if (!isReferralCode(data)) return { found: false, inviterName: null };
-    const [{ requestReferrals }, { runApiEffect }] = await Promise.all([
-      import("../server/request-auth"),
-      import("../server/effect-runtime"),
-    ]);
     try {
-      const inviter = await runApiEffect(requestReferrals().inviter(data));
-      return { found: inviter !== null, inviterName: inviter?.firstName ?? null };
+      return await (await import("../server/site-data")).siteData.referral(data);
     } catch {
       console.warn("referral landing: the inviter did not load");
       return { found: false, inviterName: null };

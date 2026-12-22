@@ -400,7 +400,6 @@ export const messages = {
   "server.settings.signalHomeNoAnswer": "応答なし",
   "server.settings.signalHomePlaceHelsinki1": "ヘルシンキ 1",
   "server.settings.signalHomePlaceHelsinki2": "ヘルシンキ 2",
-  "server.settings.signalHomePlaceSanJose": "サンノゼ",
   "server.settings.signalHomePlaceSydney": "シドニー",
   "server.settings.signalHomePlaceSingapore": "シンガポール",
   "server.settings.voiceModel.section": "音声認識",

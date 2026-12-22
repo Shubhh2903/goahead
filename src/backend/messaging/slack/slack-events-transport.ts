@@ -95,7 +95,12 @@ export class SlackEventsTransport implements MessagingTransport {
       if (change) sink.history?.(change);
       const candidate = slackInboxCandidate(body, this.#identity.workspaceId, this.#identity.botUserId);
       if (candidate) sink.inbox?.(candidate);
-      const message = slackInboundMessage(body, this.#identity.workspaceId, this.#identity.botUserId);
+      const message = slackInboundMessage(
+        body,
+        this.#identity.workspaceId,
+        this.#identity.botUserId,
+        this.#identity.botId ?? "",
+      );
       if (message) sink.message(message);
       return OK;
     }),

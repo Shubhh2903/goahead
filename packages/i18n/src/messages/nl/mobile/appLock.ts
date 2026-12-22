@@ -57,7 +57,6 @@ export const messages = {
   "mobile.appLock.lock.signOutTitle": "Uitloggen bij GoAhead?",
   "mobile.appLock.lock.signOutBody":
     "Hiermee verwijder je de app-vergrendeling en log je uit op deze telefoon. Maak opnieuw verbinding door een nieuwe code te scannen in GoAhead op je computer.",
-  "mobile.appLock.lock.signedOut": "Te veel onjuiste pincodes. GoAhead heeft je uitgelogd op deze telefoon.",
   "mobile.appLock.lock.delete": "Verwijder cijfer",
   "mobile.appLock.lock.progress": { one: "{count} van 4 cijfers ingevoerd", other: "{count} van 4 cijfers ingevoerd" },
 } as const satisfies PartialTranslation<typeof source>;

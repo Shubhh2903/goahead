@@ -11,8 +11,10 @@ import type {
   AgentTurnCompletedEvent,
   ConversationPage,
   ConversationSnapshot,
+  NotificationRules,
 } from "@openbot/contracts/ipc";
 import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
+import { NOTIFICATION_SEALED_LIMIT } from "@openbot/contracts/notification-relay";
 import {
   TEAM_BOOTSTRAP_CAPABILITIES,
   TEAM_CURRENT_CAPABILITIES,
@@ -31,7 +33,12 @@ import {
   LIVE_ACTIVITY_SECRET_BYTES,
   liveActivityKeys,
 } from "@openbot/team-client/live-activity-seal";
-import { type PushNotificationContent, pushNotificationKeys } from "@openbot/team-client/push-notification-seal";
+import { defaultNotificationDefaults } from "@openbot/team-client/notification-rules";
+import {
+  openPushNotification,
+  type PushNotificationContent,
+  pushNotificationKeys,
+} from "@openbot/team-client/push-notification-seal";
 import { Effect } from "effect";
 import {
   liveActivityRoute,
@@ -47,12 +54,14 @@ import {
   outsideDestination,
   sideThreadDestination,
 } from "../apps/mobile/src/features/workspace/model/outside-target";
+import type { ShownTaskReport } from "../src/backend/agent-tasks/agent-tasks";
 import { LiveActivityPushService } from "../src/main/live-activity-push";
 import { PushNotificationStore } from "../src/main/push-notification-store";
 import { type NotificationRelayRequest, PushNotificationService } from "../src/main/push-notifications";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/thread-notifications-e2e");
 const STEP_DEADLINE_MS = 20_000;
+const LIVE_ACTIVITY_CHANGE_INTERVAL_MS = 30_000;
 const MEMBER = "fixture-member";
 const SERVER = "fixture-server";
 const AGENT = "fixture-agent";
@@ -69,6 +78,7 @@ const MAIN_WORK_TURN = "fixture-main-work-turn";
 const NEW_PHONE = "new-phone-session";
 const OLD_PHONE = "old-phone-session";
 const IPHONE = "iphone-session";
+const RULES_PHONE = "rules-phone-session";
 const logger = createOpenBotLogger("thread-notifications-e2e");
 const readOptions = {
   excludeRoutineEvents: true,
@@ -79,6 +89,15 @@ const readOptions = {
 };
 
 const events = new EventEmitter<{ event: [AgentEvent] }>();
+const shownReports = new EventEmitter<{ taskReportShown: [ShownTaskReport] }>();
+const shownTurns = new Set<string>();
+const taskReports = {
+  on: (_name: "taskReportShown", listener: (report: ShownTaskReport) => void) =>
+    shownReports.on("taskReportShown", listener),
+  off: (_name: "taskReportShown", listener: (report: ShownTaskReport) => void) =>
+    shownReports.off("taskReportShown", listener),
+  taskReportShownInMainChat: (taskId: string, turnId: string) => shownTurns.has(`${taskId}:${turnId}`),
+};
 const state: {
   unread: number;
   workTurn: string | null;
@@ -168,13 +187,15 @@ function readTask(agentId: string, taskId: string): ConversationSnapshot {
   };
 }
 
+let latestReply: ConversationPage["messages"][number] | null = null;
+
 function mainPage(): ConversationPage {
   return {
     agentId: AGENT,
     threadId: MAIN_THREAD,
     activeTurnId: null,
     revision: 1,
-    messages: [],
+    messages: latestReply ? [latestReply] : [],
     references: {},
     pageInfo: { hasOlder: false, olderCursor: null },
   };
@@ -187,6 +208,7 @@ const agents = {
   readConversationPageFor: () => Effect.succeed(mainPage()),
   readTask,
   getRuntimeSnapshot: snapshot,
+  listTaskReads: () => [],
   listConversationReads: () =>
     Object.fromEntries(
       state.unread > 0
@@ -195,6 +217,7 @@ const agents = {
     ),
 };
 
+let liveActivityClockOffset = 0;
 const liveActivity = new LiveActivityPushService({
   agents,
   send: (push) =>
@@ -206,15 +229,19 @@ const liveActivity = new LiveActivityPushService({
   memberActive: (memberId) => memberId === MEMBER,
   sideThreadOfTurn: (_agentId, turnId) => (turnId === SIDE_WORK_TURN ? SIDE_THREAD : null),
   randomBytes: (size) => new Uint8Array(randomBytes(size)),
+  now: () => Date.now() + liveActivityClockOffset,
 });
 
 const directory = mkdtempSync(join(tmpdir(), "openbot-thread-notifications-"));
 const storePath = join(directory, "push-notifications.json");
 const store = new PushNotificationStore(storePath);
 
+let memberRules: NotificationRules | null = null;
+
 function notificationService(from: PushNotificationStore): PushNotificationService {
   return new PushNotificationService({
     agents,
+    taskReports,
     store: from,
     send: (request) =>
       Effect.sync(() => {
@@ -223,6 +250,7 @@ function notificationService(from: PushNotificationStore): PushNotificationServi
         return "sent" as const;
       }),
     hiddenAgentIds: () => new Set(),
+    memberRules: () => memberRules,
     memberActive: (memberId) => memberId === MEMBER,
     lastUseElsewhere: () => null,
     atHostComputer: () => false,
@@ -236,7 +264,10 @@ function notificationService(from: PushNotificationStore): PushNotificationServi
 let phones = notificationService(store);
 
 const secrets = new Map(
-  [NEW_PHONE, OLD_PHONE, IPHONE].map((session) => [session, new Uint8Array(randomBytes(LIVE_ACTIVITY_SECRET_BYTES))]),
+  [NEW_PHONE, OLD_PHONE, IPHONE, RULES_PHONE].map((session) => [
+    session,
+    new Uint8Array(randomBytes(LIVE_ACTIVITY_SECRET_BYTES)),
+  ]),
 );
 const secretOf = (session: string) => {
   const secret = secrets.get(session);
@@ -330,11 +361,11 @@ const sideTurn = (turnId: string, status?: string): AgentEvent => ({
   routine: false,
   turn: turn(SIDE_THREAD, turnId, status),
 });
-const routineTurn = (turnId: string): AgentEvent => ({
+const routineTurn = (turnId: string, routineReport?: AgentTurnCompletedEvent["routineReport"]): AgentEvent => ({
   type: "thread-turn-completed",
   taskId: ROUTINE_TASK,
   routine: true,
-  turn: turn(ROUTINE_THREAD, turnId),
+  turn: { ...turn(ROUTINE_THREAD, turnId), ...(routineReport ? { routineReport } : {}) },
 });
 const prompt = (requestId: number, threadId: string): Extract<AgentEvent, { type: "prompt" }> => ({
   type: "prompt",
@@ -457,6 +488,20 @@ try {
     return { said };
   });
 
+  await step("a routine reply opens the conversation that received the report", async () => {
+    const from = sent.length;
+    events.emit("event", routineTurn("chat-report", { threadId: MAIN_THREAD, taskId: null }));
+    events.emit("event", routineTurn("side-report", { threadId: SIDE_THREAD, taskId: SIDE_TASK }));
+    const said = await sendsUntilPrompt(from, OLD_PHONE, 4);
+    assert.deepEqual(
+      said,
+      [NEW_PHONE, OLD_PHONE]
+        .flatMap((phone) => [MAIN_THREAD, SIDE_THREAD].map((target) => `${phone} reply ${target}`))
+        .sort(),
+    );
+    return { said };
+  });
+
   await step("a failed side thread turn notifies, and a turn of the agent's own chat still does", async () => {
     const from = sent.length;
     events.emit("event", sideTurn("side-turn-failed", "failed"));
@@ -497,6 +542,75 @@ try {
       `${OLD_PHONE} reply ${ROUTINE_THREAD}`,
     ]);
     return { said, questions };
+  });
+
+  await step(
+    "a side thread answer that shows in the main chat notifies each phone as a reply of the chat",
+    async () => {
+      phones.setThreadReplies(NEW_PHONE, true);
+      const from = sent.length;
+      const turnId = "side-turn-shown";
+      const answer = "The thread answer shows in the main chat.";
+      const messageId = `task-report:${SIDE_TASK}:${turnId}`;
+      shownTurns.add(`${SIDE_TASK}:${turnId}`);
+      events.emit("event", sideTurn(turnId));
+      shownReports.emit("taskReportShown", {
+        agentId: AGENT,
+        threadId: MAIN_THREAD,
+        turnId,
+        messageId,
+        text: answer,
+        createdAt: new Date().toISOString(),
+      });
+      const said = await sendsUntilPrompt(from, OLD_PHONE, 5);
+      assert.deepEqual(said, [`${NEW_PHONE} reply ${MAIN_THREAD}`, `${OLD_PHONE} reply ${MAIN_THREAD}`]);
+      const bodies = sent
+        .slice(from)
+        .map(opened)
+        .filter((content) => content.kind === "reply")
+        .map((content) => content.body);
+      assert.deepEqual(bodies, [answer, answer]);
+      phones.setThreadReplies(NEW_PHONE, false);
+      return { said, bodies };
+    },
+  );
+
+  await step("a phone with notification rules keeps its old thread choice until the member saves rules", async () => {
+    registerAndroid(RULES_PHONE, new Set(teamCapabilitiesForProtocol(10)));
+    phones.setThreadReplies(RULES_PHONE, false);
+    const toRulesPhone = (from: number) =>
+      sent
+        .slice(from)
+        .filter((request) => request.push.sessionId === RULES_PHONE)
+        .map((request) => `${opened(request).kind} ${opened(request).threadId}`);
+    const until = async (from: number, requestId: number) => {
+      events.emit("event", prompt(requestId, MAIN_THREAD));
+      await waitFor("rules phone question", () =>
+        toRulesPhone(from).some((line) => line.startsWith("input")) ? true : null,
+      );
+      events.emit("event", { type: "agent-input-resolved", kind: "prompt", requestId, agentId: AGENT });
+      return toRulesPhone(from);
+    };
+    const before = sent.length;
+    events.emit("event", sideTurn("side-turn-rules-1"));
+    const unsaved = await until(before, 60);
+    assert.deepEqual(
+      unsaved,
+      [`input ${MAIN_THREAD}`],
+      "The old Thread replies off choice was ignored with no saved rules.",
+    );
+    memberRules = { saved: true, defaults: defaultNotificationDefaults(), exceptions: [] };
+    const after = sent.length;
+    events.emit("event", sideTurn("side-turn-rules-2"));
+    const saved = await until(after, 61);
+    memberRules = null;
+    phones.remove(RULES_PHONE);
+    assert.deepEqual(
+      saved,
+      [`reply ${SIDE_THREAD}`, `input ${MAIN_THREAD}`],
+      "Saved rules with Thread replies on did not reach the phone.",
+    );
+    return { unsaved, saved };
   });
 
   await step("the choice stays when the phone registers again and when the host restarts", async () => {
@@ -570,7 +684,7 @@ try {
         mutedUntil: null,
         preview: true,
         sound: "openbot",
-        liveActivityStartedAt: null,
+        liveActivityStartedAt: Math.floor(Date.now() / 1000),
       },
     },
   );
@@ -638,6 +752,7 @@ try {
       threadId: SIDE_THREAD,
     });
     const main = activityPushes.length;
+    liveActivityClockOffset += LIVE_ACTIVITY_CHANGE_INTERVAL_MS;
     state.workTurn = MAIN_WORK_TURN;
     events.emit("event", { type: "queue-invalidated", agentId: AGENT });
     const chat = await activityPropsWith(
@@ -677,8 +792,8 @@ try {
     resetLiveActivityActions();
     const openedTargets: (OutsideTarget | null)[] = [];
     const chatOpened: boolean[] = [];
-    const link = `goahead://live-activity?${new URLSearchParams({ server: SERVER, agent: AGENT, thread: SIDE_THREAD })}`;
-    assert.equal(liveActivityRoute(link, true), `/chat/${AGENT}`);
+    const link = `openbot://live-activity?${new URLSearchParams({ server: SERVER, agent: AGENT, thread: SIDE_THREAD })}`;
+    assert.equal(liveActivityRoute(link, true), `/chat/${AGENT}?serverId=${SERVER}`);
     const stop = setLiveActivityNavigator((opened, routeOpenedChat) => {
       openedTargets.push(opened);
       chatOpened.push(routeOpenedChat === true);
@@ -688,8 +803,8 @@ try {
     assert.equal(liveActivityRoute(link, false), null);
     assert.deepEqual(openedTargets, [target(SIDE_THREAD), target(SIDE_THREAD)]);
     assert.deepEqual(chatOpened, [true, false]);
-    const plain = `goahead://live-activity?${new URLSearchParams({ server: SERVER, agent: AGENT })}`;
-    assert.equal(liveActivityRoute(plain, true), `/chat/${AGENT}`);
+    const plain = `openbot://live-activity?${new URLSearchParams({ server: SERVER, agent: AGENT })}`;
+    assert.equal(liveActivityRoute(plain, true), `/chat/${AGENT}?serverId=${SERVER}`);
     assert.equal(liveActivityRoute(plain, false), null);
     assert.deepEqual(openedTargets.at(-1), target(null));
     assert.equal(openedTargets.length, 3, "A link without a thread opened a thread when the app started.");
@@ -742,6 +857,73 @@ try {
     assert.equal(await sideThreadDestination(target(null), unread, 1_000), null);
     return { loads };
   });
+
+  await step(
+    "Only iPhone main replies include preview data. The sealed payload stays within its size limit.",
+    async () => {
+      liveActivity.remove(IPHONE);
+      registerAndroid(NEW_PHONE, newCapabilities);
+      const originalName = agent.name;
+      const createdAt = new Date(Date.UTC(2026, 10, 30, 12)).toISOString();
+      const receive = (offset: number, device: string) =>
+        waitFor(
+          `a reply for ${device}`,
+          () => sent.slice(offset).find((entry) => entry.push.sessionId === device) ?? null,
+        );
+
+      async function reply(name: string, text: string) {
+        const offset = sent.length;
+        const id = `reply-${name}`;
+        const turnId = `turn-${name}`;
+        latestReply = { id, text, author: "assistant", createdAt, turnId, status: "completed" };
+        events.emit("event", turn(MAIN_THREAD, turnId));
+        const request = await receive(offset, IPHONE);
+        const { sealed } = request.push;
+        assert(sealed.length <= NOTIFICATION_SEALED_LIMIT);
+        const payload = openPushNotification(sealed, SERVER, pushNotificationKeys(secretOf(IPHONE)));
+        assert(payload);
+        assert.equal(payload.previewText, opened(request).previewText);
+        return { id, payload, length: sealed.length, offset };
+      }
+
+      function withoutPreview(content: PushNotificationContent) {
+        const { messageId, createdAt, previewText, previewTruncated } = content;
+        for (const value of [messageId, createdAt, previewText, previewTruncated]) assert.equal(value, undefined);
+      }
+
+      try {
+        for (const [name, text] of [
+          ["markdown", "A **short** answer."],
+          ["punctuation", "One more thing…"],
+        ] as const) {
+          const { id, payload, offset } = await reply(name, text);
+          assert.equal(payload.messageId, id);
+          assert.equal(payload.createdAt, createdAt);
+          assert.equal(payload.previewText, text);
+          assert.equal(payload.previewTruncated, undefined);
+          withoutPreview(opened(await receive(offset, NEW_PHONE)));
+        }
+        const side = sent.length;
+        events.emit("event", sideTurn("preview-other-thread"));
+        assert.equal(opened(await receive(side, IPHONE)).previewText, undefined);
+
+        const long = await reply("large", "文章".repeat(900));
+        assert.equal(long.payload.messageId, long.id);
+        assert.equal(long.payload.createdAt, createdAt);
+        assert.equal(long.payload.previewTruncated, true);
+        const shortened = long.payload.previewText;
+        assert(shortened && shortened.length > 100 && shortened.endsWith("…"));
+
+        agent.name = "abcde".repeat(500);
+        withoutPreview((await reply("large-title", "Preview with a long agent name")).payload);
+        return { cjkSealedChars: long.length, cjkPreviewChars: shortened.length };
+      } finally {
+        latestReply = null;
+        agent.name = originalName;
+        phones.remove(NEW_PHONE);
+      }
+    },
+  );
 
   passed = true;
 } catch (error) {

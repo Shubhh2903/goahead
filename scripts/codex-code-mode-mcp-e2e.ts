@@ -6,7 +6,14 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { COMPUTER_USE_MCP_SERVER_ID, COMPUTER_USE_MCP_SERVER_NAME, type McpServerConfig } from "@openbot/contracts/ipc";
+import {
+  COMPUTER_USE_MCP_SERVER_ID,
+  COMPUTER_USE_MCP_SERVER_NAME,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
+  GITHUB_CONNECTOR_MCP_SERVER_NAME,
+  type McpServerConfig,
+} from "@openbot/contracts/ipc";
+import { Effect } from "effect";
 import { readCodexMcpConfig } from "../src/backend/agent/codex-mcp-config";
 import { visibleDynamicTools } from "../src/backend/agent/tool-catalog";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
@@ -18,45 +25,26 @@ import {
   codexDisabledServers,
   codexMcpServers,
   codexThreadMcpServers,
+  GITHUB_TEXT_PAGES_HEADER,
   toMcpShapeFailed,
   usableMcpServers,
 } from "../src/backend/mcp-provider-shapes";
 import { decodeRecordResponse, getRecord, getString } from "../src/backend/protocol";
+import { GitHubMcpProxy } from "../src/main/github-mcp-proxy";
+import { GITHUB_PAGE_TOOL } from "../src/main/github-mcp-results";
+import { CODE_MODE_MODEL, MODEL_CATALOG, SEARCH_MODEL } from "./provider-fakes/codex-code-mode-model";
+import { modelStreamServer } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-code-mode-mcp-e2e");
 const NL = String.fromCharCode(10);
 const DEADLINE_MS = 60_000;
-const MODEL = "code-mode-model";
-const SEARCH_MODEL = "tool-search-model";
+const MODEL = CODE_MODE_MODEL.slug;
 const TOOL = "list_calendars";
 const RESULT = "calendar_fixture_result";
 const STRUCTURED = "calendar_fixture_structured";
+const GITHUB_READ = "list_issues";
+const GITHUB_END = "last_issue_from_github";
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-
-const CODE_MODE_MODEL = {
-  slug: MODEL,
-  display_name: "Code mode model",
-  description: "Local E2E model",
-  default_reasoning_level: "low",
-  supported_reasoning_levels: [{ effort: "low", description: "Local E2E model" }],
-  shell_type: "unified_exec",
-  visibility: "list",
-  supported_in_api: true,
-  priority: 0,
-  support_verbosity: false,
-  truncation_policy: { mode: "tokens", limit: 10000 },
-  context_window: 272000,
-  experimental_supported_tools: [],
-  input_modalities: ["text", "image"],
-  supports_search_tool: true,
-  use_responses_lite: true,
-  tool_mode: "code_mode_only",
-  model_messages: { instructions_template: "Use the available tools." },
-};
-const { tool_mode: _toolMode, use_responses_lite: _lite, ...searchModel } = CODE_MODE_MODEL;
-const MODEL_CATALOG = {
-  models: [CODE_MODE_MODEL, { ...searchModel, slug: SEARCH_MODEL, display_name: "Tool search model" }],
-};
 
 interface ModelTool {
   type?: string;
@@ -82,18 +70,6 @@ interface ModelItem {
   content?: Array<{ type: string; text: string }>;
 }
 
-interface ModelEvent {
-  type: string;
-  response?: {
-    id: string;
-    status: string;
-    output?: ModelItem[];
-    usage?: { input_tokens: number; output_tokens: number; total_tokens: number };
-  };
-  output_index?: number;
-  item?: ModelItem;
-}
-
 interface Offer {
   names: string[];
   mentionsTool: boolean;
@@ -101,64 +77,59 @@ interface Offer {
   hasResult: boolean;
   hasStructured: boolean;
   hasImage: boolean;
+  hasLastPage: boolean;
 }
 
-const EXEC_CALL = [
-  `const tool = ALL_TOOLS.find((t) => t.name.startsWith("mcp__") && t.name.endsWith("__${TOOL}"));`,
-  "const result = await tools[tool.name]({});",
-  "text(JSON.stringify(result));",
-].join(NL);
+function modelResponse(
+  tools: ModelTool[],
+  results: NonNullable<ModelRequest["input"]>,
+  readIssues: boolean,
+): ModelItem {
+  const done = { type: "message", role: "assistant", id: "m", content: [{ type: "output_text", text: "done" }] };
+  const cursor = readIssues ? /[a-f0-9-]{36}\.\d+/u.exec(JSON.stringify(results.at(-1) ?? {}))?.[0] : undefined;
+  if (results.length > 0 && (!cursor || results.length >= 5)) return done;
+  if (!readIssues && tools.some((tool) => tool.tools?.some((t) => t.name === GITHUB_READ))) return done;
+  const name = cursor ? GITHUB_PAGE_TOOL.name : readIssues ? GITHUB_READ : TOOL;
+  const args = JSON.stringify(cursor ? { cursor } : {});
+  const id = `call-${results.length}`;
+  const namespace = tools.find((tool) => tool.name?.startsWith("mcp__") && tool.tools?.some((t) => t.name === name));
+  if (namespace?.name)
+    return { type: "function_call", id, call_id: id, name, namespace: namespace.name, arguments: args };
+  if (!tools.some((tool) => tool.name === "functions" && tool.tools?.some((t) => t.name === "exec"))) return done;
+  const code = [
+    `const tool = ALL_TOOLS.find((t) => t.name.startsWith("mcp__") && t.name.endsWith("__${name}"));`,
+    `const result = await tools[tool.name](${args});`,
+    "text(JSON.stringify(result));",
+  ].join(NL);
+  return { type: "custom_tool_call", id, call_id: id, name: "exec", input: code };
+}
 
 async function startFakeModel() {
   const offers: Offer[] = [];
-  const server = createServer((request, response) => {
-    let body = "";
-    request.on("data", (chunk) => {
-      body += chunk;
+  const server = modelStreamServer((body) => {
+    const parsed: ModelRequest = JSON.parse(body || "{}");
+    const input = parsed.input ?? [];
+    const tools = parsed.tools ?? input.find((item) => item.tools)?.tools ?? [];
+    const results = input.filter(
+      (item) => item.type === "function_call_output" || item.type === "custom_tool_call_output",
+    );
+    const output = JSON.stringify(results);
+    const search = tools.find((tool) => tool.type === "tool_search");
+    const namespaces = input.flatMap((item) => {
+      const text = JSON.stringify(item);
+      return text.includes("Deferred tool namespaces:") ? (text.match(/mcp__[a-z0-9_]+/giu) ?? []) : [];
     });
-    request.on("end", () => {
-      const parsed: ModelRequest = JSON.parse(body || "{}");
-      const input = parsed.input ?? [];
-      const tools = parsed.tools ?? input.find((item) => item.tools)?.tools ?? [];
-      const output = JSON.stringify(
-        input.filter((item) => item.type === "function_call_output" || item.type === "custom_tool_call_output"),
-      );
-      offers.push({
-        names: tools.flatMap((tool) => (tool.name ? [tool.name] : [])).sort(),
-        mentionsTool: body.includes(TOOL),
-        search: tools.find((tool) => tool.type === "tool_search")?.description ?? "",
-        hasResult: JSON.stringify(input).includes(RESULT),
-        hasStructured: output.includes(STRUCTURED),
-        hasImage: output.includes('"input_image"'),
-      });
-      const called = input.some((item) => item.type === "function_call" || item.type === "custom_tool_call");
-      const namespace = tools.find(
-        (tool) => tool.name?.startsWith("mcp__") && tool.tools?.some((t) => t.name === TOOL),
-      );
-      const exec = tools.some((tool) => tool.name === "functions" && tool.tools?.some((t) => t.name === "exec"));
-      const item: ModelItem = called
-        ? { type: "message", role: "assistant", id: "m", content: [{ type: "output_text", text: "done" }] }
-        : namespace?.name
-          ? { type: "function_call", id: "c", call_id: "c", name: TOOL, namespace: namespace.name, arguments: "{}" }
-          : exec
-            ? { type: "custom_tool_call", id: "x", call_id: "x", name: "exec", input: EXEC_CALL }
-            : { type: "message", role: "assistant", id: "m", content: [{ type: "output_text", text: "done" }] };
-      const send = (event: ModelEvent) =>
-        response.write(`event: ${event.type}${NL}data: ${JSON.stringify(event)}${NL}${NL}`);
-      response.writeHead(200, { "content-type": "text/event-stream" });
-      send({ type: "response.created", response: { id: "r", status: "in_progress" } });
-      send({ type: "response.output_item.done", output_index: 0, item });
-      send({
-        type: "response.completed",
-        response: {
-          id: "r",
-          status: "completed",
-          output: [item],
-          usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
-        },
-      });
-      response.end();
+    offers.push({
+      names: tools.flatMap((tool) => (tool.name ? [tool.name] : [])).sort(),
+      mentionsTool: body.includes(TOOL),
+      search: search ? [search.description, ...namespaces].join(NL) : "",
+      hasResult: output.includes(RESULT),
+      hasStructured: output.includes(STRUCTURED),
+      hasImage: output.includes('"input_image"'),
+      hasLastPage: output.includes(GITHUB_END),
     });
+    const item = modelResponse(tools, results, body.includes("read the issues"));
+    return item;
   });
   return { offers, ...(await listen(server)) };
 }
@@ -168,12 +139,32 @@ async function startHttpMcp() {
   const server = createServer(async (request, response) => {
     const image = request.url !== "/mcp";
     const structured = request.url === "/structured-image";
+    const github = request.url === "/github";
     const mcp = new Server({ name: "calendar", version: "1.0.0" }, { capabilities: { tools: {} } });
     mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
-      tools: [{ name: TOOL, description: "Lists calendars.", inputSchema: { type: "object", properties: {} } }],
+      tools: github
+        ? [
+            {
+              name: GITHUB_READ,
+              description: "List issues.",
+              inputSchema: { type: "object" },
+              outputSchema: {
+                type: "object",
+                properties: { marker: { type: "string" } },
+                required: ["marker"],
+                additionalProperties: false,
+              },
+            },
+          ]
+        : [{ name: TOOL, description: "Lists calendars.", inputSchema: { type: "object", properties: {} } }],
     }));
     mcp.setRequestHandler(CallToolRequestSchema, async (message) => {
       calls.push(message.params.name);
+      if (github)
+        return {
+          content: [{ type: "text", text: RESULT + "x".repeat(52_000) + GITHUB_END }],
+          structuredContent: { marker: STRUCTURED },
+        };
       return {
         content: [
           { type: "text", text: RESULT },
@@ -260,6 +251,7 @@ interface Outcome {
   resultReturned: boolean;
   structuredReturned: boolean;
   imageReturned: boolean;
+  lastPageReturned: boolean;
 }
 
 async function open(home: string) {
@@ -285,16 +277,12 @@ async function open(home: string) {
     throw error;
   }
   client.notify("initialized");
-  const turn = async (threadId: string) => {
+  const turn = async (threadId: string, text = "list calendars") => {
     const done = new Promise<void>((resolveTurn) => {
       turnDone = resolveTurn;
     });
     await runCauseEffect(
-      client.request(
-        "turn/start",
-        { threadId, input: [{ type: "text", text: "list calendars" }] },
-        decodeRecordResponse,
-      ),
+      client.request("turn/start", { threadId, input: [{ type: "text", text }] }, decodeRecordResponse),
     );
     await Promise.race([done, deadline(`the turn in ${home}`)]);
   };
@@ -344,9 +332,15 @@ async function run(test: Case): Promise<Outcome> {
       },
       dynamicTools: visibleDynamicTools("codex"),
     });
-    const started = await runCauseEffect(
-      session.client.request("thread/start", params(test.resume ? everyServer : current), decodeRecordResponse),
-    );
+    const initial = params(test.resume ? everyServer : current);
+    if (test.resume) {
+      for (const server of Object.values(initial.config.mcp_servers)) {
+        if (!("http_headers" in server)) continue;
+        server.http_headers = { ...server.http_headers };
+        delete server.http_headers[GITHUB_TEXT_PAGES_HEADER];
+      }
+    }
+    const started = await runCauseEffect(session.client.request("thread/start", initial, decodeRecordResponse));
     const threadId = getString(getRecord(started, "thread"), "id");
     assert(threadId, "thread/start returned no thread id");
     if (test.resume) {
@@ -359,7 +353,10 @@ async function run(test: Case): Promise<Outcome> {
     }
     const firstOffer = model.offers.length;
     const firstCall = http.calls.length;
-    await session.turn(threadId);
+    await session.turn(
+      threadId,
+      test.rows.some((config) => config.id === GITHUB_CONNECTOR_MCP_SERVER_ID) ? "read the issues" : undefined,
+    );
     const offers = model.offers.slice(firstOffer);
     return {
       keys: Object.keys(servers).sort(),
@@ -371,6 +368,7 @@ async function run(test: Case): Promise<Outcome> {
       resultReturned: offers.some((offer) => offer.hasResult),
       structuredReturned: offers.some((offer) => offer.hasStructured),
       imageReturned: offers.some((offer) => offer.hasImage),
+      lastPageReturned: offers.some((offer) => offer.hasLastPage),
     };
   } finally {
     await runCauseEffect(session.client.stop());
@@ -403,6 +401,14 @@ const model = await startFakeModel();
 const http = await startHttpMcp();
 const httpOrigin = `http://127.0.0.1:${http.port}`;
 const httpUrl = `${httpOrigin}/mcp`;
+const github = new GitHubMcpProxy({
+  upstreamUrl: `${httpOrigin}/github`,
+  secret: () => "local-page-test",
+  userToken: () => Effect.succeed("local-user"),
+  repositoryToken: () => null,
+  canRead: () => Effect.succeed(true),
+  refused: () => Effect.void,
+});
 
 try {
   await step(
@@ -418,12 +424,12 @@ try {
     },
   );
   await step(
-    "issue #4468: for a model that is not code-mode-only, Codex's tool_search names the deferred server",
+    "issue #4468: a model with tool_search sees the deferred server name",
     { name: "tool-search", rows: [row("composio")], model: SEARCH_MODEL },
     (o) => {
       assert.deepEqual(o.offered, []);
       assert.equal(o.mentionsTool, false, "the request named the MCP tool");
-      assert.ok(o.search.includes("composio"), `tool_search description: ${o.search}`);
+      assert.ok(o.search.includes("composio"), `Missing deferred server for tool_search. ${o.search}`);
     },
   );
   await step(
@@ -487,6 +493,30 @@ try {
     },
   );
 
+  await runCauseEffect(github.start(null));
+  const url = github.url();
+  assert.ok(url);
+  const rows = [
+    row(GITHUB_CONNECTOR_MCP_SERVER_NAME, {
+      id: GITHUB_CONNECTOR_MCP_SERVER_ID,
+      url,
+      headers: [{ key: "Authorization", value: "Bearer local-page-test" }],
+    }),
+  ];
+  for (const resume of [true, false]) {
+    const mode = resume ? "resumed direct" : "deferred";
+    await step(
+      `a ${mode} GitHub tool delivers structured data and both text pages without repeating the call`,
+      { name: resume ? "github-pages" : "github-deferred", resume, rows },
+      (o) => {
+        assert.deepEqual(o.offered, resume ? ["mcp__openbot_github"] : []);
+        assert.deepEqual(o.calls, [GITHUB_READ]);
+        assert.ok(o.structuredReturned, "The model did not receive the structured value.");
+        assert.ok(o.resultReturned, "The model did not receive the first text page.");
+        assert.ok(o.lastPageReturned, "The model could not retrieve the last page.");
+      },
+    );
+  }
   await writeFile(
     join(OUT, "report.json"),
     `${JSON.stringify({ ok: true, codex: { version: cli.version }, steps }, null, 2)}${NL}`,
@@ -502,6 +532,7 @@ try {
   );
   process.exitCode = 1;
 } finally {
+  await runCauseEffect(github.stop());
   await http.close();
   await model.close();
 }

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 // Failure modes: an upgrade loses a routine, trigger or run; an old routine gets a policy other than
 // "skip"; an old run reads as a missed-run record; a partial migration survives a failure; a retry
@@ -119,7 +119,9 @@ function withMissedColumns(before: Record<string, TableRow[]>): Record<string, T
               missed_policy: "skip",
               run_condition: null,
               run_condition_fingerprint: null,
-              ...(table === "projection_agent_routines" ? { run_in: "chat" } : {}),
+              ...(table === "projection_agent_routines"
+                ? { run_in: "chat", check_script: null, ends_at: null, ended_at: null, end_reason: null }
+                : {}),
             }
           : table.endsWith("_runs")
             ? { ...row, missed_count: null, missed_until: null, run_source: null }
@@ -138,7 +140,9 @@ describe("routine missed-run migration", () => {
       const before = rows(db);
       migrateOpenBotDatabase(db);
       expect(rows(db, Object.keys(before))).toEqual(withMissedColumns(before));
-      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 74 });
+      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
+        version: LATEST_SCHEMA_VERSION,
+      });
       expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
       expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -193,9 +197,10 @@ describe("routine missed-run migration", () => {
     const db = databaseAt(35);
     seedRoutines(db, 35);
     const before = rows(db);
-    db.exec("INSERT INTO schema_migrations VALUES(75, 'now')");
+    db.prepare("INSERT INTO schema_migrations VALUES (?, 'now')").run(LATEST_SCHEMA_VERSION + 1);
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version = 75; DELETE FROM schema_migrations WHERE version = 27");
+    db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(LATEST_SCHEMA_VERSION + 1);
+    db.exec("DELETE FROM schema_migrations WHERE version = 27");
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 27");
     expect(rows(db)).toEqual(before);
   });

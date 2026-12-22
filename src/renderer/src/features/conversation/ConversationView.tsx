@@ -16,6 +16,7 @@ import { ConversationThread } from "./ConversationThread";
 import { ConversationTimeline } from "./ConversationTimeline";
 import { ConversationViewScopeContext, createConversationViewScope } from "./conversation-scope";
 import type { ConversationProps } from "./conversation-types";
+import { lowerSplitShare, sideSplitShare } from "./side-split-layout";
 import { conversationOwnerId } from "./stores/composer-store";
 
 function isDragLeavingConversation(currentTarget: HTMLElement, relatedTarget: EventTarget | null): boolean {
@@ -30,19 +31,26 @@ export function ConversationView(props: ConversationProps) {
     dropActive,
     filePreviewOpen,
     activeRightPanel,
-    sidePanel,
+    sidePanelMaximized,
     sidePanelOpen,
-    handleChatSearchShortcut,
-    sendSelectionInstruction,
+    sideSplits,
+    sendMessageSelection,
     quoteSelection,
+    narrowSidePanel,
     setConversationPanelElement,
     setDropActive,
     sidePanelWidth,
+    toggleSidePanel,
+    focusComposer,
     submitting,
     sideThreadOpen,
     fastModeConfirmationOpen,
     confirmFastMode,
     cancelFastModeConfirmation,
+    unsavedKeyDialogOpen,
+    saveKeyAndSend,
+    sendWithoutKey,
+    cancelUnsavedKeySend,
     voicePhase,
     voiceLevels,
     voiceElapsedSeconds,
@@ -55,6 +63,18 @@ export function ConversationView(props: ConversationProps) {
     if (mode === "browser") return browserSidebarOpen();
     if (mode === "file-preview") return filePreviewOpen();
     return sidePanelOpen();
+  };
+  const sidePanelOverlays = () => narrowSidePanel() && !sidePanelMaximized();
+  const closeOverlaidSidePanel = () => {
+    toggleSidePanel();
+    focusComposer();
+  };
+  const sideSplitsShown = () => sidePanelOpen() && sideSplits().length > 0;
+  const sideSplitStyle = () => {
+    const count = sideSplits().length;
+    const share = sideSplitShare(count);
+    const lower = lowerSplitShare();
+    return `; --side-split-count: ${count}${share === null ? "" : `; --side-split-share: ${share}`}${lower === null ? "" : `; --side-split-lower: ${lower}`}`;
   };
   const folderCalls = agentFolderCalls();
   function folderDropAgent() {
@@ -79,20 +99,22 @@ export function ConversationView(props: ConversationProps) {
       <main
         ref={(element) => {
           setConversationPanelElement(element);
-          element.addEventListener("drop", () => setDropActive(false), { capture: true });
+          element.addEventListener("drop", () => setTimeout(() => setDropActive(false)), { capture: true });
         }}
         aria-label={t("conversation.view.label")}
-        onKeyDown={handleChatSearchShortcut}
         class={[
           "conversation-panel",
           {
             "conversation-drop-active": dropActive(),
             "browser-panel-active": sidePanelUsesBrowserWidth(),
             "side-panel-docked": sidePanelOpen(),
-            "side-panel-maximized": sidePanelOpen() && sidePanel().maximized,
+            "side-panel-maximized": sidePanelMaximized(),
+            "side-panel-narrow": narrowSidePanel(),
+            "side-panel-overlay": sidePanelOverlays(),
+            "side-panel-split": sideSplitsShown(),
           },
         ]}
-        style={`--settings-panel-width: ${sidePanelWidth()}px; --browser-panel-width: ${sidePanelWidth()}px; --side-panel-width: ${sidePanelWidth()}px`}
+        style={`--settings-panel-width: ${sidePanelWidth()}px; --browser-panel-width: ${sidePanelWidth()}px; --side-panel-width: ${sidePanelWidth()}px${sideSplitStyle()}`}
         onDragEnter={(event) => {
           if (!props.globalOverlayOpen && event.dataTransfer?.types.includes("Files")) setDropActive(true);
         }}
@@ -110,7 +132,7 @@ export function ConversationView(props: ConversationProps) {
         <MessageSelectionActions
           contextKey={conversationOwnerId(props)}
           disabled={!conversationOwnerId(props) || props.channel?.readOnly() === true || !agentReady() || submitting()}
-          onSend={sendSelectionInstruction}
+          onSend={sendMessageSelection}
           onQuote={quoteSelection}
           quoteShortcut={deviceQuoteShortcut(props.platform)}
         />
@@ -136,6 +158,9 @@ export function ConversationView(props: ConversationProps) {
           <ConversationThread />
         </Show>
 
+        <Show when={sidePanelOverlays()}>
+          <div class="side-panel-scrim" aria-hidden="true" onClick={closeOverlaidSidePanel} />
+        </Show>
         <ConversationPanels onOpenUsage={props.onOpenUsage} />
         <Show when={props.workspaceCovered && voicePhase() === "recording"}>
           <Portal>
@@ -155,6 +180,17 @@ export function ConversationView(props: ConversationProps) {
           confirmLabel={t("composer.fastMode.confirm")}
           onConfirm={confirmFastMode}
           onCancel={cancelFastModeConfirmation}
+        />
+        <ConfirmDialog
+          open={unsavedKeyDialogOpen()}
+          tone="default"
+          title={t("composer.unsavedKey.title")}
+          description={t("composer.unsavedKey.description")}
+          confirmLabel={t("composer.unsavedKey.save")}
+          secondaryLabel={t("composer.unsavedKey.send")}
+          onSecondary={sendWithoutKey}
+          onConfirm={saveKeyAndSend}
+          onCancel={cancelUnsavedKeySend}
         />
       </main>
     </ConversationViewScopeContext>

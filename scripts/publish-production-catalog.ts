@@ -5,7 +5,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { APPS_D1_DATABASE, readAppsD1Truth } from "./apps-d1-truth";
 import { buildProductionCatalog } from "./build-production-catalog";
+import { cloudflareAccessHeaders } from "./cloudflare-access-headers";
 
 const logger = createOpenBotLogger("publish-production-catalog");
 
@@ -13,15 +15,17 @@ const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const authApiRoot = join(projectRoot, "apps", "auth-api");
 const executableSuffix = process.platform === "win32" ? ".exe" : "";
 const wrangler = join(projectRoot, "node_modules", ".bin", `wrangler${executableSuffix}`);
-const productionApiUrl = "https://api.openbot.run";
-const productionDatabase = "openbot-auth";
-const productionBucket = "openbot-skills";
+const productionApiUrl = "https://goahead-api.multicodegenius.com";
+const targets = {
+  local: { database: "openbot-auth", bucket: "openbot-skills-test", args: ["--local"] },
+  production: { database: "goahead-auth", bucket: "goahead-skills", args: ["--remote", "--env", "goahead"] },
+} as const;
 const owner = {
   id: "openbot-production-catalog",
   identityKey: "openbot-production-catalog",
-  email: "catalog@openbot.run",
+  email: "catalog@goahead.multicodegenius.com",
   name: "GoAhead",
-  avatarUrl: "https://openbot.run/icon-192x192.png",
+  avatarUrl: "https://goahead.multicodegenius.com/icon-192x192.png",
 } as const;
 
 interface PublishedSkill {
@@ -61,11 +65,30 @@ export interface Publication {
   retiredAgents: string[];
 }
 
+function ownerSql(publishedAt: number): string {
+  return `INSERT INTO users(id, identity_key, email, name, avatar_url, created_at, updated_at) VALUES (${sql(owner.id)}, ${sql(owner.identityKey)}, ${sql(owner.email)}, ${sql(owner.name)}, ${sql(owner.avatarUrl)}, ${publishedAt}, ${publishedAt}) ON CONFLICT(id) DO UPDATE SET identity_key = excluded.identity_key, email = excluded.email, name = excluded.name, avatar_url = excluded.avatar_url, updated_at = excluded.updated_at;`;
+}
+
+function ownerProfileSql(): string {
+  return `INSERT INTO apps_user_profiles(user_id, name, avatar_url) VALUES (${sql(owner.id)}, ${sql(owner.name)}, ${sql(owner.avatarUrl)}) ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, avatar_url = excluded.avatar_url;`;
+}
+
 export function createPublicationSql(publication: Publication, publishedAt: number): string {
-  const statements = [
-    "PRAGMA foreign_keys = ON;",
-    `INSERT INTO users(id, identity_key, email, name, avatar_url, created_at, updated_at) VALUES (${sql(owner.id)}, ${sql(owner.identityKey)}, ${sql(owner.email)}, ${sql(owner.name)}, ${sql(owner.avatarUrl)}, ${publishedAt}, ${publishedAt}) ON CONFLICT(id) DO UPDATE SET identity_key = excluded.identity_key, email = excluded.email, name = excluded.name, avatar_url = excluded.avatar_url, updated_at = excluded.updated_at;`,
-  ];
+  return `${["PRAGMA foreign_keys = ON;", ownerSql(publishedAt), ...catalogStatements(publication, publishedAt)].join("\n")}\n`;
+}
+
+export function createSplitPublicationSql(
+  publication: Publication,
+  publishedAt: number,
+): { main: string; apps: string } {
+  return {
+    main: `${["PRAGMA foreign_keys = ON;", ownerSql(publishedAt)].join("\n")}\n`,
+    apps: `${[ownerProfileSql(), ...catalogStatements(publication, publishedAt)].join("\n")}\n`,
+  };
+}
+
+function catalogStatements(publication: Publication, publishedAt: number): string[] {
+  const statements: string[] = [];
 
   for (const skill of publication.skills) {
     const bundleKey = remoteBundleKey(skill);
@@ -91,15 +114,14 @@ export function createPublicationSql(publication: Publication, publishedAt: numb
     );
   }
 
-  return `${statements.join("\n")}\n`;
+  return statements;
 }
 
 export async function publishProductionCatalog(
   apply: boolean,
   target: "local" | "production" = "production",
 ): Promise<void> {
-  const mode = target === "local" ? "--local" : "--remote";
-  const bucket = target === "local" ? "openbot-skills-test" : productionBucket;
+  const { database, bucket, args: targetArgs } = targets[target];
   const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-production-publish-"));
   try {
     const artifactRoot = join(temporaryRoot, "artifacts");
@@ -130,7 +152,7 @@ export async function publishProductionCatalog(
         "object",
         "put",
         `${bucket}/${remoteBundleKey(skill)}`,
-        mode,
+        ...targetArgs,
         "--file",
         join(artifactRoot, skill.bundle),
         "--content-type",
@@ -142,7 +164,7 @@ export async function publishProductionCatalog(
         "object",
         "put",
         `${bucket}/${remoteIconKey(skill)}`,
-        mode,
+        ...targetArgs,
         "--file",
         join(artifactRoot, skill.icon),
         "--content-type",
@@ -151,9 +173,19 @@ export async function publishProductionCatalog(
       ]);
     }
 
+    const publishedAt = Date.now();
     const sqlPath = join(temporaryRoot, "publish.sql");
-    await writeFile(sqlPath, createPublicationSql(publication, Date.now()));
-    await run(wrangler, ["d1", "execute", productionDatabase, mode, "--file", sqlPath, "--yes"]);
+    if (target === "local" && readAppsD1Truth({ wrangler, cwd: authApiRoot, location: "--local" }) === "apps") {
+      const split = createSplitPublicationSql(publication, publishedAt);
+      const appsSqlPath = join(temporaryRoot, "publish-apps.sql");
+      await writeFile(sqlPath, split.main);
+      await writeFile(appsSqlPath, split.apps);
+      await run(wrangler, ["d1", "execute", database, ...targetArgs, "--file", sqlPath, "--yes"]);
+      await run(wrangler, ["d1", "execute", APPS_D1_DATABASE, ...targetArgs, "--file", appsSqlPath, "--yes"]);
+    } else {
+      await writeFile(sqlPath, createPublicationSql(publication, publishedAt));
+      await run(wrangler, ["d1", "execute", database, ...targetArgs, "--file", sqlPath, "--yes"]);
+    }
     process.stdout.write(
       `Published ${publication.skills.length} skills and ${publication.agents.length} agents to ${target} under owner ${owner.name}, and unlisted ${publication.retiredAgents.length} retired agents.\n`,
     );
@@ -222,7 +254,7 @@ async function fetchLiveVersion(path: string): Promise<number | null> {
 
 async function verifyProductionAdmin(token: string): Promise<void> {
   const response = await fetch(new URL("/v1/skills/admin/submissions", productionApiUrl), {
-    headers: { authorization: `Bearer ${token}` },
+    headers: { ...cloudflareAccessHeaders(productionApiUrl), authorization: `Bearer ${token}` },
   });
   if (!response.ok) {
     throw new Error(`Production admin verification failed with HTTP ${response.status}.`);

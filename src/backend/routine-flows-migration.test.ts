@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 // Migration 34 (upstream OpenBot migration 31): the routine flow tables. GoAhead leaves out upstream 30 (webhooks);
 // no flow column refers to a webhook table. Failure modes, one test each:
@@ -12,7 +12,7 @@ import { migrateOpenBotDatabase } from "./openbot-database-schema";
 // - a newer or incomplete history is changed or accepted;
 // - a deleted routine or run leaves links or steps behind, or a step can point at a missing run.
 
-const LATEST = 74;
+const LATEST = LATEST_SCHEMA_VERSION;
 const STAMP = "2026-10-01T07:00:00.000Z";
 const FLOW_OBJECTS = [
   "routine_flow_links",
@@ -168,6 +168,12 @@ const MISSED_RUN_COLUMNS = new Set([
   "group_id",
   "group_start",
   "turn_rank",
+  "check_script",
+  "ends_at",
+  "ended_at",
+  "end_reason",
+  "archived_at",
+  "last_used_at",
 ]);
 
 function withoutMissedRunColumns(row: Record<string, SQLOutputValue>): Record<string, SQLOutputValue> {

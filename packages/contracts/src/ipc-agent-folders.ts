@@ -80,10 +80,30 @@ export function agentFolderName(path: string): string {
   return parts.at(-1) ?? path;
 }
 
+const WHOLE_DRIVE_PATH = /^(?:\/|[A-Za-z]:[\\/]?|[\\/]{2}[^\\/]+[\\/][^\\/]+[\\/]?)$/;
+
+export function isWholeDrivePath(path: string): boolean {
+  return WHOLE_DRIVE_PATH.test(path);
+}
+
 export function agentFolderParent(path: string): string {
   const end = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   if (end === 0) return path.slice(0, 1);
   return end > 0 ? path.slice(0, end) : path;
+}
+
+function joinFolder(base: string, rest: string): string {
+  const separator = base.includes("\\") && !base.includes("/") ? "\\" : "/";
+  return /[\\/]$/.test(base) ? `${base}${rest}` : `${base}${separator}${rest}`;
+}
+
+export function typedHostFolder(typed: string, place: { path: string; home: string }): string | null {
+  const value = typed.trim();
+  if (!value) return null;
+  if (value === "~") return place.home;
+  if (/^~[\\/]/.test(value)) return joinFolder(place.home, value.slice(2));
+  if (/^([\\/]|[a-zA-Z]:)/.test(value)) return value;
+  return joinFolder(place.path, value);
 }
 
 export function agentExclusionPlace(

@@ -158,7 +158,6 @@ export const messages = {
   "error.backend.draftAttachmentLimit": "Bewaar maximaal {limit} conceptbijlagen.",
   "error.backend.recipientRequired": "Minstens één ontvanger is verplicht.",
   "error.backend.recipientLimit": "Een bericht kan maximaal {limit} ontvangers hebben.",
-  "error.backend.attachmentDraftGone": "Conceptbijlage bestaat niet meer: {id}",
   "error.backend.attachmentInQueueEdit": "Een bijlage hoort bij een wijziging in de wachtrij.",
   "error.backend.messageEmpty": "Het bericht mag niet leeg zijn.",
   "error.backend.attachLimit": "Voeg maximaal {limit} bestanden toe.",
@@ -329,8 +328,6 @@ export const messages = {
     "GoAhead kon de lokale inlogverbinding voor deze server niet starten. Start GoAhead opnieuw en probeer het nog eens.",
   "error.backend.mcpOAuthSignInNeeded":
     "De inlog bij deze MCP-server is verlopen. De gebruiker moet opnieuw inloggen in GoAhead.",
-  "error.backend.mcpOAuthRenewalFailed":
-    "GoAhead kon de aanmelding bij deze MCP-server nu niet vernieuwen. De aanmelding blijft bewaard en de volgende aanvraag probeert het opnieuw. Blijft deze fout, dan kan de gebruiker zich in GoAhead afmelden bij de server en opnieuw aanmelden.",
   "error.backend.mcpServerUnreachable": "GoAhead kan de server niet bereiken. Controleer de URL en je netwerk.",
   "error.backend.mcpLocalServerOff":
     "Er reageert geen server op {address} op deze computer. Start de server, of zet hem aan in de app die hem draait, en probeer het opnieuw.",

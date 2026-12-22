@@ -2,23 +2,27 @@ import { execFile, spawn } from "node:child_process";
 import { randomUUID, type UUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve as resolvePath } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { promisify } from "node:util";
 import {
   type CanUseTool,
   createSdkMcpServer,
   type ElicitationResult,
+  forkSession,
   type HookCallbackMatcher,
   type ModelInfo,
   type OnElicitation,
   type Options,
+  type PermissionMode,
   type PermissionResult,
   query,
   type SDKUserMessage,
+  type SdkPluginConfig,
   type SessionMessage,
+  type SessionStore,
   type Settings,
   type SpawnedProcess,
   type SpawnOptions,
@@ -34,17 +38,29 @@ import {
   CLAUDE_WEEKLY_SONNET_LIMIT_ID,
   defaultProviderModel,
   isAgentCompactWindow,
+  isTurnRetryWait,
   TURN_TEXT_PREVIEW_LIMIT,
+  type TurnRetryWait,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
-import { Deferred, Effect, Exit, Fiber, Option, Scope } from "effect";
+import { Deferred, Effect, Exit, Fiber, Option, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
-import { isTurnContextBlock } from "./agent/developer-instructions";
+import { BASH_STEER_NOTE, isTurnContextBlock } from "./agent/developer-instructions";
+import { fileChangeTarget } from "./agent/file-change-targets";
 import { guardedInstall, INSTALL_GUARD_METHOD, type InstallGuardRule } from "./agent/install-guard";
+import { USER_LANGUAGE_LINE } from "./agent/openbot-personality";
+import {
+  PLAN_APPROVE,
+  PLAN_MODE_OFF,
+  PLAN_STOP,
+  PLAN_STOPPED,
+  PLAN_UNANSWERED,
+  planApprovalQuestion,
+} from "./agent/plan-approval";
 import {
   type ClaudePlanState,
   foldClaudePlanCall,
@@ -53,8 +69,14 @@ import {
   PLAN_UPDATED_METHOD,
   type PlanUpdateStep,
   startClaudePlanTurn,
+  UNTRACKED_CLAUDE_PLAN,
 } from "./agent/plan-updates";
-import { isBalanceDiagnostic, isPlanLimitDiagnostic, isSpentBalanceDiagnostic } from "./agent/provider-diagnostics";
+import {
+  isBalanceDiagnostic,
+  isMcpSignInDiagnostic,
+  isPlanLimitDiagnostic,
+  isSpentBalanceDiagnostic,
+} from "./agent/provider-diagnostics";
 import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
 import {
   endSubagentTurn,
@@ -67,6 +89,7 @@ import {
   type SubagentChange,
   type SubagentState,
   stopSubagents,
+  subagentFor,
 } from "./agent/subagent-updates";
 import { claudeBridgedToolName, DIRECT_BROWSER_TOOL_DEFINITIONS, visibleToolDefinitions } from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
@@ -74,10 +97,14 @@ import { TURN_TOKENS_METHOD } from "./agent/turn-limit";
 import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
 import {
   type AgentProvider,
+  type AppliedCompaction,
+  CLAUDE_CONTEXT_COMPACTION,
   MissingClaudeSessionError,
   ProviderModelLimitedError,
+  ProviderStoppedError,
   ProviderTurnActiveError,
   RequestTimeoutError,
+  reportsMissingClaudeSession,
 } from "./agent-client";
 import { OPENBOT_BROWSER_NAMESPACE } from "./browser-tools";
 import { CHANNEL_TOOL_DEFINITIONS } from "./channel-tools";
@@ -88,8 +115,23 @@ import {
   claudeHistoryFromMessages,
   claudeHistoryReader,
   claudeTaskTurnId,
+  claudeTranscriptFile,
+  claudeTranscriptParent,
+  claudeWakeTurnId,
   isClaudeNoResponsePlaceholder,
 } from "./claude-history";
+import {
+  appendClaudeCompaction,
+  CLAUDE_COMPACTION_TITLE,
+  type ClaudeCompactedCopy,
+  claudeCompactionCutPoint,
+  claudeCopyEntries,
+  claudePreparedCompactionTail,
+  isUnusedClaudeCompaction,
+  readClaudeCompactedCopy,
+  readClaudeTranscript,
+  sameClaudeCopy,
+} from "./claude-prepared-compaction";
 import { readClaudeStoredSignIn } from "./claude-stored-sign-in";
 import {
   CLAUDE_WORKSPACE_MANAGED_SETTINGS,
@@ -103,6 +145,7 @@ import {
 } from "./claude-workspace-sandbox";
 import {
   type ClaudeCliInfo,
+  claudeRestoresUsageTotals,
   claudeTakesPromptSnapshotFlag,
   cliLaunchPath,
   cliPathEnvironment,
@@ -113,8 +156,10 @@ import {
   isClaudeInterruptMarker,
   isClaudeLocalCommand,
   isClaudeTaskNotification,
+  LOST_BACKGROUND_WORK_TAG,
 } from "./conversation-snapshots";
 import { runCauseEffect } from "./effect-boundary";
+import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
 import { skillFolderNames } from "./home-skills";
 import { IdleThreadPool } from "./idle-thread-pool";
 import { MCP_STDIO_PROBE_TIMEOUT_MS } from "./mcp-probe";
@@ -131,8 +176,10 @@ import {
   mcpAgentParam,
   usableMcpServers,
 } from "./mcp-provider-shapes";
+import { type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
 import { MAX_RUNS, untakenRunId } from "./message-run-ids";
 import { PendingServerRequests } from "./pending-server-requests";
+import type { ProcessLaunch } from "./process-launch";
 import {
   type AccountRateLimitResult,
   type AccountRateLimitsReadResult,
@@ -140,8 +187,10 @@ import {
   type AccountReadResult,
   type AppServerNotification,
   type AppServerRequest,
+  bindingWindow,
   CLAUDE_API_KEY_ACCOUNT_TYPE,
   CLAUDE_CLI_API_KEY_ACCOUNT_TYPE,
+  decodeRequestedTurnId,
   getArray,
   getRecord,
   getString,
@@ -283,14 +332,20 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
   const settings: Settings = {
     ...(ownAttribution ? {} : { attribution: { commit: "", pr: "" } }),
     disableRemoteControl: true,
+    switchModelsOnFlag: false,
     skillOverrides: Object.fromEntries(overrides.filter(([skill]) => !ownSkills.has(skill) && !ownOverride(skill))),
     ...(firstPartyApi && isClaudeAutoToolSearch(environmentValue("ENABLE_TOOL_SEARCH"))
       ? { env: { ENABLE_TOOL_SEARCH: "true" } }
       : {}),
     ...(memoryExcludes.length > 0 ? { claudeMdExcludes: memoryExcludes } : {}),
   };
-  return { settings, firstPartyApi };
+  return { settings, firstPartyApi, customApiHost: customClaudeApiHost(environmentValue("ANTHROPIC_BASE_URL")) };
 });
+
+function customClaudeApiHost(baseUrl: string | undefined): string | null {
+  const host = URL.parse(baseUrl?.trim() ?? "")?.hostname;
+  return host && host !== "api.anthropic.com" ? host : null;
+}
 
 function claudeHomeMemoryFiles(): string[] {
   const userFolder = join(homedir(), ".claude");
@@ -324,12 +379,6 @@ function isClaudeAutoToolSearch(value: string | undefined): boolean {
 const TOOL_DESCRIPTION_LIMIT = 120;
 const LABELLED_TOOLS: ReadonlySet<string> = new Set(["Bash", "Task", "Agent"]);
 
-const OPENBOT_CLAUDE_CLIENT = {
-  CLAUDE_AGENT_SDK_CLIENT_APP: "openbot/0.1.0",
-  CLAUDE_CODE_ARTIFACT: "0",
-  CLAUDE_CODE_ENTRYPOINT: "openbot",
-  CLAUDE_CODE_SILENT_TURN_REMINDER: "0",
-};
 const CLAUDE_TERMINAL_CHANNEL_TOOLS: readonly string[] = [
   "mcp__openbot__channel_result",
   "mcp__openbot__channel_reply",
@@ -357,8 +406,11 @@ function terminalToolRefusal(namespace: string, name: string, content: CallToolR
 function withClaudeClientLabels(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return {
     ...environment,
-    ...OPENBOT_CLAUDE_CLIENT,
-    ...(environment.ANTHROPIC_API_KEY ? { CLAUDE_CODE_ENTRYPOINT: "sdk-ts" } : {}),
+    CLAUDE_AGENT_SDK_CLIENT_APP: "openbot/0.1.0",
+    CLAUDE_CODE_ARTIFACT: "0",
+    CLAUDE_CODE_ENTRYPOINT: environment.ANTHROPIC_API_KEY ? "sdk-ts" : "openbot",
+    CLAUDE_CODE_SILENT_TURN_REMINDER: "0",
+    CLAUDE_CODE_TODO_REMINDER_MODE: "off",
   };
 }
 const CLAUDE_MCP_USER_AGENT = "claude-code-mcp-client";
@@ -378,6 +430,7 @@ interface ThreadConfig {
   developerInstructions: string;
   additionalDirectories: string[];
   persistSession: boolean;
+  shortPromptCache: boolean;
   profileGeneration: boolean;
   outputSchema: DynamicRecord | null;
   computerUse: boolean;
@@ -388,6 +441,7 @@ interface ThreadConfig {
   channelTools: boolean;
   workspaceOnly: boolean;
   excludedFolders: string[];
+  writeAreas: string[];
   excludedInstructionFiles: string[];
   agentId: string | null;
   /**
@@ -406,6 +460,10 @@ interface ActiveTurn {
   publishedText: string;
   lastNarration: { id: string; text: string } | null;
   narrationCount: number;
+  thinkingBoundary: boolean;
+  continuesCutReply: boolean;
+  modelStep: "idle" | "working" | "reply";
+  heldSteers: SDKUserMessage[];
   stopHookBlocked: boolean;
   thinking: string;
   thinkingStarted: boolean;
@@ -414,16 +472,27 @@ interface ActiveTurn {
   thinkingSnapshotCounts: Map<string, number>;
   thinkingSnapshots: Set<string>;
   assistantMessages: Map<string, string>;
-  toolCalls: Map<string, { name: string; input: Record<string, string> }>;
+  requestUsage: Map<string, { model: string; usage: unknown }>;
+  toolCalls: Map<
+    string,
+    {
+      name: string;
+      input: Record<string, string>;
+      bash?: "moveOnStart" | "foreground" | "background";
+    }
+  >;
   usageLimit: { resetsAt: number | null; text: string | null } | null;
   /** The preview of the held text: a pending update, when the last one went, and whether one shows. */
   preview: { timer: ReturnType<typeof setTimeout> | null; sentAt: number; shown: boolean };
   ranTools: boolean;
   authenticationFailed: boolean;
+  accessDenied: boolean;
   balanceSpent: boolean;
   billingFailed: boolean;
   modelNotFound: boolean;
   retrying: boolean;
+  retryStartedAt: number;
+  retryAttempts: number;
   sandboxBlockedWarned: boolean;
   unprompted: boolean;
   prompt: { requestedId: string | null; message: SDKUserMessage; retries: number } | null;
@@ -433,6 +502,7 @@ interface ActiveTurn {
   promptStarted: boolean;
   lastActivityAt: number;
   stalled: boolean;
+  hostCallsStoppedAt: number | null;
   hostRequests: number;
   personRequests: number;
   stopRequested: boolean;
@@ -442,23 +512,58 @@ interface ActiveTurn {
    * message share its id and usage, so a message counts once, with its last usage.
    */
   processedTokens: Map<string, number>;
+  refusedPrompt: string | null;
+  clearedConversation: boolean;
 }
+
+interface ClaudeTurnEndUsage {
+  contextRequest: number;
+  tokens: number;
+  growth: number;
+  threshold: number | null;
+}
+
+interface ClaudePreparedCompaction {
+  sourceId: string;
+  model: string | undefined;
+  effort: string | undefined;
+  sourceTokens: number;
+  limitTokens: number;
+  cut: string | null;
+  cutOffset: number;
+  copyId: string | null;
+  copyFile: string | null;
+  copyTokens: number;
+  copy: ClaudeCompactedCopy | null;
+  ready: boolean;
+  fiber: Fiber.Fiber<boolean, ProviderClientOperationError> | null;
+}
+
+const ClaudeTurnDrop = Schema.Struct({ resumeSessionAt: Schema.String, resumeDropsTurn: Schema.String });
+type ClaudeTurnDrop = typeof ClaudeTurnDrop.Type;
+const decodeTurnDrop = Schema.decodeUnknownOption(Schema.fromJsonString(ClaudeTurnDrop));
 
 interface ThreadRuntime {
   id: string;
   firstPartyApi: boolean;
+  customApiHost: string | null;
   usageCounterId: string;
   usageCost: number;
   resumedUsage: boolean;
-  requestUsage: Map<string, { model: string; usage: unknown }>;
+  restartedModels: Set<string> | null;
   contextRequest: number;
+  contextBaseline: ClaudeContextBaseline | null;
+  liveContext: { messageId: string; usedTokens: number } | null;
   compacting: boolean;
   config: ThreadConfig;
+  queryOptions: Options;
   appliedEffort: string | undefined;
   appliedFastMode: boolean | undefined;
+  appliedPromptSuggestions: boolean | undefined;
   fastModeDisabledReason: string | null;
   input: AsyncMessageQueue;
   query: ClaudeQuery;
+  cancelsQueuedOnStop: boolean;
   activeTurn: ActiveTurn | null;
   consume: Fiber.Fiber<void, ProviderClientOperationError> | null;
   idleRelease: ReturnType<typeof setTimeout> | null;
@@ -466,18 +571,35 @@ interface ThreadRuntime {
   plan: ClaudePlanState;
   subagents: SubagentState;
   backgroundTasks: number;
+  backgroundRoster: ClaudeBackgroundTask[];
+  unreportedTasks: ClaudeBackgroundTask[];
   awaitsResultTurn: boolean;
   taskTurns: Map<string, string | typeof SUBAGENT_OWNED_TASK>;
   endedTaskTurns: (string | null)[];
+  endedTaskReports: { origin: string; text: string }[];
   subagentLimit: { resetsAt: number | null; text: string } | null;
   lastOutputAt: number;
   answered: boolean;
   promptIds: Set<string>;
   nextTurnId: string | null;
+  unreadSteers: Map<string, { deliveryId: string; turnId: string }>;
+  steers: Semaphore.Semaphore;
   streamMessage: { id: string | null; thinkingBlocks: Map<number, string> };
   mcpConfigFile: string | null;
   settingsFile: string | null;
+  closeMcpRelays: Effect.Effect<void>;
   stderr: ClaudeStderrTail;
+  refusedTurn: { turnId: string; promptUuid: string } | null;
+  lastCompletedTurnId: string | null;
+  verifyingDrop: boolean;
+  mcpRecovery: ClaudeMcpRecovery | null;
+}
+
+interface ClaudeMcpRecovery {
+  servers: ReadonlySet<string>;
+  retries: Map<string, { at: number; delay: number }>;
+  running: boolean;
+  primed: boolean;
 }
 
 const CLAUDE_FAST_SERVICE_TIER = "fast";
@@ -493,7 +615,27 @@ const CLAUDE_BACKGROUND_QUIET_RELEASE_MS = 30 * 60_000;
 
 const CLAUDE_STOP_CONFIRM_MS = 10_000;
 
+const CLAUDE_STEER_CANCEL_MS = 2_000;
+
+const CLAUDE_MCP_START_WAIT_MS = 30_000;
+
+const CLAUDE_MCP_STATUS_TIMEOUT_MS = 2_000;
+
+const CLAUDE_STEER_BACKGROUND_WAIT_MS = 5_000;
+
+const CLAUDE_MCP_STATUS_POLL_MS = 500;
+
+const CLAUDE_MCP_RECONNECT_TIMEOUT_MS = 10_000;
+
+const CLAUDE_MCP_FIRST_RECONNECT_DELAY_MS = 1_000;
+
+const CLAUDE_MCP_LAST_RECONNECT_DELAY_MS = 4_000;
+
 const CLAUDE_COMPACT_COMMAND = "/compact";
+
+const CLAUDE_COPY_COMPACTION_TIMEOUT = "20 minutes";
+
+const CLAUDE_COPY_EXIT_WAIT = "10 seconds";
 
 const CLAUDE_CACHE_TTL_MS = { short: 5 * 60_000, long: 60 * 60_000 } as const;
 
@@ -503,6 +645,30 @@ const CLAUDE_TOOL_STALL_MS = 60 * 60_000;
 
 const CLAUDE_STALL_CHECK_MS = 60_000;
 
+const CLAUDE_STOPPED_HOST_CALL_GRACE_MS = 2 * 60_000;
+
+const STALLED_HOST_CALL = "stalled-host-call";
+
+const STALLED_HOST_CALL_RESULT: CallToolResult = {
+  content: [
+    {
+      type: "text",
+      text: `GoAhead stopped this tool call because it sent no answer for ${CLAUDE_TOOL_STALL_MS / 60_000} minutes. Its action can be incomplete. Check the result before you call the tool again.`,
+    },
+  ],
+  isError: true,
+};
+
+const CLAUDE_TURN_DROP_TIMEOUT = "10 seconds";
+
+const CLAUDE_TURN_DROP_YIELDS = 100;
+
+const CLAUDE_MCP_RECOVERY_WAIT = "2 seconds";
+
+const CLAUDE_MCP_RECOVERY_DEADLINE = "30 seconds";
+
+const CLAUDE_MCP_RETRY_MS = { first: 60_000, max: 30 * 60_000 } as const;
+
 const TAKEN_PROMPT_LIMIT = 1_000;
 
 const SKIPPED_PROMPT_RETRIES = MAX_RUNS + 1;
@@ -510,6 +676,84 @@ const SKIPPED_PROMPT_RETRIES = MAX_RUNS + 1;
 const CLAUDE_STOP_HOOK_FEEDBACK = "Stop hook feedback:\n";
 
 const SUBAGENT_OWNED_TASK = Symbol("subagent-owned task");
+
+interface ClaudeBackgroundTask {
+  id: string;
+  type: string;
+  description: string;
+}
+
+interface LostBackgroundWork {
+  tasks: ClaudeBackgroundTask[];
+  origins: (string | null)[];
+}
+
+const LOST_TASK_LABEL_LENGTH = 160;
+
+function claudeBackgroundTask(task: unknown): ClaudeBackgroundTask[] {
+  if (!isRecord(task) || !isString(task.task_id)) return [];
+  const description = isString(task.description) ? task.description.replaceAll(/\s+/g, " ").trim() : "";
+  return [
+    {
+      id: task.task_id,
+      type: isString(task.task_type) ? task.task_type : "",
+      description: Array.from(description).slice(0, LOST_TASK_LABEL_LENGTH).join(""),
+    },
+  ];
+}
+
+function claudeReleasePolicy(runtime: ThreadRuntime): "keep" | "idle" | "quiet-background" {
+  if (!runtime.config.persistSession) return "keep";
+  return runtime.backgroundTasks === 0 ? "idle" : "quiet-background";
+}
+
+function lostBackgroundWork(runtime: ThreadRuntime): LostBackgroundWork | null {
+  const { config } = runtime;
+  if (runtime.activeTurn || !config.persistSession || config.profileGeneration) return null;
+  const tasks = [
+    ...runtime.backgroundRoster,
+    ...runtime.unreportedTasks.filter((task) => !runtime.backgroundRoster.some(({ id }) => id === task.id)),
+  ];
+  if (tasks.length === 0) return null;
+  const origins = [
+    ...runtime.endedTaskTurns,
+    ...tasks.flatMap((task) => {
+      const origin = runtime.taskTurns.get(task.id);
+      return isString(origin) ? [origin] : [];
+    }),
+  ];
+  return { tasks, origins };
+}
+
+function lostBackgroundTaskLine(task: ClaudeBackgroundTask): string {
+  const label = task.description || task.id;
+  if (task.type === "local_agent") return `- Subagent "${label}": resume it with SendMessage to '${task.id}'.`;
+  if (task.type === "local_bash") return `- Background command "${label}" (task ${task.id}).`;
+  return `- Background task "${label}" (task ${task.id}).`;
+}
+
+function lostBackgroundWorkNote(tasks: readonly ClaudeBackgroundTask[]): string {
+  return [
+    `<${LOST_BACKGROUND_WORK_TAG}>`,
+    "GoAhead note, not a message from the user. Your Claude Code process exited unexpectedly while this chat was idle. This background work stopped, or it ended but its result did not reach you, and it does not report back on its own:",
+    ...tasks.map(lostBackgroundTaskLine),
+    "Tell the user in one short line what stopped. Then resume or restart only the work that the user's request still needs, and wait for its result. A step possibly finished before the stop: check its result before you do it again. This note does not approve a risky action.",
+    USER_LANGUAGE_LINE,
+    `</${LOST_BACKGROUND_WORK_TAG}>`,
+  ].join("\n");
+}
+
+function endedBackgroundTaskReport(
+  subagents: SubagentState,
+  message: ClaudeStreamMessage,
+  taskId: string,
+): string | null {
+  if (subagentFor(subagents, message.tool_use_id ?? subagents.aliases.get(taskId))) return null;
+  const status = isString(message.status) ? message.status : "ended";
+  const summary = isString(message.summary) ? message.summary.trim() : "";
+  const output = isString(message.output_file) ? ` Its output is saved in ${message.output_file}.` : "";
+  return `Background task ${status}${summary ? `: ${summary}` : "."}${output}`;
+}
 
 function startedTaskOrigin(
   taskTurns: ReadonlyMap<string, string | typeof SUBAGENT_OWNED_TASK>,
@@ -531,6 +775,7 @@ const CLAUDE_PROCESSED_TOKEN_FIELDS = [
 
 interface ClaudeStreamMessage {
   type: string;
+  capabilities?: unknown;
   parent_tool_use_id?: string | null;
   event?: unknown;
   message?: unknown;
@@ -556,6 +801,10 @@ interface ClaudeStreamMessage {
   rate_limit_info?: unknown;
   tasks?: unknown;
   task_id?: unknown;
+  is_backgrounded?: boolean;
+  tool_use_id?: unknown;
+  summary?: unknown;
+  output_file?: unknown;
   parent_task_id?: unknown;
   owned_by_subagent?: unknown;
   run_id?: unknown;
@@ -568,20 +817,33 @@ interface ClaudeStreamMessage {
   resume_reason?: string;
   attempt?: unknown;
   max_retries?: unknown;
+  retry_delay_ms?: unknown;
   error_status?: unknown;
   no_response?: unknown;
   fast_mode_disabled_reason?: unknown;
   mcp_servers?: unknown;
+  refused_user_message_uuid?: unknown;
+  trigger?: unknown;
+  local_command?: unknown;
+  suggestion?: unknown;
 }
 
 interface ClaudeQuery extends AsyncIterable<ClaudeStreamMessage> {
-  interrupt(): Promise<unknown>;
+  interrupt(options?: { cancelQueued?: boolean }): Promise<unknown>;
+  cancelAsyncMessage?(messageUuid: string): Promise<unknown>;
   supportedModels(): Promise<ModelInfo[]>;
   getContextUsage?(options: { detail: "summary" }): Promise<unknown>;
   initializationResult?(): Promise<unknown>;
   mcpServerStatus?(): Promise<unknown>;
+  backgroundTasks?(toolUseId?: string): Promise<boolean>;
+  reconnectMcpServer?(serverName: string): Promise<void>;
   setModel(model?: string): Promise<void>;
-  applyFlagSettings(settings: { effortLevel?: ClaudeEffort | null; fastMode?: boolean }): Promise<void>;
+  setPermissionMode(mode: PermissionMode): Promise<void>;
+  applyFlagSettings(settings: {
+    effortLevel?: ClaudeEffort | null;
+    fastMode?: boolean;
+    promptSuggestionEnabled?: false | null;
+  }): Promise<void>;
   usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?(options?: { skipBehaviors?: boolean }): Promise<unknown>;
   close(): void;
 }
@@ -615,6 +877,42 @@ const readClaudeSettingsFile = Effect.fn("readClaudeSettingsFile")(function* (pa
   }
   const record: DynamicRecord = isDynamicRecord(parsed) ? parsed : {};
   return record;
+});
+
+interface ClaudeHomeSetup {
+  readonly hooks: DynamicRecord | null;
+  readonly plugins: SdkPluginConfig[];
+}
+
+function claudeUserPluginPath(record: unknown): string | null {
+  if (!isDynamicRecord(record) || !isString(record.installPath)) return null;
+  return record.scope === undefined || record.scope === "user" ? record.installPath : null;
+}
+
+const readClaudeHomeSetup = Effect.fn("readClaudeHomeSetup")(function* (directory: string) {
+  const settings = yield* readClaudeSettingsFile(join(directory, "settings.json"));
+  const enabled = isDynamicRecord(settings.enabledPlugins)
+    ? Object.entries(settings.enabledPlugins).flatMap(([id, on]) => (on === true ? [id] : []))
+    : [];
+  const installed =
+    enabled.length > 0 ? yield* readClaudeSettingsFile(join(directory, "plugins", "installed_plugins.json")) : {};
+  const records = isDynamicRecord(installed.plugins) ? installed.plugins : {};
+  const paths = enabled.flatMap((id) => {
+    const record = records[id];
+    const path = (Array.isArray(record) ? record : [record]).map(claudeUserPluginPath).find(isString);
+    return path ? [path] : [];
+  });
+  const present = yield* Effect.forEach(paths, (path) =>
+    Effect.tryPromise(() => stat(path)).pipe(Effect.option, Effect.map(Option.isSome)),
+  );
+  const setup: ClaudeHomeSetup = {
+    hooks:
+      settings.disableAllHooks !== true && isDynamicRecord(settings.hooks) && Object.keys(settings.hooks).length > 0
+        ? settings.hooks
+        : null,
+    plugins: paths.filter((_, index) => present[index]).map((path) => ({ type: "local", path })),
+  };
+  return setup;
 });
 
 function withoutReplacedGateway(
@@ -661,7 +959,7 @@ function claudeSignInSettings(parsed: DynamicRecord): Settings {
 const CLAUDE_LISTED_MODELS = new Set<string>();
 
 export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
-  readonly contextCompaction = "native";
+  readonly contextCompaction = CLAUDE_CONTEXT_COMPACTION;
   readonly compactsOnDemand = true;
   readonly #cacheTtls = new Map<string, number>();
   readonly turnContext = true;
@@ -680,31 +978,45 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #mcpToolRuntimes: McpToolRuntimeSource | undefined;
   readonly #mcpEndpoint: McpEndpointSource | undefined;
   readonly #stateDirectory: string | undefined;
+  readonly #historyOptions: ClaudeHistoryOptions;
+  readonly #turnDrops = new Map<string, ClaudeTurnDrop>();
   readonly #agentEnvironment: ((inherited?: NodeJS.ProcessEnv) => Readonly<Record<string, string>>) | undefined;
   readonly #fallbackApiKey: (() => string | null) | undefined;
   readonly #userSetup: () => boolean;
+  readonly #userSetupDirectory: (() => string | null) | undefined;
+  readonly #launchProcess: ProcessLaunch | undefined;
+  readonly #waitsForPerson: (threadId: string, turnId: string) => boolean;
+  readonly #promptSuggestions: () => boolean;
+  readonly #compactWindow: () => number | null;
   #onApiKey = false;
   #cliApiKey = false;
   #accountRead = false;
   readonly readHistory: ReadProviderHistory;
+  readonly threadOpen = (externalThreadId: string): boolean => this.#threads.has(externalThreadId);
   readonly #threads = new IdleThreadPool<ThreadRuntime, ThreadConfig>({
     scope: () => this.#scope,
     releaseAfterMs: CLAUDE_THREAD_IDLE_RELEASE_MS,
     idleLimit: CLAUDE_IDLE_THREAD_LIMIT,
-    canRelease: (runtime) => runtime.config.persistSession && runtime.backgroundTasks === 0,
+    canRelease: (runtime) => claudeReleasePolicy(runtime) === "idle",
     snapshot: (runtime) => runtime.config,
     dispose: (runtime) => this.#closeRuntime(runtime),
-    reopen: (threadId, config) => this.#startThread(threadId, config, true),
+    reopen: (threadId, config) => this.#reopenThread(threadId, config),
   });
   readonly #takenPrompts = new Map<string, Set<string>>();
   readonly #serverRequests = new PendingServerRequests((request) => this.emit("request", request));
   readonly #modelEffortCapabilities = new Map<string, ClaudeEffortCapability>();
   readonly #modelSdkValues = new Map<string, string>();
-  readonly #turnContext = new TurnContext();
+  readonly #restrictedModels = new WeakMap<ThreadRuntime, Set<string>>();
+  readonly #turnContext: TurnContext;
   readonly #threadResumes = new Map<string, Deferred.Deferred<void, ProviderClientOperationError>>();
+  readonly #lostWork = new Map<string, { runtime: ThreadRuntime; work: LostBackgroundWork }>();
+  readonly #missingSessions = new Set<string>();
+  readonly #sandboxlessThreads = new Set<string>();
+  readonly #turnEndUsage = new Map<string, ClaudeTurnEndUsage>();
+  readonly #prepared = new Map<string, ClaudePreparedCompaction>();
+  readonly #adoptedCopies = new Set<string>();
   #running = false;
   #scope = Scope.makeUnsafe();
-  #weeklyLimitKey = "seven_day";
 
   constructor(
     cli: ClaudeCliInfo,
@@ -720,8 +1032,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     historyIndexDirectory?: string,
     fallbackApiKey?: () => string | null,
     userSetup: () => boolean = () => false,
+    launchProcess?: ProcessLaunch,
+    waitsForPerson: (threadId: string, turnId: string) => boolean = () => false,
+    userSetupDirectory?: () => string | null,
+    promptSuggestions: () => boolean = () => false,
+    turnContext = new TurnContext(),
+    compactWindow: () => number | null = () => null,
   ) {
     super();
+    this.#turnContext = turnContext;
+    this.#compactWindow = compactWindow;
     this.#cli = cli;
     this.#sdkLaunch = claudeSdkLaunch(cli.executable);
     this.#createQuery = createQuery;
@@ -735,6 +1055,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#agentEnvironment = agentEnvironment;
     this.#fallbackApiKey = fallbackApiKey;
     this.#userSetup = userSetup;
+    this.#userSetupDirectory = userSetupDirectory;
+    this.#launchProcess = launchProcess;
+    this.#waitsForPerson = waitsForPerson;
+    this.#promptSuggestions = promptSuggestions;
     const historyEnvironment = agentEnvironment?.();
     const resolvedHistoryIndexDirectory = historyIndexDirectory ?? stateDirectory;
     const historyOptions: ClaudeHistoryOptions = {
@@ -749,10 +1073,56 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.readHistory = readSessionMessages
       ? claudeHistoryFromMessages(readSessionMessages)
       : claudeHistoryReader(historyOptions);
+    this.#historyOptions = historyOptions;
   }
 
   get running(): boolean {
     return this.#running;
+  }
+
+  #contextAfterCompaction(threadId: string): HookCallbackMatcher {
+    return {
+      matcher: "compact",
+      hooks: [
+        async (input) => {
+          if (input.hook_event_name !== "SessionStart" || input.source !== "compact" || input.agent_id) return {};
+          const additionalContext = this.#turnContext.restoreAfterCompaction(threadId);
+          return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } };
+        },
+      ],
+    };
+  }
+
+  #queryHooks(config: ThreadConfig, threadId: string): Pick<Options, "hooks"> {
+    const workspaceHooks: NonNullable<Options["hooks"]> = config.workspaceOnly
+      ? claudeWorkspaceHooks(config.cwd, config.additionalDirectories, config.excludedFolders, () => config.writeAreas)
+      : {};
+    const hooks: NonNullable<Options["hooks"]> = {
+      ...workspaceHooks,
+      PreToolUse: [...(workspaceHooks.PreToolUse ?? []), this.#installGuardHook(threadId)],
+      ...(config.profileGeneration ? {} : { SessionStart: [this.#contextAfterCompaction(threadId)] }),
+    };
+    return { hooks };
+  }
+
+  #claudeProcessSpawner(stderr: ClaudeStderrTail): Pick<ClaudeSdkLaunch, "spawnClaudeCodeProcess"> {
+    if (this.#sdkLaunch.spawnClaudeCodeProcess) return {};
+    if (PROVIDER_PROCESS_GROUP)
+      return { spawnClaudeCodeProcess: (options: SpawnOptions) => spawnClaudeProcessGroup(options, stderr) };
+    const launchProcess = this.#launchProcess;
+    if (!launchProcess) return {};
+    return {
+      spawnClaudeCodeProcess: (options: SpawnOptions) => spawnClaudeThroughLauncher(options, stderr, launchProcess),
+    };
+  }
+
+  #probeProcessSpawner(): Pick<ClaudeSdkLaunch, "spawnClaudeCodeProcess"> {
+    const launchProcess = this.#launchProcess;
+    if (this.#sdkLaunch.spawnClaudeCodeProcess || !launchProcess) return {};
+    return {
+      spawnClaudeCodeProcess: (options: SpawnOptions) =>
+        spawnClaudeThroughLauncher(options, new ClaudeStderrTail(), launchProcess),
+    };
   }
 
   start(): void {
@@ -765,16 +1135,25 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this: ClaudeAgentClient,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     this.#running = false;
+    this.#lostWork.clear();
+    this.#sandboxlessThreads.clear();
+    const prepared = [...this.#prepared.values()];
+    this.#prepared.clear();
     const runtimes = this.#threads.clear();
     for (const runtime of runtimes) {
+      if (runtime.activeTurn) this.#turnContext.resend(runtime.id);
       runtime.input.close();
       runtime.query.close();
     }
     yield* Effect.forEach(
       runtimes,
       (runtime) =>
-        Effect.all([removeClaudeQueryFile(runtime.mcpConfigFile), removeClaudeQueryFile(runtime.settingsFile)]),
-      { discard: true },
+        Effect.all([
+          removeClaudeQueryFile(runtime.mcpConfigFile),
+          removeClaudeQueryFile(runtime.settingsFile),
+          runtime.closeMcpRelays,
+        ]),
+      { concurrency: "unbounded", discard: true },
     );
     yield* Effect.forEach(
       runtimes,
@@ -782,6 +1161,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       { concurrency: "unbounded", discard: true },
     );
     yield* Scope.close(this.#scope, Exit.void);
+    yield* Effect.forEach(prepared, (preparation) => this.#deleteCopy(preparation), { discard: true });
     this.#serverRequests.rejectAll("Claude session stopped.");
   });
 
@@ -795,8 +1175,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     const now = Date.now();
     const closed = yield* this.#threads.releaseWhere(
-      (runtime) =>
-        runtime.config.persistSession && runtime.backgroundTasks > 0 && now - runtime.lastOutputAt >= quietForMs,
+      (runtime) => claudeReleasePolicy(runtime) === "quiet-background" && now - runtime.lastOutputAt >= quietForMs,
     );
     for (const runtime of closed)
       queryLogger.warn("Closed a Claude thread with quiet background work, because memory is low.", {
@@ -831,7 +1210,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const query = runtime.query;
     yield* Effect.forkIn(
       providerCall(() => query.mcpServerStatus?.() ?? null).pipe(
-        Effect.timeout("2 seconds"),
+        Effect.timeout(CLAUDE_MCP_STATUS_TIMEOUT_MS),
         Effect.orElseSucceed(() => null),
         Effect.flatMap((rows) =>
           Effect.sync(() => {
@@ -849,16 +1228,85 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
   });
 
+  #updateBackgroundRoster(runtime: ThreadRuntime, value: unknown): void {
+    const tasks = Array.isArray(value) ? value.filter((item) => !isRecord(item) || item.ambient !== true) : [];
+    const previousCount = runtime.backgroundTasks;
+    const next = tasks.flatMap(claudeBackgroundTask);
+    if (!runtime.activeTurn) {
+      const currentIds = new Set(next.map(({ id }) => id));
+      for (const task of runtime.backgroundRoster) if (!currentIds.has(task.id)) runtime.unreportedTasks.push(task);
+    }
+    runtime.backgroundTasks = tasks.length;
+    runtime.backgroundRoster = next;
+    const finished = previousCount > 0 && !tasks.length;
+    if (finished || tasks.length > previousCount) this.#emitBackgroundWork(runtime);
+    if (runtime.activeTurn) return;
+    if (finished) {
+      runtime.awaitsResultTurn = true;
+      this.#threads.awaitOwnTurn(runtime);
+    } else if (!previousCount && tasks.length) {
+      this.#threads.holdForTurn(runtime);
+    }
+  }
+
   #emitBackgroundWork(runtime: ThreadRuntime, closed = false): void {
     this.emit("notification", {
       method: "openbot/background-work",
-      params: { threadId: runtime.id, running: runtime.backgroundTasks > 0, ...(closed ? { closed } : {}) },
+      params: {
+        threadId: runtime.id,
+        running: runtime.backgroundTasks > 0,
+        ...(closed ? { closed } : {}),
+        ...(closed && this.#claimsLostWork(runtime) ? { lost: true } : {}),
+      },
     });
+  }
+
+  #claimsLostWork(runtime: ThreadRuntime): boolean {
+    const lost = this.#lostWork.get(runtime.id);
+    if (lost && lost.runtime !== runtime) this.#lostWork.delete(runtime.id);
+    return lost?.runtime === runtime;
   }
 
   wakesAfterBackgroundWork(threadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
     return this.holdsBackgroundWork(threadId);
   }
+
+  readonly wakeAfterLostWork = Effect.fn("ClaudeAgentClient.wakeAfterLostWork")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+  ): Effect.fn.Return<void, ProviderClientOperationError> {
+    const lost = this.#lostWork.get(threadId);
+    this.#lostWork.delete(threadId);
+    if (!lost || !this.#running || !this.#threads.isReleased(threadId)) return;
+    yield* this.#threads
+      .startTurn(threadId, () => this.#openLostWorkTurn(threadId, lost.work))
+      .pipe(toProviderClientOperationError);
+  });
+
+  readonly #openLostWorkTurn = Effect.fn("ClaudeAgentClient.openLostWorkTurn")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+    lost: LostBackgroundWork,
+  ): Effect.fn.Return<void, ProviderClientOperationError> {
+    yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
+    const runtime = this.#threads.get(threadId);
+    if (!runtime || runtime.activeTurn) return;
+    runtime.endedTaskTurns = [...runtime.endedTaskTurns, ...lost.origins];
+    const turnId = randomUUID();
+    const turn = this.#beginTurn(runtime, turnId, true);
+    takePrompt(runtime, turnId);
+    const message: SDKUserMessage = {
+      type: "user",
+      message: { role: "user", content: lostBackgroundWorkNote(lost.tasks) },
+      parent_tool_use_id: null,
+      uuid: turnId,
+      session_id: threadId,
+    };
+    turn.prompt = { requestedId: null, message, retries: 0 };
+    turn.messageIds.add(turnId);
+    runtime.input.push(message);
+    yield* this.#forgetTurnDrop(threadId);
+  });
 
   readonly releaseThread = Effect.fn("ClaudeAgentClient.releaseThread")(function* (
     this: ClaudeAgentClient,
@@ -866,9 +1314,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     resumes = false,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     this.#threads.forget(threadId);
+    this.#lostWork.delete(threadId);
+    this.#sandboxlessThreads.delete(threadId);
     if (!resumes) {
       this.#turnContext.forget(threadId);
       this.#takenPrompts.delete(threadId);
+      this.#turnEndUsage.delete(threadId);
     }
     const runtime = this.#threads.get(threadId);
     if (!runtime) return;
@@ -884,6 +1335,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.query.close();
     yield* removeClaudeQueryFile(runtime.mcpConfigFile);
     yield* removeClaudeQueryFile(runtime.settingsFile);
+    yield* runtime.closeMcpRelays;
     for (const change of stopSubagents(runtime.subagents, new Date().toISOString()))
       this.#emitSubagents(runtime, change);
     if (runtime.backgroundTasks > 0 || runtime.awaitsResultTurn) {
@@ -900,10 +1352,38 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           runtime,
           "failed",
           sourceText("error.agent.turnStalled", { provider: agentProviderName("claude") }),
+          true,
         );
-      else yield* this.#completeTurn(runtime, "interrupted", null);
+      else yield* this.#completeTurn(runtime, "interrupted", null, true);
     }
+    this.#requeueUnreadSteers(runtime, turn?.stopRequested === true);
   });
+
+  #unreadSteersOf(runtime: ThreadRuntime, turn: ActiveTurn, processEnds: boolean): { unreadSteers?: string[] } {
+    if (!processEnds || turn.stopRequested) return {};
+    const unreadSteers: string[] = [];
+    for (const [messageId, steer] of runtime.unreadSteers)
+      if (steer.turnId === turn.id) {
+        unreadSteers.push(steer.deliveryId);
+        runtime.unreadSteers.delete(messageId);
+      }
+    return unreadSteers.length > 0 ? { unreadSteers } : {};
+  }
+
+  #requeueUnreadSteers(runtime: ThreadRuntime, stopped: boolean): void {
+    const unread = [...runtime.unreadSteers.values()];
+    runtime.unreadSteers.clear();
+    if (stopped) return;
+    for (const turnId of new Set(unread.map((steer) => steer.turnId)))
+      this.emit("notification", {
+        method: "openbot/unread-steers",
+        params: {
+          threadId: runtime.id,
+          turnId,
+          unreadSteers: unread.filter((steer) => steer.turnId === turnId).map((steer) => steer.deliveryId),
+        },
+      });
+  }
 
   readonly #watchStall = Effect.fn("ClaudeAgentClient.watchStall")(function* (
     this: ClaudeAgentClient,
@@ -916,16 +1396,37 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (!turn) continue;
       const asleep = Date.now() - before - CLAUDE_STALL_CHECK_MS;
       if (asleep > CLAUDE_STALL_CHECK_MS) turn.lastActivityAt = Math.min(Date.now(), turn.lastActivityAt + asleep);
+      if (turn.personRequests > 0 || this.#waitsForPerson(runtime.id, turn.id)) {
+        turn.lastActivityAt = Date.now();
+        continue;
+      }
       const silentFor = Date.now() - turn.lastActivityAt;
       const limit = turn.toolCalls.size > 0 || runtime.compacting ? CLAUDE_TOOL_STALL_MS : CLAUDE_TURN_STALL_MS;
-      if (turn.hostRequests > 0 || turn.stopRequested || silentFor < limit || this.#threads.get(runtime.id) !== runtime)
-        continue;
+      if (turn.stopRequested || this.#threads.get(runtime.id) !== runtime) continue;
+      if (turn.hostCallsStoppedAt === null) {
+        if (silentFor < limit) continue;
+        if (turn.hostToolCalls.size > 0) {
+          queryLogger.warn("Stopped GoAhead tool calls that sent nothing past the stall limit.", {
+            threadId: runtime.id,
+            silentForMinutes: Math.floor(silentFor / 60_000),
+            openHostRequests: turn.hostRequests,
+          });
+          turn.hostCallsStoppedAt = Date.now();
+          for (const hostToolCall of turn.hostToolCalls) hostToolCall.abort(STALLED_HOST_CALL);
+          turn.hostToolCalls.clear();
+          continue;
+        }
+      } else if (Date.now() - turn.hostCallsStoppedAt < CLAUDE_STOPPED_HOST_CALL_GRACE_MS) continue;
       queryLogger.warn("Closed a Claude query that sent nothing past the stall limit.", {
         threadId: runtime.id,
         silentForMinutes: Math.floor(silentFor / 60_000),
         openToolCalls: turn.toolCalls.size,
+        openHostRequests: turn.hostRequests,
+        stoppedHostCalls: turn.hostCallsStoppedAt !== null,
       });
       turn.stalled = true;
+      for (const hostToolCall of turn.hostToolCalls) hostToolCall.abort();
+      turn.hostToolCalls.clear();
       yield* (runtime.config.persistSession ? this.#threads.releaseNow(runtime) : this.#threads.close(runtime)).pipe(
         Effect.ignore,
       );
@@ -962,6 +1463,23 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         Effect.sync(() => {
           if (turn) turn.personRequests -= 1;
         }),
+    );
+  }
+
+  #cancelQueuedSteers(runtime: ThreadRuntime, turn: ActiveTurn): Effect.Effect<void> {
+    const query = runtime.query;
+    const steerIds = [...runtime.unreadSteers].flatMap(([messageId, steer]) =>
+      steer.turnId === turn.id ? [messageId] : [],
+    );
+    if (!query.cancelAsyncMessage || steerIds.length === 0) return Effect.void;
+    return Effect.forEach(
+      steerIds,
+      (messageId) =>
+        providerCall(() => query.cancelAsyncMessage?.(messageId) ?? Promise.resolve(false)).pipe(
+          Effect.timeoutOption(CLAUDE_STEER_CANCEL_MS),
+          Effect.ignore,
+        ),
+      { concurrency: "unbounded", discard: true },
     );
   }
 
@@ -1022,9 +1540,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       }
       case "thread/resume": {
         const threadId = yield* providerSync(() => requiredString(params, "threadId"));
-        if (!isUuid(threadId)) return yield* providerFailure(new MissingClaudeSessionError(threadId));
+        if (!isUuid(threadId) || this.#missingSessions.has(threadId))
+          return yield* providerFailure(new MissingClaudeSessionError(threadId));
         const config = readThreadConfig(params);
         this.#turnContext.set(threadId, params, true);
+        if (this.#adoptedCopies.delete(threadId)) this.#turnContext.noteCompaction(threadId);
         const previous = this.#threadResumes.get(threadId);
         const completion = Deferred.makeUnsafe<void, ProviderClientOperationError>();
         this.#threadResumes.set(threadId, completion);
@@ -1057,19 +1577,31 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         const runtime = yield* providerSync(() => this.#requireThread(threadId));
         const turn = runtime.activeTurn;
         const stopped = turn && turn.id === turnId ? turn : null;
+        const dropsQueued = stopped !== null && isRecord(params) && params.cancelQueued === true;
         if (stopped) {
           stopped.stopRequested = true;
           yield* this.#closeIfStopIgnored(runtime, stopped);
+          if (dropsQueued && !(runtime.cancelsQueuedOnStop && stopped.promptStarted))
+            yield* this.#cancelQueuedSteers(runtime, stopped);
         }
-        yield* providerCall(() => runtime.query.interrupt()).pipe(
+        const cancelQueued = dropsQueued && runtime.cancelsQueuedOnStop && stopped?.promptStarted === true;
+        const stoppedTurnEnded = () =>
+          stopped !== null && (this.#threads.get(runtime.id) !== runtime || runtime.activeTurn !== stopped);
+        yield* providerCall(() => {
+          if (stoppedTurnEnded()) return;
+          return runtime.query.interrupt(cancelQueued ? { cancelQueued } : undefined);
+        }).pipe(
           Effect.catch((failure) =>
-            (stopped && (this.#threads.get(runtime.id) !== runtime || runtime.activeTurn !== stopped)) ||
-            (!stopped && turnId !== null)
-              ? Effect.void
-              : Effect.fail(failure),
+            stoppedTurnEnded() || (!stopped && turnId !== null) ? Effect.void : Effect.fail(failure),
           ),
         );
         return yield* providerSync(() => decoder(stopped ? {} : notRunning));
+      }
+      case "thread/revert": {
+        const threadId = yield* providerSync(() => requiredString(params, "threadId"));
+        const turnId = yield* providerSync(() => requiredString(params, "beforeTurnId"));
+        yield* this.#dropRefusedTurn(threadId, turnId);
+        return yield* providerSync(() => decoder({}));
       }
       case "thread/compact/start": {
         const threadId = yield* providerSync(() => requiredString(params, "threadId"));
@@ -1101,6 +1633,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return this.#agentEnvironment?.().CLAUDE_CONFIG_DIR ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
   }
 
+  readonly #homeSetupEffect = Effect.fn("ClaudeAgentClient.homeSetup")(function* (this: ClaudeAgentClient) {
+    const directory = this.#userSetupDirectory?.();
+    if (!directory || resolvePath(directory) === resolvePath(this.#configDirectory())) return null;
+    return yield* readClaudeHomeSetup(directory);
+  });
+
   readonly #probeOptionsEffect = Effect.fn("ClaudeAgentClient.probeOptions")(function* (this: ClaudeAgentClient) {
     const userSetup = this.#userSetup();
     const signInSettings: Settings = userSetup
@@ -1129,6 +1667,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const options: Options = {
       cwd: process.cwd(),
       ...this.#sdkLaunch,
+      ...this.#probeProcessSpawner(),
       settingSources: userSetup ? ["user", "project", "local"] : [],
       ...(settingsFile ? { settings: settingsFile } : {}),
       mcpServers: {},
@@ -1164,8 +1703,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const models = new Map<string, (typeof discovered)[number]>();
       for (const model of discovered) {
         const id = model.resolvedModel?.trim() || model.value.trim();
-        if (!id || models.has(id)) continue;
-        models.set(id, model);
+        const listed = id && encodedAfterProvider(id);
+        if (!listed || models.has(listed)) continue;
+        models.set(listed, model);
       }
       const effortCapabilities = new Map<string, ClaudeEffortCapability>();
       const sdkValues = new Map<string, string>();
@@ -1186,10 +1726,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             ? null
             : { supported: supportedReasoningEfforts, defaultEffort: defaultReasoningEffort },
         );
-        sdkValues.set(id, model.value.trim() === "default" ? id : model.value.trim() || id);
+        const value = model.value.trim();
+        const providerId = listedModelValue(id);
+        sdkValues.set(id, value === "default" ? providerId : value || providerId);
         return {
           model: id,
-          displayName: model.displayName,
+          displayName: id === providerId || model.displayName?.trim() ? model.displayName : providerId,
           defaultReasoningEffort,
           supportedReasoningEfforts: supportedReasoningEfforts.map((reasoningEffort) => ({ reasoningEffort })),
           ...(model.supportsFastMode ? { serviceTiers: [{ id: CLAUDE_FAST_SERVICE_TIER, name: "Fast" }] } : {}),
@@ -1235,9 +1777,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       );
       if (isDynamicRecord(usage) && usage.rate_limits_available === true && !isDynamicRecord(usage.rate_limits))
         return yield* providerFailure(new Error("Claude could not read the plan usage."));
-      if (model === defaultProviderModel("claude") && isDynamicRecord(usage) && isDynamicRecord(usage.rate_limits))
-        this.#weeklyLimitKey = claudeWeeklyKey(usage.rate_limits, model);
-      return yield* providerSync(() => claudeRateLimits(usage, model));
+      const rateLimits = yield* providerSync(() => claudeRateLimits(usage, model));
+      const signedInEmail = yield* providerCall(() => claudeQuery.initializationResult?.()).pipe(
+        Effect.map(claudeSignedInEmail),
+        Effect.orElseSucceed(() => undefined),
+      );
+      return signedInEmail ? { ...rateLimits, signedInEmail } : rateLimits;
     }).pipe(
       Effect.ensuring(
         Effect.sync(() => {
@@ -1368,10 +1913,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     for (;;) {
       yield* this.#threads.opened(threadId);
       const current = this.#threads.get(threadId);
-      if (current && threadConfigKey(current.config, true) === threadConfigKey(config, true)) return;
+      if (current && threadConfigKey(current.config, true) === threadConfigKey(config, true)) {
+        current.config.writeAreas = config.writeAreas;
+        return;
+      }
       if (current) {
         if (current.activeTurn) return yield* providerFailure(new Error(sourceText("error.provider.claudeTurnActive")));
-        if (threadConfigKey(current.config, false) === threadConfigKey(config, false)) return;
+        if (threadConfigKey(current.config, false) === threadConfigKey(config, false)) {
+          current.config.writeAreas = config.writeAreas;
+          return;
+        }
         queryLogger.info("Restarting a Claude query.", {
           reason: "configuration-change",
           count: ++this.#queryRestarts,
@@ -1381,11 +1932,134 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       }
       if (
         yield* this.#threads
-          .opening(threadId, () => this.#startThread(threadId, config, true))
+          .opening(threadId, () => this.#reopenThread(threadId, config))
           .pipe(toProviderClientOperationError)
       )
         return;
     }
+  });
+
+  readonly #reopenThread = Effect.fn("ClaudeAgentClient.reopenThread")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+    config: ThreadConfig,
+  ): Effect.fn.Return<void, ProviderClientOperationError> {
+    const drop = yield* this.#readTurnDrop(threadId);
+    if (drop && (yield* this.#startDroppingThread(threadId, config, drop))) return;
+    if (drop) yield* this.#forgetTurnDrop(threadId);
+    yield* this.#startThread(threadId, config, true);
+  });
+
+  readonly #startDroppingThread = Effect.fn("ClaudeAgentClient.startDroppingThread")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+    config: ThreadConfig,
+    drop: ClaudeTurnDrop,
+  ): Effect.fn.Return<boolean, ProviderClientOperationError> {
+    yield* this.#startThread(threadId, config, true, drop);
+    const runtime = this.#threads.get(threadId);
+    if (!runtime) return false;
+    const accepted = yield* providerCall(() => runtime.query.initializationResult?.() ?? Promise.resolve()).pipe(
+      Effect.timeout(CLAUDE_TURN_DROP_TIMEOUT),
+      Effect.as(true),
+      Effect.catch((error) => {
+        queryLogger.warn("Claude kept a refused message in its session.", {
+          threadId,
+          error: redactText(String(error.cause ?? error)),
+        });
+        return Effect.succeed(false);
+      }),
+    );
+    if (accepted) {
+      runtime.verifyingDrop = false;
+      return true;
+    }
+    yield* this.#threads.close(runtime).pipe(toProviderClientOperationError);
+    return false;
+  });
+
+  readonly #dropRefusedTurn = Effect.fn("ClaudeAgentClient.dropRefusedTurn")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+    turnId: string,
+  ): Effect.fn.Return<void, ProviderClientOperationError> {
+    const runtime = yield* providerSync(() => this.#requireThread(threadId));
+    for (let wait = 0; runtime.activeTurn?.id === turnId && wait < CLAUDE_TURN_DROP_YIELDS; wait += 1)
+      yield* Effect.yieldNow;
+    const refused = runtime.refusedTurn;
+    if (refused?.turnId !== turnId || runtime.activeTurn || !runtime.config.persistSession)
+      return yield* providerFailure(new Error("Claude has no refused message to drop."));
+    if (runtime.backgroundTasks > 0 || runtime.awaitsResultTurn)
+      return yield* providerFailure(new Error("Claude keeps the refused message while background work runs."));
+    yield* this.#threads.releaseNow(runtime);
+    if (runtime.consume) yield* Fiber.await(runtime.consume);
+    const anchor = yield* claudeTranscriptParent(
+      threadId,
+      runtime.config.cwd,
+      refused.promptUuid,
+      this.#historyOptions,
+    ).pipe(Effect.catch(() => Effect.succeed(null)));
+    if (anchor !== null)
+      yield* this.#saveTurnDrop(threadId, { resumeSessionAt: anchor, resumeDropsTurn: refused.promptUuid });
+    yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
+    if (!this.#turnDrops.has(threadId))
+      return yield* providerFailure(
+        new Error(
+          anchor === null
+            ? "Claude has no earlier entry for the refused message."
+            : "Claude did not accept the drop of the refused message.",
+        ),
+      );
+    this.#turnContext.resend(threadId);
+  });
+
+  #turnDropFile(threadId: string): string | null {
+    return this.#stateDirectory ? join(this.#stateDirectory, "claude-turn-drops", `${threadId}.json`) : null;
+  }
+
+  readonly #saveTurnDrop = Effect.fn("ClaudeAgentClient.saveTurnDrop")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+    drop: ClaudeTurnDrop,
+  ) {
+    this.#turnDrops.set(threadId, drop);
+    const file = this.#turnDropFile(threadId);
+    if (!file) return;
+    yield* providerCall(async () => {
+      await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+      await writeFile(file, JSON.stringify(drop), { mode: 0o600 });
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          queryLogger.warn("GoAhead could not save the drop of a refused Claude message.", {
+            error: redactText(String(error)),
+          }),
+        ),
+      ),
+    );
+  });
+
+  readonly #readTurnDrop = Effect.fn("ClaudeAgentClient.readTurnDrop")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+  ) {
+    const known = this.#turnDrops.get(threadId);
+    const file = this.#turnDropFile(threadId);
+    if (known || !file) return known ?? null;
+    const drop = yield* providerCall(async () => Option.getOrNull(decodeTurnDrop(await readFile(file, "utf8")))).pipe(
+      Effect.catch(() => Effect.succeed(null)),
+    );
+    if (drop) this.#turnDrops.set(threadId, drop);
+    return drop;
+  });
+
+  readonly #forgetTurnDrop = Effect.fn("ClaudeAgentClient.forgetTurnDrop")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+  ) {
+    if (!this.#turnDrops.delete(threadId)) return;
+    const file = this.#turnDropFile(threadId);
+    if (file) yield* providerCall(() => rm(file, { force: true })).pipe(Effect.ignore);
   });
 
   readonly #startThread = Effect.fn("ClaudeAgentClient.startThread")(function* (
@@ -1393,7 +2067,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     threadId: string,
     config: ThreadConfig,
     resume: boolean,
+    drop: ClaudeTurnDrop | null = null,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
+    if (resume && this.#missingSessions.has(threadId))
+      return yield* providerFailure(new MissingClaudeSessionError(threadId));
     this.#decideApiKey();
     const input = new AsyncMessageQueue();
     const appliedEffort = this.#resolveEffort(config.model, config.effort);
@@ -1409,6 +2086,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               toolInput,
               config.cwd,
               config.additionalDirectories,
+              config.writeAreas,
             );
             if (outside)
               return yield* this.#requestWriteApprovalEffect(
@@ -1418,6 +2096,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                 options.toolUseID ?? randomUUID(),
               );
           }
+          if (toolName === "ExitPlanMode")
+            return yield* this.#requestPlanApprovalEffect(
+              threadId,
+              toolInput,
+              options.toolUseID ?? randomUUID(),
+              options.signal,
+            );
           if (toolName !== "AskUserQuestion") {
             return yield* providerCall(
               () => ({ behavior: "allow", updatedInput: toolInput }) satisfies PermissionResult,
@@ -1457,7 +2142,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const configDirectory = this.#configDirectory();
     yield* clearClaudeNeedsAuthMarks(
       configDirectory,
-      usable?.flatMap((server) => (server.url ? [server.config.name] : [])) ?? [],
+      usable?.flatMap((server) =>
+        server.url || (server.workingDirectory && !config.workspaceOnly) ? [server.config.name] : [],
+      ) ?? [],
     );
     const userSettingsFile = yield* readClaudeSettingsFile(join(configDirectory, "settings.json"));
     const signInSettings: Settings = userSetup
@@ -1474,66 +2161,71 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             ),
           )
         : null;
-    const plugins = [skillPlugin, homeSkillPlugin].filter((plugin) => plugin !== null);
+    const homeSetup = userSetup ? yield* this.#homeSetupEffect() : null;
+    const plugins = [skillPlugin, homeSkillPlugin, ...(homeSetup?.plugins ?? [])].filter((plugin) => plugin !== null);
     const launchPath = yield* cliLaunchPath(this.#cli.executable, this.#cli.source);
     const openBotServers = handoff ? this.#createOpenBotServers(threadId, config.channelTools) : {};
     const nodeOptions = this.#agentEnvironment?.().NODE_OPTIONS;
-    const mcpConfigFile =
-      handoff && stateDirectory && Object.keys(handoff.servers).length > 0
-        ? yield* writeClaudeMcpConfig(stateDirectory, threadId, handoff.servers).pipe(
-            Effect.catch((error) =>
-              Effect.sync(() => {
-                queryLogger.warn("Claude gets its MCP servers on the command line.", { error: error.cause });
-                return null;
-              }),
-            ),
-          )
-        : null;
-    const nodeOptionsSettings: Settings = nodeOptions ? { env: { NODE_OPTIONS: nodeOptions } } : {};
+    const compactWindow = config.compactWindow ?? this.#compactWindow();
+    const pinnedEnvironment: Record<string, string> = {
+      ...(nodeOptions ? { NODE_OPTIONS: nodeOptions } : {}),
+      ...(compactWindow === null ? {} : { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(compactWindow) }),
+    };
+    const pinnedSettings: Settings = Object.keys(pinnedEnvironment).length > 0 ? { env: pinnedEnvironment } : {};
     const settingSources = claudeSettingSources(config, userSetup);
     const cliEnvironment: NodeJS.ProcessEnv = {
       ...claudeEnvironment(this.#cli),
       ...(launchPath ? { PATH: launchPath } : {}),
       ...this.#environment(this.#onApiKey),
     };
-    const { settings: openBotSettings, firstPartyApi } =
-      config.profileGeneration || slackReply
-        ? {
-            settings: {},
-            firstPartyApi: CLAUDE_OTHER_API_VARIABLES.every(
-              (name) => !(signInSettings.env?.[name] ?? cliEnvironment[name]),
-            ),
-          }
-        : yield* claudeFlagSettings(
-            userSettingsFile,
-            configDirectory,
-            config.cwd,
-            settingSources,
-            cliEnvironment,
-            config.excludedInstructionFiles,
-          );
+    const {
+      settings: openBotSettings,
+      firstPartyApi,
+      customApiHost,
+    } = config.profileGeneration || slackReply
+      ? {
+          settings: {},
+          firstPartyApi: CLAUDE_OTHER_API_VARIABLES.every(
+            (name) => !(signInSettings.env?.[name] ?? cliEnvironment[name]),
+          ),
+          customApiHost: customClaudeApiHost(
+            signInSettings.env?.ANTHROPIC_BASE_URL ?? cliEnvironment.ANTHROPIC_BASE_URL,
+          ),
+        }
+      : yield* claudeFlagSettings(
+          userSetup ? userSettingsFile : { ...userSettingsFile, env: signInSettings.env ?? {} },
+          configDirectory,
+          config.cwd,
+          settingSources,
+          cliEnvironment,
+          config.excludedInstructionFiles,
+        );
     const flagSettings: Settings = {
       ...openBotSettings,
-      ...nodeOptionsSettings,
-      ...(openBotSettings.env || nodeOptionsSettings.env
-        ? { env: { ...openBotSettings.env, ...nodeOptionsSettings.env } }
-        : {}),
+      ...pinnedSettings,
+      ...(openBotSettings.env || pinnedSettings.env ? { env: { ...openBotSettings.env, ...pinnedSettings.env } } : {}),
     };
     const sandbox = config.workspaceOnly
-      ? claudeWorkspaceSandbox(config.additionalDirectories, config.excludedFolders)
+      ? yield* claudeWorkspaceSandbox(config.additionalDirectories, config.excludedFolders, config.writeAreas)
       : null;
+    const homeHooks = homeSetup?.hooks ?? null;
     const settingsFile =
-      Object.keys(signInSettings).length > 0
+      Object.keys(signInSettings).length > 0 || homeHooks
         ? stateDirectory
-          ? yield* writeClaudeFlagSettings(stateDirectory, threadId, {
-              ...signInSettings,
-              ...openBotSettings,
-              env: { ...signInSettings.env, ...openBotSettings.env, ...nodeOptionsSettings.env },
-              ...(sandbox ? { sandbox } : {}),
-            }).pipe(
+          ? yield* writeClaudeFlagSettings(
+              stateDirectory,
+              threadId,
+              {
+                ...signInSettings,
+                ...openBotSettings,
+                env: { ...signInSettings.env, ...openBotSettings.env, ...pinnedSettings.env },
+                ...(sandbox ? { sandbox } : {}),
+              },
+              homeHooks,
+            ).pipe(
               Effect.catch((error) =>
                 Effect.sync(() => {
-                  queryLogger.warn("Claude starts without the sign-in settings of its settings file.", {
+                  queryLogger.warn("Claude starts without the sign-in settings and hooks of its settings file.", {
                     error: error.cause,
                   });
                   return null;
@@ -1542,7 +2234,37 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             )
           : null
         : null;
-    const removeQueryFiles = Effect.all([removeClaudeQueryFile(mcpConfigFile), removeClaudeQueryFile(settingsFile)]);
+    const mcpRelays: StdioMcpRelay[] = [];
+    const closeMcpRelays = closeClaudeMcpRelays(mcpRelays);
+    const claudeServers =
+      handoff && !config.workspaceOnly
+        ? yield* relayClaudeStdioMcpServers(
+            handoff.servers,
+            {
+              ...claudeEnvironment(this.#cli),
+              ...(launchPath ? { PATH: launchPath } : {}),
+              ...this.#environment(false),
+            },
+            this.#launchProcess,
+            mcpRelays,
+          ).pipe(Effect.onError(() => closeMcpRelays))
+        : handoff?.servers;
+    const mcpConfigFile =
+      claudeServers && stateDirectory && Object.keys(claudeServers).length > 0
+        ? yield* writeClaudeMcpConfig(stateDirectory, threadId, claudeServers).pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => {
+                queryLogger.warn("Claude gets its MCP servers on the command line.", { error: error.cause });
+                return null;
+              }),
+            ),
+          )
+        : null;
+    const removeQueryFiles = Effect.all([
+      removeClaudeQueryFile(mcpConfigFile),
+      removeClaudeQueryFile(settingsFile),
+      closeMcpRelays,
+    ]);
     if (!this.#running) {
       yield* removeQueryFiles;
       return yield* providerFailure(new Error("Claude Agent SDK is not running."));
@@ -1550,108 +2272,98 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (handoff) this.#reportMcpDrops?.(this.provider, handoff.dropped);
     const mcpServers = slackReply
       ? this.#createSlackReplyServers(threadId)
-      : handoff
-        ? { ...(mcpConfigFile ? {} : handoff.servers), ...openBotServers }
+      : claudeServers
+        ? { ...(mcpConfigFile ? {} : claudeServers), ...openBotServers }
         : {};
     const extraArgs: Record<string, string | null> = {
       ...(claudeTakesPromptSnapshotFlag(this.#cli.version) ? { "system-prompt-snapshot": "off" } : {}),
       ...(mcpConfigFile ? { "mcp-config": mcpConfigFile } : {}),
     };
     const stderr = new ClaudeStderrTail();
-    const claudeQuery = yield* providerSync(() =>
-      this.#createQuery({
-        prompt: input,
-        options: {
-          cwd: config.cwd,
-          ...this.#sdkLaunch,
-          ...(this.#sdkLaunch.spawnClaudeCodeProcess || !PROVIDER_PROCESS_GROUP
-            ? {}
-            : { spawnClaudeCodeProcess: (options: SpawnOptions) => spawnClaudeProcessGroup(options, stderr) }),
-          ...(config.model ? { model: this.#sdkModel(config.model) } : {}),
-          ...(appliedEffort ? { effort: appliedEffort } : {}),
-          ...(resume ? { resume: threadId } : { sessionId: threadId, title: CLAUDE_SESSION_TITLE }),
-          // A Slack reply context has no Claude Code tools, so the long Claude Code prompt is left out.
-          systemPrompt:
-            config.profileGeneration || slackReply
-              ? config.developerInstructions
-              : { type: "preset", preset: "claude_code", append: config.developerInstructions },
-          ...(Object.keys(extraArgs).length ? { extraArgs } : {}),
-          ...(config.outputSchema ? { outputFormat: { type: "json_schema", schema: config.outputSchema } } : {}),
-          ...(config.profileGeneration
-            ? { tools: [] }
-            : slackReply
-              ? {
-                  tools: [],
-                  disallowedTools: [
-                    ...CLAUDE_BUILT_IN_TOOLS,
-                    ...CLAUDE_NATIVE_SCHEDULING,
-                    ...CLAUDE_DUPLICATE_TOOLS,
-                    ...CLAUDE_HOST_TOOLS,
-                  ],
-                  allowedTools: [...SLACK_REPLY_TOOLS].map((name) => `mcp__openbot__${name}`),
-                  skills: [],
-                }
-              : { disallowedTools: [...CLAUDE_NATIVE_SCHEDULING, ...CLAUDE_DUPLICATE_TOOLS, ...CLAUDE_HOST_TOOLS] }),
-          settingSources,
-          strictMcpConfig: true,
-          permissionMode: "default",
-          includePartialMessages: true,
-          persistSession: config.persistSession,
-          additionalDirectories: config.additionalDirectories,
-          canUseTool,
-          onElicitation,
-          ...(settingsFile
-            ? { settings: settingsFile }
-            : Object.keys(flagSettings).length > 0
-              ? { settings: flagSettings }
-              : {}),
-          ...(sandbox && !settingsFile ? { sandbox } : {}),
-          // GoAhead: the install guard is a hook, not `canUseTool`: Claude skips `canUseTool` for a
-          // sandboxed Bash command and for one that a workspace allow rule permits, and the agent can
-          // write that rule. A hook runs in both cases.
-          hooks: {
-            PreToolUse: [
-              ...(config.workspaceOnly
-                ? (claudeWorkspaceHooks(config.cwd, config.additionalDirectories, config.excludedFolders).PreToolUse ??
-                  [])
-                : []),
-              this.#installGuardHook(threadId),
-            ],
-          },
-          ...(config.workspaceOnly ? { managedSettings: CLAUDE_WORKSPACE_MANAGED_SETTINGS } : {}),
-          ...(plugins.length ? { plugins } : {}),
-          mcpServers,
-          env: {
-            ...withClaudeClientLabels(cliEnvironment),
-            ...(handoff ? claudeMcpStartupEnvironment(cliEnvironment) : {}),
-            ...(resume && cliEnvironment.MCP_CONNECTION_NONBLOCKING === undefined
-              ? { MCP_CONNECTION_NONBLOCKING: "0" }
-              : {}),
-            CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",
-            CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
-            // A per-agent compact window: Claude Code summarizes the conversation sooner, so each model
-            // call reads less context. Claude Code clamps it to the model window.
-            ...claudeCompactWindowEnvironment(config.compactWindow),
-            ...(handoff ? { CLAUDE_CODE_TERMINAL_MCP_TOOLS: claudeTerminalTools(config.channelTools).join(",") } : {}),
-          },
-        },
-      }),
-    ).pipe(Effect.onError(() => removeQueryFiles));
+    const queryOptions: Options = {
+      cwd: config.cwd,
+      ...this.#sdkLaunch,
+      ...this.#claudeProcessSpawner(stderr),
+      ...(config.model ? { model: this.#sdkModel(config.model) } : {}),
+      ...(appliedEffort ? { effort: appliedEffort } : {}),
+      ...(resume ? { resume: threadId, ...drop } : { sessionId: threadId, title: CLAUDE_SESSION_TITLE }),
+      systemPrompt:
+        config.profileGeneration || slackReply
+          ? config.developerInstructions
+          : { type: "preset", preset: "claude_code", append: config.developerInstructions },
+      ...(Object.keys(extraArgs).length ? { extraArgs } : {}),
+      ...(config.outputSchema ? { outputFormat: { type: "json_schema", schema: config.outputSchema } } : {}),
+      ...(suggestsPrompts(config) ? { promptSuggestions: true } : {}),
+      ...(config.profileGeneration
+        ? { tools: [] }
+        : slackReply
+          ? {
+              tools: [],
+              disallowedTools: [
+                ...CLAUDE_BUILT_IN_TOOLS,
+                ...CLAUDE_NATIVE_SCHEDULING,
+                ...CLAUDE_DUPLICATE_TOOLS,
+                ...CLAUDE_HOST_TOOLS,
+              ],
+              allowedTools: [...SLACK_REPLY_TOOLS].map((name) => `mcp__openbot__${name}`),
+              skills: [],
+            }
+          : { disallowedTools: [...CLAUDE_NATIVE_SCHEDULING, ...CLAUDE_DUPLICATE_TOOLS, ...CLAUDE_HOST_TOOLS] }),
+      settingSources,
+      strictMcpConfig: true,
+      permissionMode: "default",
+      includePartialMessages: true,
+      persistSession: config.persistSession,
+      additionalDirectories: config.additionalDirectories,
+      canUseTool,
+      onElicitation,
+      ...(settingsFile
+        ? { settings: settingsFile }
+        : Object.keys(flagSettings).length > 0
+          ? { settings: flagSettings }
+          : {}),
+      ...(sandbox && !settingsFile ? { sandbox } : {}),
+      ...this.#queryHooks(config, threadId),
+      ...(config.workspaceOnly ? { managedSettings: CLAUDE_WORKSPACE_MANAGED_SETTINGS } : {}),
+      ...(plugins.length ? { plugins } : {}),
+      mcpServers,
+      env: {
+        ...withClaudeClientLabels(cliEnvironment),
+        ...(handoff ? claudeMcpStartupEnvironment(cliEnvironment) : {}),
+        ...(resume && cliEnvironment.MCP_CONNECTION_NONBLOCKING === undefined
+          ? { MCP_CONNECTION_NONBLOCKING: "0" }
+          : {}),
+        ...(config.shortPromptCache ? shortPromptCacheEnvironment(cliEnvironment) : {}),
+        CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",
+        CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+        ...claudeCompactWindowEnvironment(config.compactWindow),
+        ...(handoff ? { CLAUDE_CODE_TERMINAL_MCP_TOOLS: claudeTerminalTools(config.channelTools).join(",") } : {}),
+      },
+    };
+    const claudeQuery = yield* providerSync(() => this.#createQuery({ prompt: input, options: queryOptions })).pipe(
+      Effect.onError(() => removeQueryFiles),
+    );
     const runtime: ThreadRuntime = {
       id: threadId,
       firstPartyApi,
-      usageCounterId: randomUUID(),
+      customApiHost,
+      usageCounterId: `claude-session:${threadId}`,
       usageCost: 0,
       resumedUsage: resume,
-      requestUsage: new Map(),
+      restartedModels: resume && (drop || !claudeRestoresUsageTotals(this.#cli.version)) ? new Set() : null,
       contextRequest: 0,
+      contextBaseline: null,
+      liveContext: null,
       compacting: false,
       config,
+      queryOptions,
       appliedEffort,
       appliedFastMode: undefined,
+      appliedPromptSuggestions: undefined,
       fastModeDisabledReason: null,
       input,
       query: claudeQuery,
+      cancelsQueuedOnStop: false,
       activeTurn: null,
       consume: null,
       idleRelease: null,
@@ -1659,18 +2371,31 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       plan: newClaudePlanState(),
       subagents: newSubagentState(),
       backgroundTasks: 0,
+      backgroundRoster: [],
+      unreportedTasks: [],
       awaitsResultTurn: false,
       taskTurns: new Map(),
       endedTaskTurns: [],
+      endedTaskReports: [],
       subagentLimit: null,
       lastOutputAt: Date.now(),
       answered: false,
       promptIds: (resume && this.#takenPrompts.get(threadId)) || new Set<string>(),
       nextTurnId: null,
+      unreadSteers: new Map(),
+      steers: Semaphore.makeUnsafe(1),
       streamMessage: { id: null, thinkingBlocks: new Map<number, string>() },
       mcpConfigFile,
       settingsFile,
+      closeMcpRelays,
       stderr,
+      refusedTurn: null,
+      lastCompletedTurnId: null,
+      verifyingDrop: drop !== null,
+      mcpRecovery:
+        handoff && Object.keys(handoff.servers).length > 0
+          ? { servers: new Set(Object.keys(handoff.servers)), retries: new Map(), running: false, primed: false }
+          : null,
     };
     runtime.consume = yield* Effect.forkIn(this.#consume(runtime), this.#scope, { startImmediately: true });
     const initialization = mcpConfigFile ? claudeQuery.initializationResult?.() : undefined;
@@ -1682,6 +2407,55 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#threads.add(runtime);
     if (config.persistSession) this.#takenPrompts.set(threadId, runtime.promptIds);
     yield* Effect.forkIn(this.#watchStall(runtime), this.#scope);
+    if (handoff && !resume && !config.persistSession)
+      yield* this.#settleMcpStartup(runtime, new Set(Object.keys(handoff.servers)));
+  });
+
+  readonly #settleMcpStartup = Effect.fnUntraced(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+    names: ReadonlySet<string>,
+  ) {
+    const query = runtime.query;
+    if (names.size === 0 || !query.mcpServerStatus || !query.reconnectMcpServer) return;
+    const deadline = Date.now() + CLAUDE_MCP_START_WAIT_MS;
+    let delay = CLAUDE_MCP_FIRST_RECONNECT_DELAY_MS;
+    let nextReconnectAt = 0;
+    let reconnected = false;
+    while (this.#threads.get(runtime.id) === runtime) {
+      const read = yield* providerCall(() => query.mcpServerStatus?.() ?? null).pipe(
+        Effect.timeoutOption(CLAUDE_MCP_STATUS_TIMEOUT_MS),
+        Effect.orElseSucceed(() => null),
+      );
+      if (read === null || (Option.isSome(read) && !Array.isArray(read.value))) return;
+      const startup = Option.isSome(read) ? claudeMcpStartup(read.value, names) : null;
+      if (startup && startup.pending === 0 && startup.failed.length === 0) {
+        if (reconnected) queryLogger.info("Claude connected its MCP servers again before an unattended run.");
+        return;
+      }
+      if (Date.now() >= deadline) {
+        queryLogger.warn("An unattended Claude run starts without some MCP servers.", {
+          failed: startup?.failed.length ?? null,
+          pending: startup?.pending ?? null,
+        });
+        return;
+      }
+      if (startup && startup.failed.length > 0 && Date.now() >= nextReconnectAt) {
+        reconnected = true;
+        yield* Effect.forEach(
+          startup.failed,
+          (name) =>
+            providerCall(() => query.reconnectMcpServer?.(name) ?? Promise.resolve()).pipe(
+              Effect.timeout(Math.max(0, Math.min(CLAUDE_MCP_RECONNECT_TIMEOUT_MS, deadline - Date.now()))),
+              Effect.ignore,
+            ),
+          { concurrency: "unbounded", discard: true },
+        );
+        nextReconnectAt = Date.now() + delay;
+        delay = Math.min(delay * 2, CLAUDE_MCP_LAST_RECONNECT_DELAY_MS);
+      }
+      yield* Effect.sleep(Math.max(0, Math.min(CLAUDE_MCP_STATUS_POLL_MS, deadline - Date.now())));
+    }
   });
 
   readonly #startTurnEffect = Effect.fn("ClaudeAgentClient.startTurn")(function* (
@@ -1691,8 +2465,17 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const threadId = yield* providerSync(() => requiredString(params, "threadId"));
     return yield* this.#threads
       .startTurn(threadId, () => this.#openTurn(threadId, params))
-      .pipe(toProviderClientOperationError);
+      .pipe(
+        toProviderClientOperationError,
+        Effect.mapError((failure) => this.#missingSessionFailure(threadId, failure)),
+      );
   });
+
+  #missingSessionFailure(threadId: string, failure: ProviderClientOperationError): ProviderClientOperationError {
+    if (!reportsMissingClaudeSession(failure.cause)) return failure;
+    this.#missingSessions.add(threadId);
+    return providerFailure(new MissingClaudeSessionError(threadId));
+  }
 
   readonly #applyFastMode = Effect.fn("ClaudeAgentClient.applyFastMode")(function* (
     runtime: ThreadRuntime,
@@ -1705,26 +2488,107 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.appliedFastMode = fastMode;
   });
 
+  readonly #applyPromptSuggestions = Effect.fn("ClaudeAgentClient.applyPromptSuggestions")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+    params: unknown,
+  ): Effect.fn.Return<void, ProviderClientOperationError> {
+    if (!suggestsPrompts(runtime.config)) return;
+    const enabled = this.#promptSuggestions() && isRecord(params) && params.promptSuggestions === true;
+    if (enabled === (runtime.appliedPromptSuggestions ?? true)) return;
+    const applied = yield* providerCall(() =>
+      runtime.query.applyFlagSettings({ promptSuggestionEnabled: enabled ? null : false }),
+    ).pipe(
+      Effect.as(true),
+      Effect.catch(() => Effect.succeed(false)),
+    );
+    if (applied) runtime.appliedPromptSuggestions = enabled;
+  });
+
+  readonly #reconnectDroppedMcpServers = Effect.fn("ClaudeAgentClient.reconnectDroppedMcpServers")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+  ) {
+    const recovery = runtime.mcpRecovery;
+    const query = runtime.query;
+    if (!recovery || recovery.running || !query.mcpServerStatus || !query.reconnectMcpServer) return;
+    if (!recovery.primed) {
+      recovery.primed = true;
+      return;
+    }
+    recovery.running = true;
+    const reconnect = (name: string) =>
+      providerCall(() => query.reconnectMcpServer?.(name)).pipe(
+        Effect.tap(() => Effect.sync(() => recovery.retries.delete(name))),
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            queryLogger.warn("Claude could not connect again to an MCP server that it lost.", {
+              threadId: runtime.id,
+              server: name,
+              error: redactText(String(failure.cause)),
+            }),
+          ),
+        ),
+      );
+    const attempt = providerCall(() => query.mcpServerStatus?.() ?? null).pipe(
+      Effect.map((rows) => droppedClaudeMcpServers(rows, recovery, Date.now())),
+      Effect.tap((names) =>
+        names.length > 0
+          ? Effect.sync(() =>
+              queryLogger.info("Claude connects again to MCP servers that it lost.", {
+                threadId: runtime.id,
+                servers: names,
+              }),
+            )
+          : Effect.void,
+      ),
+      Effect.flatMap((names) => Effect.forEach(names, reconnect, { concurrency: "unbounded", discard: true })),
+      Effect.ignore,
+      Effect.timeoutOrElse({ duration: CLAUDE_MCP_RECOVERY_DEADLINE, orElse: () => Effect.void }),
+      Effect.ensuring(
+        Effect.sync(() => {
+          recovery.running = false;
+        }),
+      ),
+    );
+    const fiber = yield* Effect.forkIn(attempt, this.#scope, { startImmediately: true });
+    yield* Fiber.await(fiber).pipe(
+      Effect.timeoutOrElse({ duration: CLAUDE_MCP_RECOVERY_WAIT, orElse: () => Effect.void }),
+      Effect.asVoid,
+    );
+  });
+
   readonly #openTurn = Effect.fn("ClaudeAgentClient.openTurn")(function* (
     this: ClaudeAgentClient,
     threadId: string,
     params: unknown,
   ): Effect.fn.Return<TurnResponse, ProviderClientOperationError> {
+    this.#lostWork.delete(threadId);
     yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
     const runtime = yield* providerSync(() => this.#requireThread(threadId));
     if (runtime.activeTurn) return yield* providerFailure(this.#turnActiveError(runtime.activeTurn));
     runtime.contextRequest += 1;
+    const writeAreas = readWriteAreas(params);
+    if (writeAreas) runtime.config.writeAreas = writeAreas;
 
     const requestedModel = getString(params, "model");
-    const modelChanged = Boolean(requestedModel && requestedModel !== runtime.config.model);
+    const knownRestricted = Boolean(requestedModel && this.#restrictedModels.get(runtime)?.has(requestedModel));
+    if (requestedModel && knownRestricted && runtime.config.model)
+      this.#emitModelFollowed(runtime, requestedModel, runtime.config.model);
+    const modelChanged = Boolean(requestedModel && requestedModel !== runtime.config.model && !knownRestricted);
     if (requestedModel && modelChanged) {
-      yield* providerCall(() => runtime.query.setModel(this.#sdkModel(requestedModel))).pipe(
-        Effect.mapError((failure) => {
+      const restricted = yield* providerCall(() => runtime.query.setModel(this.#sdkModel(requestedModel))).pipe(
+        Effect.as(false),
+        Effect.catch((failure) => {
+          if (runtime.config.model && organizationRestrictsModel(failure.cause)) return Effect.succeed(true);
           const refusal = limitRefusal(failure.cause);
-          return refusal === null ? failure : providerFailure(new ProviderModelLimitedError(refusal));
+          return Effect.fail(refusal === null ? failure : providerFailure(new ProviderModelLimitedError(refusal)));
         }),
       );
-      runtime.config.model = requestedModel;
+      if (restricted && runtime.config.model) {
+        queryLogger.warn("Claude refused a model that the organization restricts. The thread keeps its model.");
+        this.#reportRestrictedModel(runtime, requestedModel, runtime.config.model);
+      } else runtime.config.model = requestedModel;
     }
     const requestedEffort = getString(params, "effort");
     const selectedEffort = requestedEffort ?? runtime.config.effort;
@@ -1739,15 +2603,20 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     }
     if (requestedEffort) runtime.config.effort = requestedEffort;
     yield* this.#applyFastMode(runtime, params);
+    yield* this.#applyPromptSuggestions(runtime, params);
+    yield* this.#reconnectDroppedMcpServers(runtime);
 
-    const clientId = getString(params, "clientUserMessageId");
-    const requestedTurnId = getString(params, "clientTurnId") ?? clientId;
+    const requestedTurnId = decodeRequestedTurnId(params);
     const turnId = promptUuid(runtime, requestedTurnId);
     const text = readInputText(params);
     const images = runtime.config.profileGeneration ? yield* readInputImages(params) : [];
     if (runtime.activeTurn) return yield* providerFailure(this.#turnActiveError(runtime.activeTurn));
+    if (this.#threads.get(threadId) !== runtime)
+      return yield* providerFailure(
+        new ProviderStoppedError("Claude", sourceText("error.provider.stoppedBeforeStart", { provider: "Claude" })),
+      );
     const turn = this.#beginTurn(runtime, turnId, false);
-    const context = this.#turnContext.take(threadId, text.startsWith("/"));
+    const context = this.#turnContext.take(threadId, params, text.startsWith("/"));
     takePrompt(runtime, turnId);
     const message: SDKUserMessage = {
       type: "user",
@@ -1762,9 +2631,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       uuid: turnId,
       session_id: threadId,
     };
-    turn.prompt = { requestedId: requestedTurnId ?? null, message, retries: 0 };
+    turn.prompt = { requestedId: requestedTurnId, message, retries: 0 };
     turn.messageIds.add(turnId);
     runtime.input.push(message);
+    yield* this.#forgetTurnDrop(threadId);
     return { turn: { id: turnId, status: "inProgress" } };
   });
 
@@ -1787,8 +2657,310 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       uuid: turnId,
       session_id: threadId,
     });
+    yield* this.#forgetTurnDrop(threadId);
     return { turn: { id: turnId, status: "inProgress" } };
   });
+
+  #noteTurnEndUsage(threadId: string, contextRequest: number, usage: DynamicRecord): void {
+    const tokens = usage.totalTokens;
+    if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens < 0) return;
+    const threshold = usage.autoCompactThreshold;
+    const before = this.#turnEndUsage.get(threadId);
+    this.#turnEndUsage.set(threadId, {
+      contextRequest,
+      tokens,
+      growth: before ? tokens - before.tokens : 0,
+      threshold: typeof threshold === "number" && Number.isFinite(threshold) && threshold > 0 ? threshold : null,
+    });
+  }
+
+  readonly prepareCompaction = Effect.fn("ClaudeAgentClient.prepareCompaction")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+    limitTokens: number,
+  ): Effect.fn.Return<boolean | null, ProviderClientOperationError> {
+    const runtime = this.#threads.get(threadId);
+    if (!runtime || this.#prepared.has(threadId)) return false;
+    const config = runtime.config;
+    if (!config.persistSession || config.profileGeneration || config.outputSchema) return false;
+    const usage = this.#turnEndUsage.get(threadId);
+    if (claudeThreadBusy(runtime) || usage?.contextRequest !== runtime.contextRequest) return null;
+    const preparation: ClaudePreparedCompaction = {
+      sourceId: threadId,
+      model: config.model,
+      effort: runtime.appliedEffort,
+      sourceTokens: usage.tokens,
+      limitTokens,
+      cut: null,
+      cutOffset: 0,
+      copyId: null,
+      copyFile: null,
+      copyTokens: 0,
+      copy: null,
+      ready: false,
+      fiber: null,
+    };
+    this.#prepared.set(threadId, preparation);
+    const fiber = yield* Effect.forkIn(
+      this.#prepareCopy(runtime, preparation).pipe(
+        Effect.onExit((exit) => (Exit.isSuccess(exit) && exit.value ? Effect.void : this.#deleteCopy(preparation))),
+      ),
+      this.#scope,
+    );
+    preparation.fiber = fiber;
+    const exit = yield* Fiber.await(fiber).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber)));
+    preparation.fiber = null;
+    const current = this.#prepared.get(threadId) === preparation;
+    if (current && Exit.isSuccess(exit) && exit.value) {
+      preparation.ready = true;
+      return true;
+    }
+    if (current) this.#prepared.delete(threadId);
+    return yield* exit.pipe(Effect.as(false));
+  });
+
+  holdsPreparedCompaction(threadId: string): boolean {
+    return this.#prepared.get(threadId)?.ready === true;
+  }
+
+  readonly discardPreparedCompaction = Effect.fn("ClaudeAgentClient.discardPreparedCompaction")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+  ) {
+    const preparation = this.#prepared.get(threadId);
+    if (!preparation) return;
+    this.#prepared.delete(threadId);
+    if (preparation.fiber) yield* Fiber.interrupt(preparation.fiber);
+    yield* this.#deleteCopy(preparation);
+  });
+
+  readonly applyPreparedCompaction = Effect.fn("ClaudeAgentClient.applyPreparedCompaction")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+    requested: boolean,
+  ): Effect.fn.Return<AppliedCompaction | null, ProviderClientOperationError> {
+    const preparation = this.#prepared.get(threadId);
+    const { copyId, copyFile, copy, cut } = preparation ?? {};
+    if (!preparation?.ready || !copyId || !copyFile || !copy || !cut) return null;
+    const runtime = this.#threads.get(threadId);
+    const config = runtime?.config ?? this.#threads.released(threadId);
+    if (!config || this.#lostWork.has(threadId) || (runtime && claudeThreadBusy(runtime))) return null;
+    const effort = runtime ? runtime.appliedEffort : this.#resolveEffort(config.model, config.effort);
+    if (config.model !== preparation.model || effort !== preparation.effort) {
+      yield* this.discardPreparedCompaction(threadId);
+      return null;
+    }
+    const usage = this.#turnEndUsage.get(threadId);
+    const nextTurnCompacts =
+      usage !== undefined && usage.threshold !== null && usage.tokens + Math.max(0, usage.growth) >= usage.threshold;
+    if (!requested && !nextTurnCompacts) return null;
+    const contextTokens = preparation.copyTokens + Math.max(0, (usage?.tokens ?? 0) - preparation.sourceTokens);
+    const matches = yield* providerCall(() => stat(copyFile)).pipe(
+      Effect.map((stats) => sameClaudeCopy(copy.stats, stats)),
+      Effect.orElseSucceed(() => false),
+    );
+    if (this.#prepared.get(threadId) !== preparation) return null;
+    if (contextTokens >= preparation.limitTokens || !matches) {
+      yield* this.discardPreparedCompaction(threadId);
+      return null;
+    }
+    this.#prepared.delete(threadId);
+    if (runtime) {
+      yield* this.#threads.releaseNow(runtime);
+      if (runtime.consume) yield* Fiber.await(runtime.consume);
+    }
+    const sourceFile = yield* claudeTranscriptFile(threadId, config.cwd, this.#historyOptions);
+    const sourceFromCut = sourceFile
+      ? yield* Effect.tryPromise({
+          try: (signal) => readClaudeTranscript(sourceFile, signal, preparation.cutOffset),
+          catch: providerFailure,
+        })
+      : null;
+    const lines = sourceFromCut
+      ? claudePreparedCompactionTail({
+          sourceFromCut: sourceFromCut.entries,
+          copy,
+          sourceSessionId: threadId,
+          copySessionId: copyId,
+          cutPoint: cut,
+          newUuid: randomUUID,
+        })
+      : null;
+    if (!lines) {
+      queryLogger.info("Claude keeps its session, because the compacted copy no longer matches it.", { threadId });
+      yield* this.#deleteCopy(preparation);
+      return null;
+    }
+    const title = JSON.stringify({
+      type: "custom-title",
+      sessionId: copyId,
+      customTitle: CLAUDE_SESSION_TITLE,
+      uuid: randomUUID(),
+      timestamp: new Date().toISOString(),
+    });
+    if (!(yield* providerCall(() => appendClaudeCompaction(copyFile, copy, [...lines, title])))) return null;
+    const taken = this.#takenPrompts.get(threadId);
+    if (taken) this.#takenPrompts.set(copyId, new Set(taken));
+    const cacheTtl = this.#cacheTtls.get(threadId);
+    if (cacheTtl !== undefined) this.#cacheTtls.set(copyId, cacheTtl);
+    this.#adoptedCopies.add(copyId);
+    return { externalThreadId: copyId, contextTokens };
+  });
+
+  readonly #prepareCopy = Effect.fn("ClaudeAgentClient.prepareCopy")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+    preparation: ClaudePreparedCompaction,
+  ): Effect.fn.Return<boolean, ProviderClientOperationError> {
+    const file = yield* claudeTranscriptFile(preparation.sourceId, runtime.config.cwd, this.#historyOptions);
+    if (!file) return false;
+    const source = yield* Effect.tryPromise({
+      try: (signal) => readClaudeTranscript(file, signal, 0, true),
+      catch: providerFailure,
+    });
+    if (!source) return false;
+    const sourceEntries = source.entries;
+    const cut = claudeCompactionCutPoint(sourceEntries);
+    if (!cut) return false;
+    const cutIndex = sourceEntries.findIndex((entry) => entry.uuid === cut);
+    const cutOffset = source.offsets[cutIndex];
+    if (cutOffset === undefined) return false;
+    preparation.cut = cut;
+    preparation.cutOffset = cutOffset;
+    const directory = dirname(file);
+    let copiedCut = "";
+    const store: SessionStore = {
+      load: async () => sourceEntries.map((entry) => ({ ...entry, type: String(entry.type) })),
+      append: async (key, entries) => {
+        const copy = claudeCopyEntries(entries, sourceEntries, cut);
+        const copyFile = join(directory, `${key.sessionId}.jsonl`);
+        preparation.copyId = key.sessionId;
+        copiedCut = copy.copiedCut ?? "";
+        await writeFile(copyFile, `${copy.entries.map((entry) => JSON.stringify(entry)).join("\n")}\n`, {
+          flag: "wx",
+          mode: 0o600,
+        });
+        preparation.copyFile = copyFile;
+      },
+    };
+    const forked = yield* providerCall(() =>
+      forkSession(preparation.sourceId, { upToMessageId: cut, title: CLAUDE_COMPACTION_TITLE, sessionStore: store }),
+    );
+    const { copyFile } = preparation;
+    if (forked.sessionId !== preparation.copyId || !copyFile || !copiedCut) return false;
+    const copyTokens = yield* this.#compactCopy(runtime.queryOptions, forked.sessionId);
+    if (copyTokens === null) return false;
+    const compacted = yield* Effect.tryPromise({
+      try: (signal) => readClaudeCompactedCopy(copyFile, copiedCut, signal),
+      catch: providerFailure,
+    });
+    const matches =
+      compacted &&
+      claudePreparedCompactionTail({
+        sourceFromCut: sourceEntries.slice(cutIndex),
+        copy: compacted,
+        sourceSessionId: preparation.sourceId,
+        copySessionId: forked.sessionId,
+        cutPoint: cut,
+        newUuid: randomUUID,
+      });
+    if (!matches) return false;
+    preparation.copyTokens = copyTokens;
+    preparation.copy = compacted;
+    return true;
+  });
+
+  readonly #compactCopy = Effect.fn("ClaudeAgentClient.compactCopy")(
+    function* (this: ClaudeAgentClient, live: Options, copyId: string) {
+      const {
+        sessionId: _sessionId,
+        title: _title,
+        resumeSessionAt: _resumeSessionAt,
+        resumeDropsTurn: _resumeDropsTurn,
+        canUseTool: _canUseTool,
+        onElicitation: _onElicitation,
+        hooks: _hooks,
+        mcpServers: _mcpServers,
+        promptSuggestions: _promptSuggestions,
+        includePartialMessages: _includePartialMessages,
+        extraArgs,
+        ...options
+      } = live;
+      const { "mcp-config": _mcpConfig, ...args } = extraArgs ?? {};
+      const input = new AsyncMessageQueue();
+      const claudeQuery = yield* Effect.acquireRelease(
+        providerSync(() =>
+          this.#createQuery({
+            prompt: input,
+            options: {
+              ...options,
+              ...(Object.keys(args).length > 0 ? { extraArgs: args } : {}),
+              resume: copyId,
+              persistSession: true,
+              mcpServers: {},
+            },
+          }),
+        ),
+        (opened) =>
+          Effect.sync(() => {
+            input.close();
+            opened.close();
+          }),
+      );
+      input.push({
+        type: "user",
+        message: { role: "user", content: CLAUDE_COMPACT_COMMAND },
+        parent_tool_use_id: null,
+        uuid: randomUUID(),
+        session_id: copyId,
+      });
+      const iterator = claudeQuery[Symbol.asyncIterator]();
+      let postTokens: number | null = null;
+      let compacted = false;
+      let failed = false;
+      for (;;) {
+        const next = yield* providerCall(() => iterator.next());
+        if (next.done) break;
+        const message = next.value;
+        if (message.type === "system" && message.subtype === "compact_boundary") {
+          compacted = true;
+          postTokens = numberValue(getRecord(message, "compact_metadata")?.post_tokens);
+        }
+        if (message.type === "system" && message.subtype === "status" && message.compact_result === "failed")
+          failed = true;
+        if (message.type === "result") break;
+      }
+      if (!compacted || failed) return null;
+      const usage = claudeQuery.getContextUsage
+        ? yield* providerCall(() => claudeQuery.getContextUsage?.({ detail: "summary" })).pipe(
+            Effect.timeoutOrElse({ duration: CLAUDE_COPY_EXIT_WAIT, orElse: () => Effect.succeed(null) }),
+            Effect.orElseSucceed(() => null),
+          )
+        : null;
+      input.close();
+      yield* providerCall(async () => {
+        for (;;) if ((await iterator.next()).done) return;
+      }).pipe(Effect.timeoutOrElse({ duration: CLAUDE_COPY_EXIT_WAIT, orElse: () => Effect.void }), Effect.ignore);
+      return (isRecord(usage) ? numberValue(usage.totalTokens) : null) ?? postTokens;
+    },
+    Effect.scoped,
+    Effect.timeoutOrElse({ duration: CLAUDE_COPY_COMPACTION_TIMEOUT, orElse: () => Effect.succeed(null) }),
+  );
+
+  readonly #deleteCopy = Effect.fn("ClaudeAgentClient.deleteCopy")(
+    function* (preparation: ClaudePreparedCompaction) {
+      const file = preparation.copyFile;
+      if (!file) return;
+      const unused = yield* Effect.tryPromise({
+        try: (signal) => isUnusedClaudeCompaction(file, signal),
+        catch: providerFailure,
+      });
+      if (!unused) return;
+      yield* providerCall(() => rm(file, { force: true }));
+      yield* providerCall(() => rm(file.slice(0, -".jsonl".length), { recursive: true, force: true }));
+    },
+    (effect) => Effect.ignore(effect),
+  );
 
   #turnActiveError(turn: ActiveTurn): Error {
     return turn.unprompted
@@ -1806,6 +2978,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       publishedText: "",
       lastNarration: null,
       narrationCount: 0,
+      thinkingBoundary: false,
+      continuesCutReply: false,
+      modelStep: "idle",
+      heldSteers: [],
       stopHookBlocked: false,
       thinking: "",
       thinkingStarted: false,
@@ -1814,14 +2990,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       thinkingSnapshotCounts: new Map<string, number>(),
       thinkingSnapshots: new Set<string>(),
       assistantMessages: new Map<string, string>(),
-      toolCalls: new Map<string, { name: string; input: Record<string, string> }>(),
+      requestUsage: new Map(),
+      toolCalls: new Map(),
       usageLimit: null,
       ranTools: false,
       authenticationFailed: false,
+      accessDenied: false,
       balanceSpent: false,
       billingFailed: false,
       modelNotFound: false,
       retrying: false,
+      retryStartedAt: 0,
+      retryAttempts: 0,
       sandboxBlockedWarned: false,
       unprompted,
       prompt: null,
@@ -1831,19 +3011,25 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       promptStarted: false,
       lastActivityAt: Date.now(),
       stalled: false,
+      hostCallsStoppedAt: null,
       hostRequests: 0,
       personRequests: 0,
       stopRequested: false,
       preview: { timer: null, sentAt: 0, shown: false },
       processedTokens: new Map<string, number>(),
+      refusedPrompt: null,
+      clearedConversation: false,
     };
     const continues =
       unprompted && !runtime.endedTaskTurns.includes(null) ? runtime.endedTaskTurns.filter(isString) : [];
+    const taskReports = continues.length > 0 ? runtime.endedTaskReports : [];
     runtime.endedTaskTurns = [];
+    runtime.endedTaskReports = [];
     if (!unprompted) runtime.subagentLimit = null;
     runtime.activeTurn = turn;
     runtime.nextTurnId = null;
     runtime.awaitsResultTurn = false;
+    runtime.unreportedTasks = [];
     startClaudePlanTurn(runtime.plan);
     this.#threads.holdForTurn(runtime);
     this.emit("notification", {
@@ -1853,6 +3039,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         turn: { id: turnId, status: "inProgress" },
         ...(unprompted ? { unprompted } : {}),
         ...(continues.length > 0 ? { continues } : {}),
+        ...(taskReports.length > 0 ? { taskReports } : {}),
       },
     });
     return turn;
@@ -1860,8 +3047,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   #noteEndedTask(runtime: ThreadRuntime, message: ClaudeStreamMessage, taskId: string, origin: string | null): void {
     const turn = runtime.activeTurn;
+    const report = endedBackgroundTaskReport(runtime.subagents, message, taskId);
     if (!turn) {
       runtime.endedTaskTurns.push(origin);
+      if (origin !== null && report !== null) runtime.endedTaskReports.push({ origin, text: report });
       if (isString(message.run_id))
         runtime.nextTurnId = claudeTaskTurnId(
           isString(message.session_id) ? message.session_id : runtime.id,
@@ -1871,7 +3060,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     } else if (turn.unprompted && origin !== turn.id)
       this.emit("notification", {
         method: "openbot/turn-continues",
-        params: { threadId: runtime.id, turnId: turn.id, continues: origin },
+        params: { threadId: runtime.id, turnId: turn.id, continues: origin, ...(report ? { report } : {}) },
       });
   }
 
@@ -1900,22 +3089,115 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (!runtime?.activeTurn || runtime.activeTurn.id !== expectedTurnId) {
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
     }
+    return yield* runtime.steers.withPermit(this.#takeSteer(runtime, threadId, expectedTurnId, params));
+  });
+
+  readonly #takeSteer = Effect.fn("ClaudeAgentClient.takeSteer")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+    threadId: string,
+    expectedTurnId: string,
+    params: unknown,
+  ): Effect.fn.Return<{ turnId: string }, ProviderClientOperationError> {
+    const expectedTurn = Effect.suspend(() =>
+      runtime.activeTurn?.id === expectedTurnId
+        ? Effect.succeed(runtime.activeTurn)
+        : providerFailure(new Error(sourceText("error.backend.steerTurnChanged"))),
+    );
+    const waitsForRunningTools = isRecord(params) && params.waitsForRunningTools === true;
+    const movingTurn = yield* expectedTurn;
+    const tasks =
+      !waitsForRunningTools && movingTurn.personRequests === 0 && runtime.query.backgroundTasks
+        ? this.#tasksToBackground(runtime, movingTurn)
+        : null;
+    if (tasks) yield* this.#backgroundTasks(runtime, tasks.toolUseIds);
+    const turn = yield* expectedTurn;
     const clientId = getString(params, "clientUserMessageId");
     const messageId = promptUuid(runtime, clientId);
     takePrompt(runtime, messageId);
-    runtime.activeTurn.messageIds.add(messageId);
-    const stopsRunningTools = runtime.activeTurn.toolCalls.size > 0 && runtime.activeTurn.personRequests === 0;
-    if (stopsRunningTools) runtime.activeTurn.untakenSteerIds.add(messageId);
-    runtime.input.push({
+    turn.messageIds.add(messageId);
+    if (clientId) runtime.unreadSteers.set(messageId, { deliveryId: clientId, turnId: turn.id });
+    const text = readInputText(params);
+    const steer: SDKUserMessage = {
       type: "user",
-      message: { role: "user", content: readInputText(params) },
+      message: {
+        role: "user",
+        content:
+          tasks?.bash && !text.startsWith("/")
+            ? [
+                { type: "text", text: BASH_STEER_NOTE },
+                { type: "text", text },
+              ]
+            : text,
+      },
       parent_tool_use_id: null,
       uuid: messageId,
       session_id: threadId,
-      ...(stopsRunningTools ? { priority: "now" as const } : {}),
-    });
-    return { turnId: runtime.activeTurn.id };
+    };
+    const interrupts = !waitsForRunningTools && turn.personRequests === 0 && turn.toolCalls.size === 0;
+    if (interrupts && turn.modelStep === "reply") turn.heldSteers.push(steer);
+    else this.#pushSteer(runtime, steer, interrupts && turn.modelStep === "working" && !runtime.compacting);
+    return { turnId: turn.id };
   });
+
+  #tasksToBackground(runtime: ThreadRuntime, turn: ActiveTurn) {
+    const toolUseIds: string[] = [];
+    let bash = false;
+    for (const [toolUseId, call] of turn.toolCalls) {
+      if (call.name === "Bash") {
+        bash = true;
+        if (call.bash === "foreground") toolUseIds.push(toolUseId);
+        else call.bash ??= "moveOnStart";
+        continue;
+      }
+      const subagent = subagentFor(runtime.subagents, toolUseId);
+      if (subagent?.status === "running" && subagent.background !== true) toolUseIds.push(toolUseId);
+    }
+    return { toolUseIds, bash };
+  }
+
+  readonly #backgroundTasks = Effect.fn("ClaudeAgentClient.backgroundTasks")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+    toolUseIds: string[],
+  ) {
+    const query = runtime.query;
+    if (toolUseIds.length === 0 || !query.backgroundTasks) return;
+    const moves = yield* Effect.promise(() =>
+      Promise.allSettled(toolUseIds.map((toolUseId) => query.backgroundTasks?.(toolUseId))),
+    ).pipe(Effect.timeoutOption(CLAUDE_STEER_BACKGROUND_WAIT_MS));
+    if (Option.isNone(moves)) {
+      queryLogger.warn("Claude did not move its tasks to the background in time for a steer.", {
+        threadId: runtime.id,
+      });
+      return;
+    }
+    if (moves.value.some((move) => move.status === "rejected" || move.value === false))
+      queryLogger.warn("Claude could not move a task to the background for a steer.", { threadId: runtime.id });
+  });
+
+  #pushSteer(runtime: ThreadRuntime, steer: SDKUserMessage, now: boolean): void {
+    if (now && steer.uuid) runtime.activeTurn?.untakenSteerIds.add(steer.uuid);
+    runtime.input.push(now ? { ...steer, priority: "now" } : steer);
+  }
+
+  #releaseHeldSteers(runtime: ThreadRuntime, now: boolean): void {
+    const turn = runtime.activeTurn;
+    if (!turn) return;
+    const held = turn.heldSteers.splice(0);
+    if (turn.stopRequested) return;
+    const interrupts = now && turn.personRequests === 0 && turn.toolCalls.size === 0 && !runtime.compacting;
+    try {
+      for (const steer of held) this.#pushSteer(runtime, steer, interrupts);
+    } catch {}
+  }
+
+  #startModelStep(runtime: ThreadRuntime, step: "working" | "reply", keepsCutReply = true): void {
+    const turn = runtime.activeTurn;
+    if (!turn || (keepsCutReply && turn.continuesCutReply)) return;
+    turn.modelStep = step;
+    if (step === "working") this.#releaseHeldSteers(runtime, true);
+  }
 
   readonly #promptLifecycle = Effect.fn("ClaudeAgentClient.promptLifecycle")(function* (
     this: ClaudeAgentClient,
@@ -1972,11 +3254,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ),
         ),
       );
-      if (this.#running && this.#threads.get(runtime.id) === runtime) {
+      if (this.#running && this.#threads.get(runtime.id) === runtime && !runtime.verifyingDrop) {
         this.#fail(new Error("Claude session stream ended unexpectedly."));
       }
     } catch (caught) {
-      if (!this.#running || this.#threads.get(runtime.id) !== runtime) return;
+      if (!this.#running || this.#threads.get(runtime.id) !== runtime || runtime.verifyingDrop) return;
       yield* this.#endFailedQuery(runtime, runtime.stderr.addTo(caught));
     }
   });
@@ -1986,6 +3268,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime: ThreadRuntime,
     error: unknown,
   ) {
+    if (reportsMissingClaudeSession(error)) this.#missingSessions.add(runtime.id);
     const noSandbox = CLAUDE_SANDBOX_UNAVAILABLE.test(String(error));
     if (!noSandbox && !runtime.answered) {
       if (runtime.activeTurn) yield* this.#completeTurn(runtime, "failed", error);
@@ -1996,6 +3279,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       noSandbox ? "Claude cannot start its sandbox for a Workspace only thread." : "A Claude query failed.",
       { threadId: runtime.id, error: redactText(String(error)) },
     );
+    const lost = lostBackgroundWork(runtime);
+    if (lost) this.#lostWork.set(runtime.id, { runtime, work: lost });
+    if (noSandbox && !runtime.config.persistSession && !runtime.activeTurn) this.#sandboxlessThreads.add(runtime.id);
     yield* runtime.config.persistSession
       ? this.#threads.releaseNow(runtime)
       : Effect.forkIn(this.#threads.close(runtime), this.#scope, { startImmediately: true });
@@ -2003,13 +3289,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (!turn) return;
     for (const [toolCallId, { name }] of turn.toolCalls) this.#emitToolCall(runtime, toolCallId, name, true);
     turn.toolCalls.clear();
-    yield* this.#completeTurn(runtime, "failed", error);
+    yield* this.#completeTurn(runtime, "failed", error, true);
   });
 
-  #emitTurnProgress(runtime: ThreadRuntime, turn: ActiveTurn, detail: string): void {
+  #emitTurnProgress(runtime: ThreadRuntime, turn: ActiveTurn, detail: string, retry?: TurnRetryWait): void {
     this.emit("notification", {
       method: "openbot/turn-progress",
-      params: { threadId: runtime.id, turnId: turn.id, detail },
+      params: { threadId: runtime.id, turnId: turn.id, detail, ...(retry ? { retry } : {}) },
     });
   }
 
@@ -2024,10 +3310,20 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime: ThreadRuntime,
     message: ClaudeStreamMessage,
   ) {
+    if (message.type === "prompt_suggestion") {
+      this.#suggestNextPrompt(runtime, message.suggestion);
+      return;
+    }
     runtime.lastOutputAt = Date.now();
-    if (runtime.activeTurn) runtime.activeTurn.lastActivityAt = runtime.lastOutputAt;
+    if (runtime.activeTurn && !isToolHeartbeat(message)) {
+      runtime.activeTurn.lastActivityAt = runtime.lastOutputAt;
+      runtime.activeTurn.hostCallsStoppedAt = null;
+    }
     runtime.answered = true;
+    if (!message.parent_tool_use_id) for (const uuid of takenMessageIds(message)) runtime.unreadSteers.delete(uuid);
     if (message.type === "command_lifecycle") {
+      if (message.state === "started" && isString(message.command_uuid))
+        runtime.unreadSteers.delete(message.command_uuid);
       yield* this.#promptLifecycle(runtime, message.command_uuid, message.state);
       return;
     }
@@ -2038,14 +3334,24 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     )
       runtime.activeTurn.promptStarted = true;
     if (message.type === "assistant") {
-      const id = getString(message.message, "id");
-      const model = getString(message.message, "model");
-      if (runtime.resumedUsage && id && model && isRecord(message.message))
-        runtime.requestUsage.set(id, { model, usage: message.message.usage });
+      if (runtime.activeTurn && (message.parent_tool_use_id !== null || !message.uuid))
+        recordClaudeRequest(runtime.activeTurn, message.message);
       const cacheTtl = message.parent_tool_use_id ? null : claudeCacheWriteTtlMs(message.message);
       if (cacheTtl !== null) this.#cacheTtls.set(runtime.id, cacheTtl);
+      if (!message.parent_tool_use_id && runtime.activeTurn && !runtime.compacting)
+        this.#emitLiveContextUsage(runtime, message.message);
     }
-    if (message.type === "system" && message.subtype === "init") yield* this.#reportFailedMcpServers(runtime, message);
+    if (message.type === "system" && message.subtype === "init") {
+      if (Array.isArray(message.capabilities))
+        runtime.cancelsQueuedOnStop = message.capabilities.includes("interrupt_cancel_queued_v1");
+      yield* this.#reportFailedMcpServers(runtime, message);
+    }
+    if (message.type === "system" && message.subtype === "informational") {
+      const restriction = getRecord(message, "model_restriction");
+      const requested = getString(restriction, "requested_model");
+      const effective = getString(restriction, "effective_model");
+      if (requested && effective) this.#followRestrictedModel(runtime, requested, effective);
+    }
     if (message.type === "system" && message.subtype === "status") {
       const status =
         message.status === "compacting"
@@ -2060,10 +3366,25 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         this.emit("notification", { method: "openbot/context-compaction", params: { threadId: runtime.id, status } });
       return;
     }
+    if (message.type === "system" && message.subtype === "model_refusal_no_fallback") {
+      if (runtime.activeTurn && isString(message.refused_user_message_uuid))
+        runtime.activeTurn.refusedPrompt = message.refused_user_message_uuid;
+      return;
+    }
     if (message.type === "system" && message.subtype === "api_retry") {
       const turn = runtime.activeTurn;
       if (!turn || typeof message.attempt !== "number" || typeof message.max_retries !== "number") return;
+      const now = Date.now();
+      if (!turn.retrying) turn.retryStartedAt = now;
       turn.retrying = true;
+      turn.retryAttempts = message.attempt;
+      const wait: TurnRetryWait = {
+        attempt: message.attempt,
+        maxAttempts: message.max_retries,
+        nextAttemptAt:
+          now + (typeof message.retry_delay_ms === "number" ? Math.max(0, Math.round(message.retry_delay_ms)) : 0),
+        startedAt: turn.retryStartedAt,
+      };
       this.#emitTurnProgress(
         runtime,
         turn,
@@ -2077,6 +3398,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             maxAttempts: message.max_retries,
           },
         ),
+        isTurnRetryWait(wait) ? wait : undefined,
       );
       return;
     }
@@ -2092,25 +3414,22 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         sourceText("status.provider.retryRecovered", { provider: "Claude" }),
       );
     }
-    if (message.type === "system" && message.subtype === "background_tasks_changed") {
-      const before = runtime.backgroundTasks;
-      runtime.backgroundTasks = Array.isArray(message.tasks)
-        ? message.tasks.filter((task) => !(isRecord(task) && task.ambient === true)).length
-        : 0;
-      if (before > 0 !== runtime.backgroundTasks > 0 || runtime.backgroundTasks > before)
-        this.#emitBackgroundWork(runtime);
-      if (!runtime.activeTurn) {
-        if (before === 0 && runtime.backgroundTasks > 0) this.#threads.holdForTurn(runtime);
-        else if (before > 0 && runtime.backgroundTasks === 0) {
-          runtime.awaitsResultTurn = true;
-          this.#threads.awaitOwnTurn(runtime);
-        }
-      }
-      return;
-    }
+    if (message.type === "system" && message.subtype === "background_tasks_changed")
+      return this.#updateBackgroundRoster(runtime, message.tasks);
     if (message.type === "system" && message.subtype?.startsWith("task_") && isString(message.task_id)) {
       const turn = runtime.activeTurn;
       if (message.subtype === "task_started") {
+        if (turn && isString(message.tool_use_id)) {
+          const call = turn.toolCalls.get(message.tool_use_id);
+          if (call?.name === "Bash") {
+            const moveOnStart = call.bash === "moveOnStart";
+            call.bash = message.is_backgrounded ? "background" : "foreground";
+            if (moveOnStart && call.bash === "foreground" && !turn.stopRequested && turn.personRequests === 0)
+              yield* Effect.forkIn(this.#backgroundTasks(runtime, [message.tool_use_id]), this.#scope, {
+                startImmediately: true,
+              });
+          }
+        }
         const origin = startedTaskOrigin(runtime.taskTurns, message, turn);
         if (origin !== undefined) runtime.taskTurns.set(message.task_id, origin);
       } else if (message.subtype === "task_notification") {
@@ -2123,9 +3442,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       this.#emitSubagents(runtime, foldClaudeTaskMessage(runtime.subagents, message, new Date().toISOString()));
       return;
     }
+    if (message.type === "conversation_reset") {
+      this.#turnContext.resend(runtime.id);
+      const turn = runtime.activeTurn;
+      if (turn && message.trigger === "clear" && clearsOwnPrompt(turn, message)) turn.clearedConversation = true;
+      return;
+    }
     if (message.type === "system" && message.subtype === "compact_boundary") {
       runtime.compacting = false;
-      this.#turnContext.resend(runtime.id);
+      this.#turnContext.noteCompaction(runtime.id);
       this.emit("notification", {
         method: "openbot/context-compaction",
         params: {
@@ -2145,7 +3470,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (turn && info.status === "rejected") {
         turn.usageLimit = { resetsAt: claudeResetSeconds(info.resetsAt), text: turn.usageLimit?.text ?? null };
       }
-      const windows = claudePushedWindows(info, this.#weeklyLimitKey);
+      const windows = claudePushedWindows(info);
       if (windows)
         this.emit("notification", {
           method: "account/rateLimits/updated",
@@ -2163,33 +3488,65 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       !message.resume_reason
     )
       runtime.nextTurnId = message.user_message_uuid;
+    else if (
+      !runtime.activeTurn &&
+      runtime.nextTurnId === null &&
+      message.parent_tool_use_id === null &&
+      !message.resume_reason &&
+      isString(message.session_id)
+    ) {
+      const apiMessageId = claudeReplyMessageId(message);
+      if (apiMessageId) runtime.nextTurnId = claudeWakeTurnId(message.session_id, apiMessageId);
+    }
     if (message.type === "stream_event" && message.parent_tool_use_id === null) {
       const event = message.event;
-      const delta = isRecord(event) ? event.delta : null;
-      const block = isRecord(event) ? event.content_block : null;
-      if (isRecord(event) && event.type === "message_start") {
+      if (!isRecord(event)) return;
+      const { delta, content_block: block } = event;
+      if (event.type === "message_start") {
         this.#closeBlockedReply(runtime);
         runtime.streamMessage = { id: getString(event.message, "id"), thinkingBlocks: new Map<number, string>() };
-      } else if (
-        isRecord(event) &&
-        event.type === "content_block_start" &&
-        isRecord(block) &&
-        block.type === "thinking"
-      ) {
-        this.#streamThinkingBlock(runtime, event.index, true);
-      } else if (
-        isRecord(event) &&
-        event.type === "content_block_start" &&
-        isRecord(block) &&
-        (block.type === "tool_use" || block.type === "server_tool_use" || block.type === "mcp_tool_use")
-      ) {
-        this.#flushNarration(runtime);
-      } else if (event && isRecord(event) && event.type === "content_block_delta" && isRecord(delta)) {
+        this.#startModelStep(runtime, "working");
+      } else if (event.type === "message_delta") {
+        const request = runtime.streamMessage.id
+          ? runtime.activeTurn?.requestUsage.get(runtime.streamMessage.id)
+          : undefined;
+        if (request) request.usage = mergedRequestUsage(request.usage, event.usage);
+        const stopReason = isRecord(delta) ? delta.stop_reason : null;
+        if (runtime.activeTurn && isString(stopReason)) {
+          runtime.activeTurn.continuesCutReply = stopReason === "max_tokens";
+          if (stopReason !== "max_tokens") {
+            runtime.activeTurn.modelStep = "idle";
+            this.#releaseHeldSteers(runtime, false);
+          }
+        }
+      } else if (event.type === "content_block_start" && isRecord(block)) {
+        switch (block.type) {
+          case "text":
+            this.#startModelStep(runtime, "reply");
+            break;
+          case "thinking":
+          case "redacted_thinking":
+            this.#startModelStep(runtime, "working");
+            if (block.type === "thinking") this.#streamThinkingBlock(runtime, event.index, true);
+            this.#markThinkingBoundary(runtime);
+            break;
+          case "tool_use":
+          case "server_tool_use":
+          case "mcp_tool_use":
+            this.#flushNarration(runtime);
+            this.#startModelStep(runtime, "working", false);
+            break;
+        }
+      } else if (event.type === "content_block_delta" && isRecord(delta)) {
         if (delta.type === "text_delta" && isString(delta.text)) {
-          this.#outputTurn(runtime);
+          const turn = this.#outputTurn(runtime);
+          turn.continuesCutReply = false;
+          if (turn.modelStep === "idle") turn.modelStep = "reply";
+          this.#closeThinkingBoundary(runtime);
           this.#bufferText(runtime, delta.text);
         } else if (delta.type === "thinking_delta" && isString(delta.thinking)) {
-          this.#outputTurn(runtime);
+          const turn = this.#outputTurn(runtime);
+          if (turn.modelStep === "idle") turn.modelStep = "working";
           this.#appendThinking(runtime, this.#streamThinkingBlock(runtime, event.index, false), delta.thinking);
         }
       }
@@ -2210,31 +3567,42 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (message.parent_tool_use_id !== null || !message.uuid || isClaudeNoResponsePlaceholder(message.message))
         return;
       const turn = this.#outputTurn(runtime);
+      recordClaudeRequest(turn, message.message);
       const text = messageText(message.message);
-      if (message.error === "rate_limit") {
-        const refusal = claudeUsageLimitRefusal(message);
-        if (isSpentBalanceDiagnostic(text)) {
-          turn.usageLimit = null;
-          turn.balanceSpent = true;
-        } else if (turn.usageLimit || refusal || isPlanLimitDiagnostic(text)) {
-          turn.usageLimit = { resetsAt: refusal?.resetsAt ?? turn.usageLimit?.resetsAt ?? null, text: text || null };
+      switch (message.error) {
+        case "max_output_tokens":
+          break;
+        case "rate_limit": {
+          const refusal = claudeUsageLimitRefusal(message);
+          if (isSpentBalanceDiagnostic(text)) {
+            turn.usageLimit = null;
+            turn.balanceSpent = true;
+          } else if (turn.usageLimit || refusal || isPlanLimitDiagnostic(text)) {
+            turn.usageLimit = { resetsAt: refusal?.resetsAt ?? turn.usageLimit?.resetsAt ?? null, text: text || null };
+          }
           return;
         }
+        case "authentication_failed":
+          turn.authenticationFailed = true;
+          if (CLAUDE_ACCESS_DENIED.test(text)) turn.accessDenied = true;
+          queryLogger.warn("Claude refused the sign-in of a turn.", { error: redactText(text) });
+          return;
+        case "billing_error":
+          turn.billingFailed = true;
+          return;
+        case "model_not_found":
+          turn.modelNotFound = true;
+          return;
+        default:
+          if (message.error) return;
       }
-      if (message.error === "authentication_failed") turn.authenticationFailed = true;
-      if (message.error === "billing_error") turn.billingFailed = true;
-      if (message.error === "model_not_found") turn.modelNotFound = true;
-      if (message.error && message.error !== "max_output_tokens") return;
       this.#closeBlockedReply(runtime);
       const thinking = messageThinking(message.message);
-      if (thinking) {
-        const before = textBeforeThinking(message.message);
-        if (before) {
-          turn.assistantMessages.set(message.uuid, before);
-          const upToBoundary = [...turn.assistantMessages.values()].join("");
-          this.#reconcileText(runtime, upToBoundary);
-          this.#flushNarration(runtime);
-        }
+      const narration = thinking && textBeforeThinking(message.message);
+      if (narration) {
+        turn.assistantMessages.set(message.uuid, narration);
+        this.#reconcileText(runtime, [...turn.assistantMessages.values()].join(""));
+        this.#flushNarration(runtime);
       }
       if (!turn.thinkingSnapshots.has(message.uuid)) {
         turn.thinkingSnapshots.add(message.uuid);
@@ -2260,7 +3628,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         turn.toolCalls.set(toolCall.id, { name, input: completedToolInput(toolCall.input) });
         this.#emitToolCall(runtime, toolCall.id, name, false, toolCall.input);
         const plan = foldClaudePlanCall(runtime.plan, toolCall);
-        if (plan) this.#emitPlan(runtime, plan);
+        if (plan === UNTRACKED_CLAUDE_PLAN) this.#emitUntrackedPlan(runtime);
+        else if (plan) this.#emitPlan(runtime, plan);
         this.#emitSubagents(
           runtime,
           foldClaudeSubagentCall(runtime.subagents, turn.id, toolCall, new Date().toISOString()),
@@ -2292,6 +3661,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         const call = turn.toolCalls.get(toolCallId);
         if (!call) continue;
         turn.toolCalls.delete(toolCallId);
+        if (turn.toolCalls.size === 0) turn.modelStep = "working";
         this.#emitToolCall(
           runtime,
           toolCallId,
@@ -2321,6 +3691,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
     if (message.type !== "result") return;
     runtime.nextTurnId = null;
+    if (!runtime.activeTurn) runtime.lastCompletedTurnId = null;
+    if (runtime.activeTurn) {
+      runtime.activeTurn.modelStep = "idle";
+      this.#releaseHeldSteers(runtime, false);
+    }
     const fastModeDisabledReason =
       runtime.appliedFastMode && isString(message.fast_mode_disabled_reason) ? message.fast_mode_disabled_reason : null;
     if (fastModeDisabledReason && fastModeDisabledReason !== runtime.fastModeDisabledReason) {
@@ -2339,24 +3714,34 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       message.total_cost_usd !== undefined &&
       message.total_cost_usd < runtime.usageCost
     )
-      runtime.usageCounterId = randomUUID();
+      runtime.restartedModels = new Set();
     if (message.subtype === "success" || (message.total_cost_usd ?? 0) > runtime.usageCost)
       runtime.usageCost = message.total_cost_usd ?? runtime.usageCost;
     if (runtime.activeTurn && message.modelUsage) {
+      const reported = runtime.restartedModels;
+      const restartedModels = reported ? Object.keys(message.modelUsage).filter((model) => !reported.has(model)) : [];
+      for (const model of restartedModels) reported?.add(model);
       this.emit("notification", {
         method: "openbot/usage",
         params: {
           threadId: runtime.id,
           turnId: runtime.activeTurn.id,
           counterId: runtime.usageCounterId,
+          modelRequests: runtime.activeTurn.requestUsage.size,
           modelUsage: message.modelUsage,
-          ...(runtime.resumedUsage ? { turnModelUsage: claudeTurnModelUsage(runtime.requestUsage.values()) } : {}),
+          ...(runtime.resumedUsage
+            ? { turnModelUsage: claudeTurnModelUsage(runtime.activeTurn.requestUsage.values()) }
+            : {}),
+          ...(restartedModels.length > 0 ? { restartedModels } : {}),
         },
       });
       runtime.resumedUsage = false;
-      runtime.requestUsage.clear();
     }
-    const fallback = message.subtype === "success" ? message.result : "";
+    runtime.activeTurn?.requestUsage.clear();
+    const result = message.subtype === "success" ? message : null;
+    const fallback = result ? result.result : "";
+    const apiError = result?.is_error === true;
+    const completed = result !== null && !apiError;
     const errors = message.errors ?? [];
     const interrupted =
       message.terminal_reason === "aborted_streaming" ||
@@ -2367,6 +3752,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       queryLogger.info("Claude ended a turn of its own before the message's turn.", { threadId: runtime.id });
       return;
     }
+    if (turn && result?.local_command === "clear" && clearsOwnPrompt(turn, result)) turn.clearedConversation = true;
     if (turn) for (const uuid of takenMessageIds(message)) turn.untakenSteerIds.delete(uuid);
     if (turn && interrupted && !turn.stopRequested && turn.untakenSteerIds.size > 0) {
       for (const [toolCallId, { name }] of turn.toolCalls) {
@@ -2375,10 +3761,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       turn.toolCalls.clear();
       for (const hostToolCall of turn.hostToolCalls) hostToolCall.abort();
       turn.hostToolCalls.clear();
-      queryLogger.info("Claude stopped its running tools to take a steered message.", { threadId: runtime.id });
+      this.#flushNarration(runtime);
+      queryLogger.info("Claude stopped a model step to take a steered message.", { threadId: runtime.id });
       return;
     }
-    const apiError = message.subtype === "success" && message.is_error === true;
+    if (turn?.stopRequested || (!turn?.unprompted && takenMessageIds(message).length === 0))
+      runtime.unreadSteers.clear();
     if (turn) {
       for (const [toolCallId, { name }] of turn.toolCalls) {
         this.#emitToolCall(runtime, toolCallId, name, true);
@@ -2397,8 +3785,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         !turn.balanceSpent &&
         !turn.billingFailed &&
         !turn.authenticationFailed &&
-        message.subtype === "success" &&
-        (!apiError || limitError)
+        (completed || limitError)
           ? held
           : null;
       const limit = subagentLimit
@@ -2424,15 +3811,23 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       }
       this.#reconcileText(runtime, [...turn.assistantMessages.values()].join(""));
       const structured =
-        runtime.config.outputSchema && message.subtype === "success" && message.structured_output !== undefined
-          ? JSON.stringify(message.structured_output)
+        runtime.config.outputSchema && result?.structured_output !== undefined
+          ? JSON.stringify(result.structured_output)
           : null;
-      if (structured !== null && !apiError) this.#bufferText(runtime, structured);
-      else if (!turn.seenText && fallback && fallback !== CLAUDE_NO_RESPONSE_TEXT && !apiError)
-        this.#bufferText(runtime, fallback);
+      if (completed) {
+        if (structured !== null) this.#bufferText(runtime, structured);
+        else if (!turn.seenText && fallback && fallback !== CLAUDE_NO_RESPONSE_TEXT)
+          this.#bufferText(runtime, fallback);
+      }
     }
-    const status = interrupted ? "interrupted" : message.subtype === "success" && !apiError ? "completed" : "failed";
-    yield* this.#completeTurn(runtime, status, errors.length > 0 ? errors.join("\n") : apiError ? fallback : null);
+    const endedOnAdvisor = !interrupted && endedOnAdvisorResult(message);
+    if (endedOnAdvisor) queryLogger.info("Claude ended a turn on an advisor result.", { threadId: runtime.id });
+    const status = interrupted ? "interrupted" : completed || endedOnAdvisor ? "completed" : "failed";
+    yield* this.#completeTurn(
+      runtime,
+      status,
+      endedOnAdvisor ? null : errors.length > 0 ? errors.join("\n") : apiError ? fallback : null,
+    );
     const contextRequest = ++runtime.contextRequest;
     if (runtime.query.getContextUsage)
       yield* Effect.forkIn(
@@ -2447,6 +3842,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                 !isRecord(usage)
               )
                 return;
+              this.#noteTurnEndUsage(runtime.id, contextRequest, usage);
               this.#emitContextUsage(runtime, usage.totalTokens, usage.rawMaxTokens, claudeContextCategories(usage));
             }),
           ),
@@ -2471,6 +3867,29 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       window <= 0
     )
       return;
+    runtime.contextBaseline = { usedTokens: used, windowTokens: window, categories };
+    this.#sendContextUsage(runtime, used, window, categories);
+  }
+
+  #emitLiveContextUsage(runtime: ThreadRuntime, reply: unknown): void {
+    const baseline = runtime.contextBaseline;
+    const messageId = getString(reply, "id");
+    if (!baseline || !messageId || getString(reply, "model") === "<synthetic>" || !isRecord(reply)) return;
+    const used = claudeRequestContextTokens(reply.usage);
+    if (used === null) return;
+    const live = runtime.liveContext;
+    if (live?.messageId === messageId && used <= live.usedTokens) return;
+    runtime.liveContext = { messageId, usedTokens: used };
+    runtime.contextRequest += 1;
+    this.#sendContextUsage(runtime, used, baseline.windowTokens, liveContextCategories(baseline, used));
+  }
+
+  #sendContextUsage(
+    runtime: ThreadRuntime,
+    used: number,
+    window: number,
+    categories: AgentContextCategoryUsage[] | undefined,
+  ): void {
     this.emit("notification", {
       method: "thread/tokenUsage/updated",
       params: {
@@ -2584,6 +4003,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
+  #emitUntrackedPlan(runtime: ThreadRuntime): void {
+    const turn = runtime.activeTurn;
+    if (!turn) return;
+    this.emit("notification", {
+      method: PLAN_UPDATED_METHOD,
+      params: { threadId: runtime.id, turnId: turn.id, untracked: true },
+    });
+  }
+
   #streamThinkingBlock(runtime: ThreadRuntime, index: unknown, starts: boolean): string {
     const stream = runtime.streamMessage;
     const position = typeof index === "number" ? index : -1;
@@ -2611,7 +4039,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const turn = runtime.activeTurn;
     if (!turn || !text || turn.thinkingBlocks.get(key) === text) return;
     const begins = !turn.thinkingBlocks.has(key);
-    if (streamed && begins) this.#flushNarration(runtime);
+    if (streamed && begins && !turn.continuesCutReply) this.#flushNarration(runtime);
     turn.thinkingBlocks.set(key, text);
     if (begins) turn.thinkingTail = key;
     const thinking = [...turn.thinkingBlocks.values()].join("\n");
@@ -2735,11 +4163,22 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#flushNarration(runtime);
   }
 
-  #flushNarration(runtime: ThreadRuntime): void {
+  #markThinkingBoundary(runtime: ThreadRuntime): void {
+    if (runtime.activeTurn && !runtime.activeTurn.continuesCutReply) runtime.activeTurn.thinkingBoundary = true;
+  }
+
+  #closeThinkingBoundary(runtime: ThreadRuntime): void {
+    const turn = runtime.activeTurn;
+    if (!turn?.thinkingBoundary) return;
+    turn.thinkingBoundary = false;
+    this.#flushNarration(runtime, ":aside");
+  }
+
+  #flushNarration(runtime: ThreadRuntime, idSuffix = ""): void {
     const turn = runtime.activeTurn;
     if (!turn?.text) return;
     const text = turn.text;
-    const id = `${turn.id}:narration:${turn.narrationCount}`;
+    const id = `${turn.id}:narration:${turn.narrationCount}${idSuffix}`;
     this.emit("notification", {
       method: "item/completed",
       params: {
@@ -2755,16 +4194,29 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#clearPreview(turn, runtime.id);
   }
 
+  #suggestNextPrompt(runtime: ThreadRuntime, suggestion: unknown): void {
+    const turnId = runtime.lastCompletedTurnId;
+    if (runtime.activeTurn || !turnId || !isString(suggestion)) return;
+    runtime.lastCompletedTurnId = null;
+    this.emit("notification", {
+      method: "openbot/prompt-suggestion",
+      params: { threadId: runtime.id, turnId, text: suggestion },
+    });
+  }
+
   readonly #completeTurn = Effect.fn("ClaudeAgentClient.completeTurn")(function* (
     this: ClaudeAgentClient,
     runtime: ThreadRuntime,
     status: string,
     error: unknown,
+    processEnds = false,
   ) {
     const turn = runtime.activeTurn;
     if (!turn) return;
     // Cleared first, so the answer never shows twice: once as the preview, once as the message.
     this.#clearPreview(turn, runtime.id);
+    if (processEnds) turn.heldSteers.length = 0;
+    else this.#releaseHeldSteers(runtime, false);
     if (runtime.compacting && status !== "completed") {
       runtime.compacting = false;
       this.emit("notification", {
@@ -2790,13 +4242,29 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         item: { id: turn.itemId, type: "agentMessage", text: turn.text },
       },
     });
+    runtime.refusedTurn =
+      status === "failed" && turn.refusedPrompt && !turn.ranTools
+        ? { turnId: turn.id, promptUuid: turn.refusedPrompt }
+        : null;
     if (status === "failed" && error) {
       const blocked = CLAUDE_CLOUDFLARE_BLOCK.test(String(error));
       if (blocked) queryLogger.warn("Cloudflare blocked a Claude request.", { error: redactText(String(error)) });
       const signInFailed = !blocked && (turn.authenticationFailed || CLAUDE_NOT_LOGGED_IN.test(String(error)));
       const billing = turn.billingFailed || (turn.balanceSpent && isBalanceDiagnostic(String(error)));
       const apiKey = this.#usesApiKey();
-      const message = claudeTurnError(error, apiKey, !apiKey && runtime.firstPartyApi && this.#onClaudeAccount());
+      const message =
+        runtime.customApiHost && (billing || CLAUDE_PAYMENT_REQUIRED.test(String(error)))
+          ? sourceText("error.provider.claudeCustomEndpointBilling", {
+              host: runtime.customApiHost,
+              detail: String(error),
+            })
+          : claudeTurnError(
+              error,
+              apiKey,
+              !apiKey && runtime.firstPartyApi && this.#onClaudeAccount(),
+              Boolean(this.#environment(this.#onApiKey).ANTHROPIC_API_KEY),
+              turn.authenticationFailed && !turn.accessDenied,
+            );
       const crashed = message === String(error) && claudeProcessExited(error) && classifyFailure(message) === "unknown";
       this.emit("notification", {
         method: "error",
@@ -2817,16 +4285,29 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                     : crashed
                       ? { causeCode: "provider_exited" }
                       : {}),
+          ...(turn.refusedPrompt ? { contentBlocked: true } : {}),
+          ...(turn.retrying && turn.retryAttempts > 0 ? { retryAttempts: turn.retryAttempts } : {}),
         },
       });
     }
+    if (status === "failed" || processEnds) this.#turnContext.resend(runtime.id);
     this.#emitSubagents(runtime, endSubagentTurn(runtime.subagents, turn.id, new Date().toISOString()));
     this.emit("notification", {
       method: "turn/completed",
-      params: { threadId: runtime.id, turn: { id: turn.id, status } },
+      params: {
+        threadId: runtime.id,
+        turn: {
+          id: turn.id,
+          status,
+          ...(status === "completed" && turn.clearedConversation ? { handledCommand: true } : {}),
+          ...this.#unreadSteersOf(runtime, turn, processEnds),
+        },
+      },
     });
     runtime.activeTurn = null;
-    yield* this.#threads.markIdle(runtime);
+    runtime.lastCompletedTurnId = status === "completed" ? turn.id : null;
+    if (runtime.unreadSteers.size > 0) this.#threads.awaitOwnTurn(runtime);
+    else yield* this.#threads.markIdle(runtime);
   });
 
   readonly #readThreadEffect = Effect.fn("ClaudeAgentClient.readThread")(function* (
@@ -2859,21 +4340,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (!readSessionMessages) return { thread: { id: threadId, turns: [] } };
     const messages = yield* providerCall(() => readSessionMessages(threadId, cwd ? { dir: cwd } : undefined));
     const turns: NonNullable<ThreadResponse["thread"]["turns"]> = [];
-    let current: (typeof turns)[number] | null = null;
+    let current: (typeof turns)[number] | "compaction" | null = null;
     let currentThinking: ThreadItem | null = null;
     let currentAnswer: ThreadItem | null = null;
-    let skippingCompaction = false;
     for (const message of messages) {
       if (message.parent_tool_use_id) continue;
       const text = messageText(message.message);
       if (message.type === "user") {
-        if (!text || isClaudeInterruptMarker(text)) continue;
+        if (text.length === 0 || isClaudeInterruptMarker(text)) continue;
         if (isClaudeCompactionSummary(text)) {
-          skippingCompaction = true;
-          current = null;
+          current = "compaction";
           continue;
         }
-        skippingCompaction = false;
         current = {
           id: message.uuid,
           status: "completed",
@@ -2893,7 +4371,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         currentThinking = null;
         currentAnswer = null;
       } else if (message.type === "assistant") {
-        if (skippingCompaction || isClaudeNoResponsePlaceholder(message.message)) continue;
+        if (current === "compaction" || isClaudeNoResponsePlaceholder(message.message)) continue;
         const thinking = messageThinking(message.message);
         const endsStep = messageToolCalls(message.message).length > 0;
         if (!thinking && !text && !endsStep) continue;
@@ -2989,24 +4467,28 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const turn = runtime.activeTurn;
     const hostToolCall = new AbortController();
     turn?.hostToolCalls.add(hostToolCall);
-    const result = yield* this.#awaitHost(
-      threadId,
-      this.#serverRequests.call(
-        "item/tool/call",
-        {
-          threadId,
-          turnId: turn?.id ?? randomUUID(),
-          callId: randomUUID(),
-          namespace,
-          tool: name,
-          arguments: args,
-        },
-        hostToolCall.signal,
-      ),
+    const call = this.#serverRequests.call(
+      "item/tool/call",
+      {
+        threadId,
+        turnId: turn?.id ?? randomUUID(),
+        callId: randomUUID(),
+        namespace,
+        tool: name,
+        arguments: args,
+      },
+      hostToolCall.signal,
+    );
+    const result = yield* (
+      waitsForBrowserPerson(namespace, name, args) ? this.#awaitPerson(threadId, call) : this.#awaitHost(threadId, call)
     ).pipe(
       Effect.ensuring(Effect.sync(() => turn?.hostToolCalls.delete(hostToolCall))),
       toProviderClientOperationError,
+      Effect.catch((error) =>
+        hostToolCall.signal.reason === STALLED_HOST_CALL ? Effect.succeed(STALLED_HOST_CALL) : Effect.fail(error),
+      ),
     );
+    if (result === STALLED_HOST_CALL) return STALLED_HOST_CALL_RESULT;
     if (!isRecord(result)) return { content: [{ type: "text" as const, text: String(result) }] };
     const content: CallToolResult["content"] = [];
     if (Array.isArray(result.contentItems)) {
@@ -3049,6 +4531,48 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       }),
     );
     return { behavior: "allow", updatedInput: { questions: input.questions, answers } };
+  });
+
+  readonly #requestPlanApprovalEffect = Effect.fn("ClaudeAgentClient.requestPlanApproval")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+    input: DynamicRecord,
+    toolUseId: string,
+    signal: AbortSignal,
+  ): Effect.fn.Return<PermissionResult, ProviderClientOperationError> {
+    const runtime = yield* providerSync(() => this.#requireThread(threadId));
+    const question = { ...planApprovalQuestion(input.plan), id: "question-0" };
+    const result = yield* this.#awaitPerson(
+      threadId,
+      this.#serverRequests.call(
+        "item/tool/requestUserInput",
+        {
+          threadId,
+          turnId: runtime.activeTurn?.id ?? randomUUID(),
+          itemId: toolUseId,
+          questions: [question],
+        },
+        signal,
+      ),
+    ).pipe(Effect.orElseSucceed(() => null));
+    const entry = isRecord(result) && isRecord(result.answers) ? result.answers[question.id] : undefined;
+    const chosen = isRecord(entry) && Array.isArray(entry.answers) ? entry.answers.find(isString) : undefined;
+    const answer = chosen?.trim() ?? "";
+    const note = isRecord(result) && isString(result.note) ? result.note : "";
+    if (answer === PLAN_APPROVE) return { behavior: "allow", updatedInput: input };
+    if (answer && answer !== PLAN_STOP)
+      return { behavior: "deny", message: `The user wants changes to the plan: ${answer}` };
+    yield* providerCall(() => runtime.query.setPermissionMode("default")).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          queryLogger.warn("Claude stays in plan mode after the plan approval.", { error: error.cause }),
+        ),
+      ),
+    );
+    return {
+      behavior: "deny",
+      message: answer ? PLAN_STOPPED : note ? `${PLAN_MODE_OFF} ${note}` : PLAN_UNANSWERED,
+    };
   });
 
   readonly #requestElicitationEffect = Effect.fn("ClaudeAgentClient.requestElicitation")(function* (
@@ -3099,6 +4623,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         turnId: this.#threads.get(threadId)?.activeTurn?.id ?? randomUUID(),
         itemId: toolUseId,
         reason: sourceText("status.agent.claudeWriteOutside", { path }),
+        grantRoot: fileChangeTarget([path]),
       }),
     ).pipe(toProviderClientOperationError);
     if (isRecord(result) && result.decision === "accept") return { behavior: "allow", updatedInput: toolInput };
@@ -3156,8 +4681,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   #requireThread(threadId: string): ThreadRuntime {
     const runtime = this.#threads.get(threadId);
-    if (!runtime) throw new Error(`Unknown Claude thread: ${threadId}`);
-    return runtime;
+    if (runtime) return runtime;
+    if (this.#sandboxlessThreads.has(threadId)) throw new Error(sourceText("error.agent.claudeNoSandbox"));
+    throw new Error(`Unknown Claude thread: ${threadId}`);
   }
 
   #resolveEffort(model: string | undefined, effort: string | undefined): ClaudeEffort | undefined {
@@ -3170,12 +4696,66 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return capability.defaultEffort;
   }
 
+  #agentModel(sdkModel: string): string {
+    for (const [id, value] of this.#modelSdkValues) if (value === sdkModel) return id;
+    return encodedAfterProvider(sdkModel);
+  }
+
+  #followRestrictedModel(runtime: ThreadRuntime, requested: string, effective: string): void {
+    const current = runtime.config.model;
+    if (!current || claudeModelKey(requested) !== claudeModelKey(this.#sdkModel(current))) return;
+    const model = this.#agentModel(effective);
+    if (model === current) return;
+    queryLogger.warn("Claude uses another model, because the organization restricts the thread's model.");
+    runtime.config.model = model;
+    this.#reportRestrictedModel(runtime, current, model);
+  }
+
+  #emitModelFollowed(runtime: ThreadRuntime, from: string, to: string): void {
+    this.emit("notification", { method: "openbot/model-followed", params: { threadId: runtime.id, from, to } });
+  }
+
+  #reportRestrictedModel(runtime: ThreadRuntime, from: string, to: string): void {
+    this.#restrictedModels.set(runtime, new Set([...(this.#restrictedModels.get(runtime) ?? []), from]));
+    this.#emitModelFollowed(runtime, from, to);
+    this.emit("notification", {
+      method: "warning",
+      params: {
+        threadId: runtime.id,
+        message: sourceText("error.agent.claudeModelRestricted", {
+          requested: listedModelValue(from),
+          effective: listedModelValue(to),
+        }),
+      },
+    });
+  }
+
   #sdkModel(model: string): string {
-    return this.#modelSdkValues.get(model) ?? (CLAUDE_LISTED_MODELS.has(model) ? model : normalizeClaudeModel(model));
+    const providerModel = listedModelValue(model);
+    return (
+      this.#modelSdkValues.get(model) ??
+      (CLAUDE_LISTED_MODELS.has(model) || providerModel !== model ? providerModel : normalizeClaudeModel(model))
+    );
   }
 }
 
 type ClaudeSdkLaunch = Pick<Options, "pathToClaudeCodeExecutable" | "spawnClaudeCodeProcess">;
+
+const BROWSER_PERSON_TOOLS: ReadonlySet<string> = new Set(
+  ["request_takeover", "submit_secret"].map((tool) => `mcp__${OPENBOT_BROWSER_NAMESPACE}__${tool}`),
+);
+
+function suggestsPrompts(config: ThreadConfig): boolean {
+  return !config.profileGeneration && !config.outputSchema && config.toolProfile !== "slack-reply";
+}
+
+function isToolHeartbeat(message: ClaudeStreamMessage): boolean {
+  return message.type === "tool_progress" && "heartbeat" in message && message.heartbeat === true;
+}
+
+function waitsForBrowserPerson(namespace: string, name: string, args: unknown): boolean {
+  return BROWSER_PERSON_TOOLS.has(claudeBridgedToolName(`mcp__${namespace}__${name}`, args));
+}
 
 const writeClaudeMcpConfig = Effect.fn("ClaudeAgentClient.writeMcpConfig")(function* (
   stateDirectory: string,
@@ -3189,17 +4769,70 @@ const writeClaudeMcpConfig = Effect.fn("ClaudeAgentClient.writeMcpConfig")(funct
   return file;
 });
 
+const relayClaudeStdioMcpServers = Effect.fn("ClaudeAgentClient.relayStdioMcpServers")(function* (
+  servers: Record<string, ClaudeMcpServer>,
+  environment: NodeJS.ProcessEnv,
+  launchProcess: ProcessLaunch | undefined,
+  relays: StdioMcpRelay[],
+) {
+  const inherited = Object.fromEntries(
+    Object.entries(environment).filter((entry): entry is [string, string] => entry[1] !== undefined),
+  );
+  const relayed: Record<string, ClaudeMcpServer> = {};
+  for (const [name, server] of Object.entries(servers)) {
+    relayed[name] = server;
+    if (server.type !== "stdio" || !server.cwd) continue;
+    const relay = yield* startStdioMcpRelay({
+      command: server.command,
+      args: server.args,
+      env: { ...inherited, ...server.env },
+      cwd: server.cwd,
+      launchProcess,
+    }).pipe(
+      Effect.uninterruptible,
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          queryLogger.warn("Claude starts an MCP server without its working directory.", { error: error.cause });
+          return null;
+        }),
+      ),
+    );
+    if (!relay) continue;
+    relays.push(relay);
+    relayed[name] = { type: "http", url: relay.url, headers: { Authorization: `Bearer ${relay.token}` } };
+  }
+  return relayed;
+});
+
+function closeClaudeMcpRelays(relays: StdioMcpRelay[]): Effect.Effect<void> {
+  return Effect.suspend(() =>
+    Effect.forEach(relays.splice(0), (relay) => relay.close().pipe(Effect.ignore), {
+      concurrency: "unbounded",
+      discard: true,
+    }),
+  );
+}
+
 const writeClaudeFlagSettings = Effect.fn("ClaudeAgentClient.writeFlagSettings")(function* (
   stateDirectory: string,
   threadId: string,
   settings: Settings,
+  hooks: DynamicRecord | null = null,
 ) {
   const directory = join(stateDirectory, "claude-settings");
   const file = join(directory, `${threadId}-${randomUUID()}.json`);
   yield* providerCall(() => mkdir(directory, { recursive: true, mode: 0o700 }));
-  yield* providerCall(() => writeFile(file, JSON.stringify(settings), { mode: 0o600 }));
+  yield* providerCall(() =>
+    writeFile(file, JSON.stringify(hooks ? { ...settings, hooks } : settings), { mode: 0o600 }),
+  );
   return file;
 });
+
+const CLAUDE_ALWAYS_LOADED_OPENBOT_TOOLS: ReadonlySet<string> = new Set([
+  ROUTINE_NO_UPDATE_TOOL,
+  "start_task",
+  "message_task",
+]);
 
 export function claudeOpenBotTools(
   call: (name: string, args: unknown) => Promise<CallToolResult>,
@@ -3210,19 +4843,25 @@ export function claudeOpenBotTools(
         CLAUDE_TERMINAL_CHANNEL_TOOLS.includes(`mcp__openbot__${definition.name}`),
       )
     : [];
-  const claudeTool = (definition: (typeof channel)[number], extras?: { alwaysLoad: true }) =>
-    tool(
+  const claudeTool = (definition: (typeof channel)[number], extras?: { alwaysLoad: true }) => {
+    const shape = advertisedZodShape(z.strictObject(definition.shape));
+    const registered = tool(
       definition.name,
       definition.description,
-      advertisedZodShape(z.strictObject(definition.shape)),
+      shape,
       (args) => call(definition.name, args),
       extras,
     );
+    return definition.name === "tool_call" ? { ...registered, inputSchema: z.looseObject(shape) } : registered;
+  };
   return [
     ...visibleToolDefinitions("claude")
       .filter((definition) => definition.name !== "ask_user")
       .map((definition) =>
-        claudeTool(definition, definition.name === ROUTINE_NO_UPDATE_TOOL ? { alwaysLoad: true } : undefined),
+        claudeTool(
+          definition,
+          CLAUDE_ALWAYS_LOADED_OPENBOT_TOOLS.has(definition.name) ? { alwaysLoad: true } : undefined,
+        ),
       ),
     ...channel.map((definition) => claudeTool(definition, { alwaysLoad: true })),
   ];
@@ -3263,8 +4902,11 @@ const CLAUDE_SANDBOX_BLOCKED =
   /^(?:apply-seccomp: (?:unshare\(|write \/proc\/self\/(?:setgroups|uid_map|gid_map)\b)|bwrap: (?:Failed to make \/ slave|setting up uid map|No permissions to creat(?:e a new|ing new) namespace|Creating new namespace failed|pivot_root\b|loopback: Failed RTM_NEW(?:ADDR|LINK)|Can't mount proc on (?:\/newroot)?\/proc: (?:Operation not permitted|Permission denied|Invalid argument)))/mu;
 
 const CLAUDE_API_CREDIT_EMPTY = /\bcredit balance (?:is )?too low\b/iu;
+const CLAUDE_PAYMENT_REQUIRED = /\bAPI Error: 402\b/u;
 
 const CLAUDE_NOT_LOGGED_IN = /\bnot logged in\b\s*·\s*please run \/login\b/iu;
+const CLAUDE_ACCESS_DENIED = /\bAPI Error: 403\b/u;
+const CLAUDE_EXTERNAL_KEY_REFUSED = /\binvalid api key\b\s*·\s*fix external api key\b/iu;
 
 const CLAUDE_CLOUDFLARE_BLOCK =
   /\b403\b[\s\S]*(?:attention required!? \| cloudflare|sorry, you have been blocked|cf-browser-verification|__cf_chl|cdn-cgi\/challenge-platform)/iu;
@@ -3290,14 +4932,35 @@ function claudeFastModeWarning(reason: string): string | null {
   }
 }
 
-function claudeTurnError(error: unknown, apiKey: boolean, claudeAccount: boolean): string {
+function claudeTurnError(
+  error: unknown,
+  apiKey: boolean,
+  claudeAccount: boolean,
+  openBotKey: boolean,
+  signInRefused: boolean,
+): string {
   const text = String(error);
+  if (!openBotKey && CLAUDE_EXTERNAL_KEY_REFUSED.test(text))
+    return sourceText("error.provider.claudeExternalApiKeyRefused");
   if (apiKey && CLAUDE_API_CREDIT_EMPTY.test(text)) return sourceText("error.provider.claudeApiKeyNoCredit");
   if (claudeAccount && CLAUDE_API_CREDIT_EMPTY.test(text)) return sourceText("error.provider.claudeAccountNoCredit");
   if (CLAUDE_CLOUDFLARE_BLOCK.test(text)) return sourceText("error.provider.claudeServiceBlocked");
-  if (!apiKey && CLAUDE_NOT_LOGGED_IN.test(text))
+  if (!apiKey && (CLAUDE_NOT_LOGGED_IN.test(text) || (claudeAccount && signInRefused)))
     return sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
   return CLAUDE_SANDBOX_UNAVAILABLE.test(text) ? sourceText("error.agent.claudeNoSandbox") : text;
+}
+
+const CLAUDE_ORGANIZATION_RESTRICTS_MODEL = /restricted by your organization|organization restricts model selection/iu;
+
+function organizationRestrictsModel(cause: unknown): boolean {
+  return CLAUDE_ORGANIZATION_RESTRICTS_MODEL.test(cause instanceof Error ? cause.message : String(cause));
+}
+
+function claudeModelKey(model: string): string {
+  return model
+    .trim()
+    .replace(/\[1m\]$/iu, "")
+    .toLowerCase();
 }
 
 function limitRefusal(cause: unknown): string | null {
@@ -3317,52 +4980,62 @@ function claudeProcessExited(error: unknown): boolean {
   return false;
 }
 
-const NPM_WRAPPER_TARGET = /"%dp0%\\([^"%]+\.(?:exe|js))"\s+%\*/i;
-
-function claudeSdkLaunch(executable: string): ClaudeSdkLaunch {
-  if (!cliSpawnTarget(executable, []).windowsVerbatimArguments) return { pathToClaudeCodeExecutable: executable };
-  const target = NPM_WRAPPER_TARGET.exec(readWrapper(executable))?.[1];
-  const program = target ? join(dirname(executable), target) : null;
-  if (program && existsSync(program)) return { pathToClaudeCodeExecutable: program };
-  return { pathToClaudeCodeExecutable: executable, spawnClaudeCodeProcess: spawnClaudeWrapper };
-}
-
-function readWrapper(executable: string): string {
+function npmClaudeProgram(wrapper: string): string | undefined {
   try {
-    return readFileSync(executable, "utf8");
+    const script = readFileSync(wrapper, "utf8");
+    const argument = script.match(/"%dp0%\\([^%"]+\.(?:js|exe))"(?=\s+%\*)/i);
+    if (!argument?.[1]) return undefined;
+    const file = join(dirname(wrapper), argument[1]);
+    return existsSync(file) ? file : undefined;
   } catch {
-    return "";
+    return undefined;
   }
 }
 
-function spawnClaudeWrapper({ command, args, cwd, env, signal }: SpawnOptions): SpawnedProcess {
-  const target = cliSpawnTarget(command, args);
-  const child = spawn(target.command, target.args, {
-    cwd,
-    env,
-    stdio: ["pipe", "pipe", "ignore"],
+function claudeSdkLaunch(executable: string): ClaudeSdkLaunch {
+  const { windowsVerbatimArguments } = cliSpawnTarget(executable, []);
+  const path = windowsVerbatimArguments ? npmClaudeProgram(executable) : undefined;
+  const launch: ClaudeSdkLaunch = { pathToClaudeCodeExecutable: path ?? executable };
+  if (windowsVerbatimArguments && !path) launch.spawnClaudeCodeProcess = launchClaudeBatch;
+  return launch;
+}
+
+function stopOnSdkAbort(child: SpawnedProcess & { kill(): boolean }, signal: AbortSignal): SpawnedProcess {
+  const stop = () => {
+    child.kill();
+  };
+  const detach = () => signal.removeEventListener("abort", stop);
+  child.once("error", detach);
+  child.once("exit", detach);
+  if (signal.aborted) stop();
+  else signal.addEventListener("abort", stop, { once: true });
+  return child;
+}
+
+function launchClaudeBatch(options: SpawnOptions): SpawnedProcess {
+  const { command, args, windowsVerbatimArguments } = cliSpawnTarget(options.command, options.args);
+  const batch = spawn(command, args, {
+    env: options.env,
+    cwd: options.cwd,
+    windowsVerbatimArguments,
     windowsHide: true,
-    windowsVerbatimArguments: target.windowsVerbatimArguments,
+    stdio: ["pipe", "pipe", "ignore"],
   });
-  const killWrapper = child.kill.bind(child);
-  const running = () => child.pid !== undefined && child.exitCode === null && child.signalCode === null;
-  let stopping = false;
-  child.kill = (killSignal) => {
-    if (!running()) return false;
-    if (stopping) return true;
-    stopping = true;
-    execFile("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
-      if (running()) killWrapper(killSignal);
-    });
+  const terminate = batch.kill.bind(batch);
+  let stopStarted = false;
+  batch.kill = (signal) => {
+    const { pid, exitCode, signalCode } = batch;
+    if (pid === undefined || exitCode !== null || signalCode !== null) return false;
+    if (!stopStarted) {
+      stopStarted = true;
+      const onComplete = () => {
+        if (batch.exitCode === null && batch.signalCode === null) terminate(signal);
+      };
+      execFile("taskkill", ["/pid", pid.toString(), "/T", "/F"], { windowsHide: true }, onComplete);
+    }
     return true;
   };
-  const abort = () => child.kill();
-  const release = () => signal.removeEventListener("abort", abort);
-  signal.addEventListener("abort", abort, { once: true });
-  child.once("exit", release);
-  child.once("error", release);
-  if (signal.aborted) abort();
-  return child;
+  return stopOnSdkAbort(batch, options.signal);
 }
 
 const CLAUDE_STDERR_TAIL_CHARS = 2_048;
@@ -3393,13 +5066,17 @@ function spawnClaudeProcessGroup(
   endProcessGroupOnExit(child);
   child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
   child.stderr.on("error", () => {});
-  const abort = () => child.kill();
-  const release = () => signal.removeEventListener("abort", abort);
-  signal.addEventListener("abort", abort, { once: true });
-  child.once("exit", release);
-  child.once("error", release);
-  if (signal.aborted) abort();
-  return child;
+  return stopOnSdkAbort(child, signal);
+}
+
+function spawnClaudeThroughLauncher(
+  { command, args, cwd, env, signal }: SpawnOptions,
+  stderr: ClaudeStderrTail,
+  launchProcess: ProcessLaunch,
+): SpawnedProcess {
+  const child = launchProcess({ command, args, cwd, env });
+  child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+  return stopOnSdkAbort(child, signal);
 }
 
 function claudeMcpStartupEnvironment(env: NodeJS.ProcessEnv): Record<string, string> {
@@ -3415,19 +5092,37 @@ export function claudeEnvironment(cli: ClaudeCliInfo): NodeJS.ProcessEnv {
   };
 }
 
+function claudeSignedInEmail(initialization: unknown): string | undefined {
+  if (!isDynamicRecord(initialization) || !isDynamicRecord(initialization.account)) return undefined;
+  const { email } = initialization.account;
+  return isString(email) && email.length > 0 ? email : undefined;
+}
+
 function claudeRateLimits(value: unknown, model: string | null): AccountRateLimitsReadResult {
   if (!isDynamicRecord(value) || value.rate_limits_available !== true || !isDynamicRecord(value.rate_limits)) {
     return { rateLimits: null, rateLimitsByLimitId: null };
   }
   const rateLimits = value.rate_limits;
+  const modelScoped = rateLimits.model_scoped;
+  rememberClaudeModelScopedNames(modelScoped);
   const primary = claudeUsageWindow(rateLimits.five_hour, 300);
-  const secondary = claudeUsageWindow(rateLimits[claudeWeeklyKey(rateLimits, model)], 10_080);
+  const secondary = claudeBlockingWindow([
+    ...claudeWeeklyKeys(model).map((key) => claudeUsageWindow(rateLimits[key], CLAUDE_WEEK_MINS)),
+    ...claudeModelScopedWindows(modelScoped, model),
+  ]);
   if (!primary && !secondary) return { rateLimits: null, rateLimitsByLimitId: null };
   return {
     rateLimits: { limitId: "claude", primary, secondary },
     rateLimitsByLimitId: model ? null : claudeFamilyWeeklyLimits(rateLimits),
+    ...(modelScoped === undefined && claudeHasOwnWeeklyLimit(model) ? { modelWindowUnknown: true } : {}),
   };
 }
+
+const CLAUDE_WEEK_MINS = 10_080;
+
+const CLAUDE_BUCKET_FILLER_WORDS = new Set(["only", "model", "models"]);
+
+const claudeModelScopedNames = new Set<string>();
 
 /**
  * The account-wide reading also carries the weekly window of each model family that Claude
@@ -3439,21 +5134,64 @@ function claudeFamilyWeeklyLimits(rateLimits: DynamicRecord): Record<string, Acc
     [CLAUDE_WEEKLY_OPUS_LIMIT_ID, "seven_day_opus"],
     [CLAUDE_WEEKLY_SONNET_LIMIT_ID, "seven_day_sonnet"],
   ] as const) {
-    const window = claudeUsageWindow(rateLimits[key], 10_080);
+    const window = claudeUsageWindow(rateLimits[key], CLAUDE_WEEK_MINS);
     if (window) limits[limitId] = { limitId, primary: null, secondary: window };
   }
   return Object.keys(limits).length > 0 ? limits : null;
 }
 
-function claudeWeeklyKey(rateLimits: DynamicRecord, model: string | null): string {
+function claudeWeeklyKeys(model: string | null): string[] {
   const name = model?.toLowerCase() ?? "";
-  const familyKey = name.includes("opus") ? "seven_day_opus" : name.includes("sonnet") ? "seven_day_sonnet" : null;
-  return familyKey && claudeUsageWindow(rateLimits[familyKey], 10_080) ? familyKey : "seven_day";
+  return name.includes("sonnet") ? ["seven_day_sonnet", "seven_day"] : ["seven_day"];
+}
+
+function rememberClaudeModelScopedNames(value: unknown): void {
+  if (!Array.isArray(value)) return;
+  for (const bucket of value)
+    if (isDynamicRecord(bucket) && isString(bucket.display_name)) claudeModelScopedNames.add(bucket.display_name);
+}
+
+export function claudeHasOwnWeeklyLimit(model: string | null): boolean {
+  const modelWords = claudeNameWords(model ?? "");
+  return [...claudeModelScopedNames].some((name) => claudeBucketCoversModel(name, modelWords));
+}
+
+function claudeBucketCoversModel(displayName: string, modelWords: readonly string[]): boolean {
+  const bucketWords = claudeNameWords(displayName).filter((word) => !CLAUDE_BUCKET_FILLER_WORDS.has(word));
+  return bucketWords.some((word) => !/^\d+$/.test(word)) && bucketWords.every((word) => modelWords.includes(word));
+}
+
+function claudeModelScopedWindows(value: unknown, model: string | null): ClaudeUsageWindow[] {
+  const modelWords = claudeNameWords(model ?? "");
+  if (!Array.isArray(value) || modelWords.length === 0) return [];
+  return value.flatMap((bucket) => {
+    if (!isDynamicRecord(bucket) || !isString(bucket.display_name)) return [];
+    if (!claudeBucketCoversModel(bucket.display_name, modelWords)) return [];
+    const window = claudeUsageWindow(bucket, CLAUDE_WEEK_MINS);
+    return window ? [window] : [];
+  });
+}
+
+function claudeNameWords(name: string): string[] {
+  return name
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length > 0 && word !== "claude");
+}
+
+type ClaudeUsageWindow = AccountRateLimitWindowResult & { usedPercent: number; resetsAt: number | null };
+
+function claudeBlockingWindow(candidates: readonly (ClaudeUsageWindow | null | undefined)[]): ClaudeUsageWindow | null {
+  const now = Date.now() / 1_000;
+  const present = candidates.filter((window): window is ClaudeUsageWindow => Boolean(window));
+  const running = present.filter((window) => window.resetsAt !== null && window.resetsAt > now);
+  let chosen: ClaudeUsageWindow | null = null;
+  for (const window of running.length > 0 ? running : present) chosen = chosen ? bindingWindow(chosen, window) : window;
+  return chosen;
 }
 
 function claudePushedWindows(
   info: DynamicRecord,
-  weeklyKey: string,
 ): { primary?: AccountRateLimitWindowResult; secondary?: AccountRateLimitWindowResult } | null {
   const windows = isDynamicRecord(info.unifiedWindows)
     ? info.unifiedWindows
@@ -3461,19 +5199,19 @@ function claudePushedWindows(
       ? { [info.rateLimitType]: info }
       : {};
   const primary = claudePushedWindow(windows.five_hour, 300);
-  const secondary = claudePushedWindow(windows[weeklyKey], 10_080);
+  const secondary = claudePushedWindow(windows.seven_day, CLAUDE_WEEK_MINS);
   if (!primary && !secondary) return null;
   return { ...(primary && { primary }), ...(secondary && { secondary }) };
 }
 
-function claudePushedWindow(value: unknown, windowDurationMins: number): AccountRateLimitWindowResult | null {
+function claudePushedWindow(value: unknown, windowDurationMins: number): ClaudeUsageWindow | null {
   if (!isDynamicRecord(value)) return null;
   const utilization = numberValue(value.utilization);
   if (utilization === null || utilization < 0) return null;
   return { usedPercent: utilization * 100, windowDurationMins, resetsAt: claudeResetSeconds(value.resetsAt) };
 }
 
-function claudeUsageWindow(value: unknown, windowDurationMins: number): AccountRateLimitWindowResult | null {
+function claudeUsageWindow(value: unknown, windowDurationMins: number): ClaudeUsageWindow | null {
   if (!isDynamicRecord(value)) return null;
   const usedPercent = numberValue(value.utilization) ?? numberValue(value.percent);
   if (usedPercent === null) return null;
@@ -3500,6 +5238,18 @@ function claudeResetSeconds(value: unknown): number | null {
 
 function stringValue(value: unknown): string | null {
   return isString(value) && value.trim() ? value.trim() : null;
+}
+
+function claudeThreadBusy(runtime: ThreadRuntime): boolean {
+  return (
+    runtime.activeTurn !== null ||
+    runtime.backgroundTasks > 0 ||
+    runtime.awaitsResultTurn ||
+    runtime.compacting ||
+    runtime.unreadSteers.size > 0 ||
+    runtime.nextTurnId !== null ||
+    runtime.endedTaskTurns.length > 0
+  );
 }
 
 function numberValue(value: unknown): number | null {
@@ -3535,6 +5285,18 @@ class AsyncMessageQueue implements AsyncIterable<SDKUserMessage> {
   }
 }
 
+const PROMPT_CACHE_CHOICE_VARIABLES = [
+  "ENABLE_PROMPT_CACHING_1H",
+  "FORCE_PROMPT_CACHING_5M",
+  "CLAUDE_CODE_PROMPT_CACHE_TTL",
+  "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL",
+] as const;
+
+function shortPromptCacheEnvironment(environment: NodeJS.ProcessEnv): Record<string, string> {
+  if (PROMPT_CACHE_CHOICE_VARIABLES.some((name) => environment[name] !== undefined)) return {};
+  return { CLAUDE_CODE_PROMPT_CACHE_TTL: "5m", CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: "5m" };
+}
+
 function readThreadConfig(params: unknown): ThreadConfig {
   const roots =
     isRecord(params) && Array.isArray(params.runtimeWorkspaceRoots)
@@ -3550,6 +5312,7 @@ function readThreadConfig(params: unknown): ThreadConfig {
     developerInstructions: getString(params, "developerInstructions") ?? "",
     additionalDirectories: [...new Set([cwd, ...roots])],
     persistSession: !isRecord(params) || params.persistSession !== false,
+    shortPromptCache: isRecord(params) && params.shortPromptCache === true,
     profileGeneration: isRecord(params) && params.profileGeneration === true,
     outputSchema:
       isRecord(params) && params.profileGeneration === true && isDynamicRecord(params.outputSchema)
@@ -3564,6 +5327,7 @@ function readThreadConfig(params: unknown): ThreadConfig {
       isRecord(params) && Array.isArray(params.excludedFolders)
         ? params.excludedFolders.filter((value): value is string => isString(value))
         : [],
+    writeAreas: readWriteAreas(params) ?? [],
     excludedInstructionFiles:
       isRecord(params) && Array.isArray(params.excludedInstructionFiles)
         ? params.excludedInstructionFiles.filter((value): value is string => isString(value))
@@ -3588,7 +5352,13 @@ function compactWindowParam(params: unknown): number | null {
   return isRecord(params) && isAgentCompactWindow(params.compactWindow) ? params.compactWindow : null;
 }
 
-function threadConfigKey(config: ThreadConfig, withModel: boolean): string {
+function readWriteAreas(params: unknown): string[] | null {
+  return isRecord(params) && Array.isArray(params.writeAreas)
+    ? params.writeAreas.filter((value): value is string => isString(value))
+    : null;
+}
+
+function threadConfigKey({ writeAreas: _, ...config }: ThreadConfig, withModel: boolean): string {
   const fields = {
     ...config,
     model: withModel ? (config.model ?? null) : null,
@@ -3750,9 +5520,33 @@ function takePrompt(runtime: ThreadRuntime, uuid: string): void {
   }
 }
 
+function claudeReplyMessageId(message: ClaudeStreamMessage): string | null {
+  if (message.type === "assistant")
+    return isClaudeNoResponsePlaceholder(message.message) ? null : getString(message.message, "id");
+  if (message.type === "stream_event" && isRecord(message.event) && message.event.type === "message_start")
+    return getString(message.event.message, "id");
+  return null;
+}
+
+const CLAUDE_ADVISOR_END_DIAGNOSTIC =
+  "[ede_diagnostic] result_type=assistant last_content_type=advisor_tool_result stop_reason=end_turn";
+
+function endedOnAdvisorResult(message: ClaudeStreamMessage): boolean {
+  const errors = message.errors ?? [];
+  return (
+    message.subtype !== "success" &&
+    errors.length > 0 &&
+    errors.every((error) => error.trim() === CLAUDE_ADVISOR_END_DIAGNOSTIC)
+  );
+}
+
 function takenMessageIds(message: ClaudeStreamMessage): string[] {
   const listed = Array.isArray(message.user_message_uuids) ? message.user_message_uuids.filter(isString) : [];
   return listed.length > 0 ? listed : message.user_message_uuid ? [message.user_message_uuid] : [];
+}
+
+function clearsOwnPrompt(turn: ActiveTurn, message: ClaudeStreamMessage): boolean {
+  return turn.prompt !== null && message.user_message_uuid === turn.prompt.message.uuid;
 }
 
 function isOtherTurnResult(message: ClaudeStreamMessage, messageIds: ReadonlySet<string>): boolean {
@@ -3768,6 +5562,20 @@ function isOtherTurnResult(message: ClaudeStreamMessage, messageIds: ReadonlySet
   );
 }
 
+function claudeMcpStartup(rows: unknown, names: ReadonlySet<string>): { pending: number; failed: string[] } | null {
+  if (!Array.isArray(rows)) return null;
+  let pending = 0;
+  const failed: string[] = [];
+  for (const row of rows) {
+    const name = getString(row, "name");
+    if (!name || !names.has(name)) continue;
+    const status = getString(row, "status");
+    if (status === "pending") pending += 1;
+    if (status === "failed" && !isMcpSignInDiagnostic(getString(row, "error") ?? "")) failed.push(name);
+  }
+  return { pending, failed };
+}
+
 function failedClaudeMcpServers(servers: unknown): string[] {
   if (!Array.isArray(servers)) return [];
   return servers.flatMap((server) => {
@@ -3776,14 +5584,93 @@ function failedClaudeMcpServers(servers: unknown): string[] {
   });
 }
 
+function droppedClaudeMcpServers(rows: unknown, recovery: ClaudeMcpRecovery, now: number): string[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.flatMap((row) => {
+    const name = getString(row, "name");
+    if (!name || !recovery.servers.has(name)) return [];
+    const status = getString(row, "status");
+    if (status === "connected") recovery.retries.delete(name);
+    if (status !== "failed" && status !== "needs-auth") return [];
+    const retry = recovery.retries.get(name);
+    if (retry && now < retry.at) return [];
+    const delay = retry ? Math.min(retry.delay * 2, CLAUDE_MCP_RETRY_MS.max) : CLAUDE_MCP_RETRY_MS.first;
+    recovery.retries.set(name, { at: now + delay, delay });
+    return [name];
+  });
+}
+
 function isUuid(value: string): value is UUID {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+interface ClaudeContextBaseline {
+  usedTokens: number;
+  windowTokens: number;
+  categories: AgentContextCategoryUsage[] | undefined;
+}
+
+function claudeRequestContextTokens(usage: unknown): number | null {
+  if (!isDynamicRecord(usage)) return null;
+  const iterations = Array.isArray(usage.iterations) ? usage.iterations : [];
+  const request = iterations.findLast((item) => isDynamicRecord(item) && item.type === "message") ?? usage;
+  if (!isDynamicRecord(request)) return null;
+  const count = (key: string) => {
+    const value = request[key];
+    return isNumber(value) && Number.isFinite(value) && value > 0 ? value : 0;
+  };
+  const input = count("input_tokens") + count("cache_creation_input_tokens") + count("cache_read_input_tokens");
+  return input > 0 ? input + count("output_tokens") : null;
+}
+
+function liveContextCategories(
+  baseline: ClaudeContextBaseline,
+  usedTokens: number,
+): AgentContextCategoryUsage[] | undefined {
+  if (!baseline.categories) return undefined;
+  const growth = usedTokens - baseline.usedTokens;
+  const messages = (baseline.categories.find((row) => row.category === "messages")?.tokens ?? 0) + growth;
+  if (messages < 0) return undefined;
+  return [
+    ...baseline.categories.filter((row) => row.category !== "messages"),
+    { category: "messages", tokens: messages },
+  ];
+}
+
+const CLAUDE_REQUEST_INPUT_FIELDS = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"] as const;
+
+function recordClaudeRequest(turn: ActiveTurn, reply: unknown): void {
+  const id = getString(reply, "id");
+  const model = getString(reply, "model");
+  if (!id || !model || model === "<synthetic>" || !isRecord(reply)) return;
+  turn.requestUsage.set(id, { model, usage: mergedRequestUsage(reply.usage, turn.requestUsage.get(id)?.usage) });
+}
+
+function mergedRequestUsage(usage: unknown, later: unknown): DynamicRecord | null {
+  if (!isDynamicRecord(usage)) return null;
+  if (!isDynamicRecord(later)) return usage;
+  const counts = CLAUDE_REQUEST_INPUT_FIELDS.filter((field) => isNumber(later[field]) && later[field] > 0).map(
+    (field) => [field, later[field]],
+  );
+  const output =
+    isNumber(later.output_tokens) && !(isNumber(usage.output_tokens) && usage.output_tokens >= later.output_tokens)
+      ? { output_tokens: later.output_tokens }
+      : {};
+  return { ...usage, ...Object.fromEntries(counts), ...output };
+}
+
+const CLAUDE_TOKEN_FIELDS = [
+  ["inputTokens", "input_tokens"],
+  ["cacheReadInputTokens", "cache_read_input_tokens"],
+  ["cacheCreationInputTokens", "cache_creation_input_tokens"],
+  ["outputTokens", "output_tokens"],
+] as const;
+type ClaudeTokenCounts = Record<(typeof CLAUDE_TOKEN_FIELDS)[number][0], number | null>;
+
 function claudeTurnModelUsage(
   requests: Iterable<{ model: string; usage: unknown }>,
-): Record<string, Record<string, number | null>> {
-  const models: Record<string, Record<string, number | null>> = {};
+): Record<string, ClaudeTokenCounts & { requests: ClaudeTokenCounts[] }> {
+  const models: Record<string, ClaudeTokenCounts & { requests: ClaudeTokenCounts[] }> = {};
   for (const { model, usage } of requests) {
     if (!isDynamicRecord(usage)) continue;
     const total = models[model] ?? {
@@ -3791,23 +5678,22 @@ function claudeTurnModelUsage(
       cacheReadInputTokens: 0,
       cacheCreationInputTokens: 0,
       outputTokens: 0,
-      smallestRequestInputTokens: Number.POSITIVE_INFINITY,
+      requests: [],
     };
     models[model] = total;
-    let prompt: number | null = 0;
-    for (const [key, field] of [
-      ["inputTokens", "input_tokens"],
-      ["cacheReadInputTokens", "cache_read_input_tokens"],
-      ["cacheCreationInputTokens", "cache_creation_input_tokens"],
-      ["outputTokens", "output_tokens"],
-    ] as const) {
+    const request: ClaudeTokenCounts = {
+      inputTokens: null,
+      cacheReadInputTokens: null,
+      cacheCreationInputTokens: null,
+      outputTokens: null,
+    };
+    for (const [key, field] of CLAUDE_TOKEN_FIELDS) {
       const value = usage[field] ?? 0;
       const sum = total[key];
+      request[key] = isNumber(value) ? value : null;
       total[key] = isNumber(value) && isNumber(sum) ? sum + value : null;
-      if (key !== "outputTokens") prompt = isNumber(value) && prompt !== null ? prompt + value : null;
     }
-    const smallest = total.smallestRequestInputTokens;
-    total.smallestRequestInputTokens = isNumber(smallest) && prompt !== null ? Math.min(smallest, prompt) : null;
+    total.requests.push(request);
   }
   return models;
 }

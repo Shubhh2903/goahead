@@ -19,6 +19,10 @@ const logger = createOpenBotLogger("openbot-database-schema");
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? BASELINE_SCHEMA_VERSION;
 
+export function openBotDatabaseHasSchema(db: DatabaseSync): boolean {
+  return hasExistingSchema(db);
+}
+
 export function openBotDatabaseNeedsMigration(db: DatabaseSync): boolean {
   if (!hasExistingSchema(db)) return true;
   const currentVersion = latestAppliedVersion(readAppliedVersions(db));
@@ -26,6 +30,10 @@ export function openBotDatabaseNeedsMigration(db: DatabaseSync): boolean {
 }
 
 export function migrateOpenBotDatabase(db: DatabaseSync, options: OpenBotMigrationOptions = {}): void {
+  if (applyOpenBotMigrations(db, options)) assertQuickCheck(db);
+}
+
+export function applyOpenBotMigrations(db: DatabaseSync, options: OpenBotMigrationOptions = {}): boolean {
   validateMigrationRegistry();
   const appliedAt = options.appliedAt ?? new Date().toISOString();
   const isNewDatabase = !hasExistingSchema(db);
@@ -64,7 +72,7 @@ export function migrateOpenBotDatabase(db: DatabaseSync, options: OpenBotMigrati
     }
   }
 
-  if (pending.length > 0 || !options.closedCleanly) assertQuickCheck(db);
+  return pending.length > 0 || !options.closedCleanly;
 }
 
 function validateMigrationRegistry(): void {
@@ -106,6 +114,8 @@ export class NewerDatabaseError extends Error {
     super(`GoAhead database version ${databaseVersion} is newer than this application supports (${supportedVersion}).`);
   }
 }
+
+export class DamagedDatabaseError extends Error {}
 
 function validateAppliedVersions(versions: number[]): void {
   const newestVersion = versions.at(-1) ?? 0;
@@ -178,7 +188,7 @@ function readOldForeignKeyViolations(db: DatabaseSync): Map<string, number> {
   return violations;
 }
 
-function assertQuickCheck(db: DatabaseSync): void {
+export function assertQuickCheck(db: DatabaseSync): void {
   assertQuickCheckResult(
     db
       .prepare("PRAGMA quick_check(20)")
@@ -190,7 +200,7 @@ function assertQuickCheck(db: DatabaseSync): void {
 export function assertQuickCheckResult(problems: readonly unknown[]): void {
   if (problems.length === 1 && problems[0] === "ok") return;
   logger.error("The GoAhead database failed its integrity check.", { problems });
-  throw new Error(sourceText("error.backend.databaseIntegrity"));
+  throw new DamagedDatabaseError(sourceText("error.backend.databaseIntegrity"));
 }
 
 // GoAhead versions 28-31 create these tables. An OpenBot database has versions 28-31 too, but without them.

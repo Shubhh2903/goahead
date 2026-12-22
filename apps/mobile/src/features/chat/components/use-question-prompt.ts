@@ -1,7 +1,13 @@
 import type { AgentPromptResolution, RespondToPromptInput } from "@openbot/contracts/ipc";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChatMessage } from "@/features/chat/model/chat-messages";
-import { answeredPromptResolution, nextUnansweredQuestion } from "@/features/chat/model/question-prompt";
+import { healthRequestOf, waitsForHealthRequest } from "@/features/chat/model/health-request";
+import {
+  answeredPromptResolution,
+  nextUnansweredQuestion,
+  questionOpens,
+  secretQuestionsLast,
+} from "@/features/chat/model/question-prompt";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText } from "@/shared/lib/text";
 
@@ -40,9 +46,13 @@ export function useQuestionPrompt(
   automaticAnswer = false,
 ) {
   const scope = JSON.stringify([agentId, message?.id]);
+  const keptStates = useRef(new Map<string, PromptState>());
   const [stored, setState] = useState(() => initialState(scope));
-  const state = stored.scope === scope ? stored : initialState(scope);
-  if (stored.scope !== scope) setState(state);
+  const state = stored.scope === scope ? stored : (keptStates.current.get(scope) ?? initialState(scope));
+  if (stored.scope !== scope) {
+    keptStates.current.set(stored.scope, stored);
+    setState(state);
+  }
   const submitting = useRef(new Set<string>());
   const unsentPreview = useRef<{ scope: string; text: string } | undefined>(undefined);
   useEffect(() => {
@@ -52,10 +62,14 @@ export function useQuestionPrompt(
     onUnsentPreview?.(unsent.text);
   }, [scope, onUnsentPreview]);
   const prompt = message?.prompt;
+  const questions = useMemo(() => secretQuestionsLast(prompt?.questions ?? []), [prompt]);
   const resolution = prompt?.resolution ?? state.resolution;
-  const question = resolution ? undefined : prompt?.questions[state.index];
-  const disabled = !canSend || state.pending || Boolean(resolution) || !prompt;
+  const question = resolution ? undefined : questions[state.index];
+  const locked = state.pending || Boolean(resolution) || !prompt;
+  const disabled = !canSend || locked;
   const messageId = message?.id;
+  const buttonsOnly =
+    healthRequestOf(message?.uiBlock) !== null || waitsForHealthRequest(message?.prompt, message?.uiBlock);
 
   return useMemo(() => {
     const picked = question?.multiSelect
@@ -64,6 +78,8 @@ export function useQuestionPrompt(
           .filter((label) => state.picks[question.id]?.includes(label))
       : [];
     function update(change: Partial<PromptState>): void {
+      const kept = keptStates.current.get(scope);
+      if (kept) keptStates.current.set(scope, { ...kept, ...change });
       setState((current) => (current.scope === scope ? { ...current, ...change } : current));
     }
 
@@ -101,10 +117,10 @@ export function useQuestionPrompt(
       );
     }
 
-    function answer(values: string[]): void {
-      if (disabled || !question || !prompt || submitting.current.has(scope)) return;
+    async function answer(values: string[]): Promise<boolean> {
+      if (disabled || !question || !prompt || submitting.current.has(scope)) return false;
       const answers = { ...state.answers, [question.id]: values };
-      const next = nextUnansweredQuestion(prompt.questions, answers, state.index);
+      const next = nextUnansweredQuestion(questions, answers, state.index);
       update({
         answers,
         drafts: { ...state.drafts, [question.id]: "" },
@@ -112,7 +128,7 @@ export function useQuestionPrompt(
         index: next ?? state.index,
         replyInChat: false,
       });
-      if (next === null) void submit(answers);
+      return next === null ? submit(answers) : false;
     }
 
     function togglePick(label: string): void {
@@ -123,22 +139,25 @@ export function useQuestionPrompt(
       update({ picks: { ...state.picks, [question.id]: picks }, failedAnswers: null });
     }
 
-    function answerText(text: string): void {
-      answer([...picked, text]);
+    function answerText(text: string): Promise<boolean> {
+      return answer([...picked, text]);
     }
 
     return {
       agentId,
       messageId,
       index: state.index,
+      questions,
       question,
+      answers: state.answers,
+      opens: (index: number) => questionOpens(questions, state.answers, index),
       resolution,
       disabled,
       pending: state.pending,
       failedAnswers: state.failedAnswers,
       draft: question ? (state.drafts[question.id] ?? "") : "",
       setDraft: (text: string) => {
-        if (question && !disabled) update({ drafts: { ...state.drafts, [question.id]: text } });
+        if (question && !locked) update({ drafts: { ...state.drafts, [question.id]: text } });
       },
       setUnsentPreview: (text: string | undefined) => {
         unsentPreview.current = text === undefined ? undefined : { scope, text };
@@ -150,7 +169,7 @@ export function useQuestionPrompt(
         update({ replyInChat });
       },
       setIndex: (index: number) => {
-        if (disabled || !prompt?.questions[index]) return;
+        if (disabled || !questionOpens(questions, state.answers, index)) return;
         void haptics.selection();
         update({ index, replyInChat: false });
       },
@@ -161,8 +180,23 @@ export function useQuestionPrompt(
       submit,
       send,
       automaticAnswer,
+      buttonsOnly,
     };
-  }, [scope, messageId, state, question, resolution, disabled, prompt, respond, agentId, automaticAnswer]);
+  }, [
+    scope,
+    messageId,
+    state,
+    questions,
+    question,
+    resolution,
+    disabled,
+    locked,
+    prompt,
+    respond,
+    agentId,
+    automaticAnswer,
+    buttonsOnly,
+  ]);
 }
 
 export type QuestionPromptController = ReturnType<typeof useQuestionPrompt>;

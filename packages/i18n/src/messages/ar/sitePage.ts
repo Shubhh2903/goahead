@@ -176,7 +176,6 @@ export const messages = {
     "تطبيقات وأدوات يمكن لوكيل GoAhead استخدامها. افتح تطبيقًا في GoAhead، وحدّد هناك بماذا يتصل.",
   "sitePage.marketplace.agentTitle": "{name} — وكيل GoAhead",
   "sitePage.marketplace.skillTitle": "{name} — مهارة GoAhead",
-  "sitePage.marketplace.agentImageAlt": "{name}، وكيل GoAhead من إنشاء {creator}",
   "sitePage.marketplace.skillImageAlt": "{name}، مهارة GoAhead من إنشاء {creator}",
   "sitePage.marketplace.categories": "الفئات",
   "sitePage.marketplace.allCategories": "الكل",

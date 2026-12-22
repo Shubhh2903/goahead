@@ -176,8 +176,6 @@ export const messages = {
   "browser.signIn.sent": "Sesión iniciada en {site} en {server}",
   "browser.signIn.notFound":
     "GoAhead no encontró un inicio de sesión para {site}. Inicia sesión en la ventana y selecciona Listo.",
-  "browser.signIn.stillSignedOut":
-    "{server} todavía muestra una página de inicio de sesión de {site}. Termina el inicio de sesión en la ventana.",
   "browser.signIn.failed": "GoAhead no pudo enviar el inicio de sesión.",
   "browser.profiles.title": "Perfiles del navegador",
   "browser.profiles.subtitle":

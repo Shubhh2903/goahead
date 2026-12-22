@@ -18,10 +18,14 @@ import type {
   BusyMessageModePreference,
   ChatBackgroundColor,
   ChatWindowTarget,
+  DashboardWindowTarget,
   DeleteHostedSiteInput,
+  DeleteLibrarySkillsInput,
   DynamicIslandAction,
   DynamicIslandPreference,
   DynamicIslandPresentation,
+  DynamicIslandPublishWake,
+  EmailWindowTarget,
   ExternalDestination,
   ExternalLinkPreference,
   HostUpdateSettingsChange,
@@ -52,6 +56,7 @@ import type {
   SetEnabledSkillInput,
   SubmitMarketplaceAgentInput,
   SubmitSkillInput,
+  TelemetryPreference,
   UninstallSkillInput,
   UpdatePreferenceChange,
   VerifyEmailCodeInput,
@@ -88,9 +93,11 @@ import {
   isDynamicIslandInteractive,
   isDynamicIslandPreference,
   isDynamicIslandPresentation,
+  isDynamicIslandPublishWake,
   isMemoryReviewInterval,
   isRemoteNetworkRoute,
   isSkillCategory,
+  LIBRARY_SKILL_DELETE_LIMIT,
   MAC_AUTOMATION_TARGETS,
   QUIT_GUARDS,
   RENDERER_TIMING_LIMITS,
@@ -126,6 +133,11 @@ export function parseAnalyticsPreference(input: unknown): SetAnalyticsPreference
   if (!isDynamicRecord(input) || !isBoolean(input.enabled)) throw new Error("Analytics preference is required.");
   if (input.chosen !== undefined && !isBoolean(input.chosen)) throw new Error("Analytics choice is not valid.");
   return { enabled: input.enabled, ...(input.chosen ? { chosen: true } : {}) };
+}
+
+export function parseTelemetryPreference(input: unknown): TelemetryPreference {
+  if (!isDynamicRecord(input) || !isBoolean(input.off)) throw new Error("Telemetry preference is required.");
+  return { off: input.off };
 }
 
 function isCount(value: unknown, max: number): value is number {
@@ -181,6 +193,16 @@ export function parseChatWindowTarget(input: unknown): ChatWindowTarget {
   return { serverId: requireString(input.serverId, "Server"), agentId: requireString(input.agentId, "Agent") };
 }
 
+export function parseEmailWindowTarget(input: unknown): EmailWindowTarget {
+  if (!isDynamicRecord(input)) throw new Error("A server is required.");
+  return { serverId: requireString(input.serverId, "Server") };
+}
+
+export function parseDashboardWindowTarget(input: unknown): DashboardWindowTarget {
+  if (!isDynamicRecord(input)) throw new Error("A server is required.");
+  return { serverId: requireString(input.serverId, "Server") };
+}
+
 export function parseExternalLinkPreference(input: unknown): ExternalLinkPreference {
   const target = isDynamicRecord(input) ? decodeExternalLinkTarget(input.target) : null;
   if (!target) throw new Error("The external link setting is required.");
@@ -188,9 +210,9 @@ export function parseExternalLinkPreference(input: unknown): ExternalLinkPrefere
 }
 
 export function parseRemoteSessionReusePreference(input: unknown): RemoteSessionReusePreference {
-  if (!isDynamicRecord(input) || !isBoolean(input.keepBetweenRuns))
-    throw new Error("The remote session setting is required.");
-  return { keepBetweenRuns: input.keepBetweenRuns };
+  const keepBetweenRuns = isDynamicRecord(input) ? input.keepBetweenRuns : undefined;
+  if (isBoolean(keepBetweenRuns)) return { keepBetweenRuns };
+  throw new Error("The remote session setting is required.");
 }
 
 export function parseRemoteNetworkRoutePreference(input: unknown): RemoteNetworkRoutePreference {
@@ -258,7 +280,14 @@ export function parseIdleRestartTarget(input: unknown): IdleRestartTarget {
   return input;
 }
 
-const APP_BEHAVIOR_SWITCHES = ["launchAtLogin", "keepRunningInBackground", "keepAwake", "keepAwakeOnBattery"] as const;
+const APP_BEHAVIOR_SWITCHES = [
+  "launchAtLogin",
+  "keepRunningInBackground",
+  "showInDock",
+  "keepAwake",
+  "keepAwakeOnBattery",
+  "useGpu",
+] as const;
 
 export function parseAppBehaviorPreferenceChange(input: unknown): AppBehaviorPreferenceChange {
   const message = "The app behavior setting is required.";
@@ -274,7 +303,11 @@ export function parseAppBehaviorPreferenceChange(input: unknown): AppBehaviorPre
 }
 
 export function parseUpdatePreference(input: unknown): UpdatePreferenceChange {
-  return parseSwitches(input, ["autoDownload", "allowRemoteUpdates", "autoInstall"], "Update preference is required.");
+  return parseSwitches(
+    input,
+    ["autoDownload", "allowRemoteUpdates", "autoInstall", "earlyAccess"],
+    "Update preference is required.",
+  );
 }
 
 export function parseHostUpdateSettings(input: unknown): HostUpdateSettingsChange {
@@ -322,6 +355,11 @@ export function parseDynamicIslandInteractive(input: unknown): SetDynamicIslandI
 export function parseDynamicIslandPresentation(input: unknown): DynamicIslandPresentation {
   if (!isDynamicIslandPresentation(input)) throw new Error("Dynamic Island presentation is invalid.");
   return input;
+}
+
+export function parseDynamicIslandPublishWake(input: unknown): DynamicIslandPublishWake {
+  if (isDynamicIslandPublishWake(input)) return input;
+  throw new Error("Dynamic Island publish wake is invalid.");
 }
 
 export function parseDynamicIslandAction(input: unknown): DynamicIslandAction {
@@ -447,6 +485,7 @@ export function parseExternalDestination(input: unknown): ExternalDestination {
     input !== "grok-bot-export" &&
     input !== "hosted-server-contact" &&
     input !== "download" &&
+    input !== "chrome-extension" &&
     input !== "mac-screen-recording"
   ) {
     throw new Error("Unknown external destination.");
@@ -554,6 +593,17 @@ export function parseUninstallSkill(input: unknown): UninstallSkillInput {
     skillId: requireSkillId(input.skillId),
     ...(input.removeModified === true ? { removeModified: true } : {}),
   };
+}
+
+export function parseDeleteLibrarySkills(input: unknown): DeleteLibrarySkillsInput {
+  if (
+    !isObject(input) ||
+    !Array.isArray(input.skillIds) ||
+    !input.skillIds.length ||
+    input.skillIds.length > LIBRARY_SKILL_DELETE_LIMIT
+  )
+    throw new Error("Invalid skill deletion.");
+  return { skillIds: input.skillIds.map(requireSkillId) };
 }
 
 export function parseSetEnabledSkill(input: unknown): SetEnabledSkillInput {

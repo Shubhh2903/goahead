@@ -5,13 +5,21 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { AgentEvent, AgentProviderState, AgentRuntimeSnapshot, AgentSummary } from "@openbot/contracts/ipc";
 import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
+import { FOLLOW_UPS_CAPABILITY, type FollowUpsEvent } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import { optionalRouteCodec } from "@openbot/contracts/team-protocol/optional-routes";
+import { ASSISTANCE_CAPABILITY } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/push-notification-threads-v1";
+import {
+  PUSH_NOTIFICATION_VOICE_CALL_QUIET_MS,
+  PUSH_NOTIFICATION_VOICE_CALL_ROUTES,
+} from "@openbot/contracts/team-protocol/push-notification-voice-call-v1";
 import { createOpenBotLogger } from "@openbot/logging";
 import { encodeLiveActivityBytes, LIVE_ACTIVITY_SECRET_BYTES } from "@openbot/team-client/live-activity-seal";
-import { pushNotificationKeys } from "@openbot/team-client/push-notification-seal";
+import { openPushNotification, pushNotificationKeys } from "@openbot/team-client/push-notification-seal";
 import { Effect } from "effect";
 import { openSealedLiveActivity } from "../apps/mobile/src/features/live-activity/model/live-activity-open";
 import { ProviderSignInWaits } from "../src/backend/agent/provider-sign-in-waits";
+import type { FollowUpPost } from "../src/backend/follow-ups/service";
 import { LiveActivityPushService } from "../src/main/live-activity-push";
 import {
   type NotificationRelayRequest,
@@ -45,6 +53,7 @@ const sent: NotificationRelayRequest[] = [];
 const activityPushes: LiveActivityRelayPush[] = [];
 const waiters = new Set<() => void>();
 let failNextSend = false;
+let clockOffset = 0;
 
 function agentSummary(id: string): AgentSummary {
   return {
@@ -113,6 +122,7 @@ const agents = {
   },
   getRuntimeSnapshot: snapshot,
   listConversationReads: reads,
+  listTaskReads: () => [],
 };
 
 const liveActivity = new LiveActivityPushService({
@@ -128,7 +138,15 @@ const liveActivity = new LiveActivityPushService({
 
 const signInWaits = new ProviderSignInWaits((agentId) => agentId === AGENT_A || agentId === AGENT_B);
 
+const followUps = new EventEmitter<{ changed: [string, FollowUpsEvent, readonly FollowUpPost[], string?] }>();
 const phones = new PushNotificationService({
+  followUps: {
+    subscribe(listener) {
+      followUps.on("changed", listener);
+      return () => followUps.off("changed", listener);
+    },
+  },
+  now: () => Date.now() + clockOffset,
   agents,
   signInWaits,
   store: { list: () => [], replace: () => Effect.void },
@@ -159,6 +177,7 @@ const iphoneSecret = encodeLiveActivityBytes(secrets.get(IPHONE) ?? new Uint8Arr
 function openedContent(request: NotificationRelayRequest): {
   kind: string;
   agentId: string;
+  threadId: string | null;
   title: string;
   body: string;
 } {
@@ -183,7 +202,7 @@ const providerState = (state: AgentProviderState) => ({
   providers: [{ id: "codex" as const, state, version: null, message: null }],
 });
 
-function registerAndroid(away: boolean, capabilities: string[] = []): void {
+function registerAndroid(away: boolean, capabilities: string[] = [], level: "all" | "needs-me" = "all"): void {
   phones.register(
     ANDROID,
     { memberId: MEMBER, protocol: 7, capabilities: new Set(capabilities) },
@@ -195,7 +214,7 @@ function registerAndroid(away: boolean, capabilities: string[] = []): void {
         secret: androidSecret,
         locale: "en",
         away,
-        level: "all",
+        level,
         mutedUntil: null,
         preview: false,
         sound: "default",
@@ -245,7 +264,11 @@ const sideReply = (
   status: "completed",
   origin,
 });
-const failure = (agentId: string, turnId: string, origin: "user" | "agent" = "user"): AgentEvent => ({
+const failure = (
+  agentId: string,
+  turnId: string,
+  origin: "user" | "agent" = "user",
+): Extract<AgentEvent, { type: "turn-completed" }> => ({
   type: "turn-completed",
   agentId,
   threadId: agentId,
@@ -275,6 +298,87 @@ async function step(name: string, run: () => Promise<unknown>): Promise<void> {
 let passed = false;
 try {
   phones.start();
+
+  await step("Only a supported phone of the correct member receives a private follow-up alert", async () => {
+    const from = sent.length;
+    const alert = { type: "follow-ups-changed", ready: true, alert: true } as const;
+    registerAndroid(true);
+    followUps.emit("changed", MEMBER, alert, []);
+    registerAndroid(true, [FOLLOW_UPS_CAPABILITY], "needs-me");
+    followUps.emit("changed", MEMBER, alert, []);
+    registerAndroid(true, [FOLLOW_UPS_CAPABILITY]);
+    followUps.emit("changed", "a different member", alert, []);
+    followUps.emit("changed", MEMBER, { ...alert, alert: false }, []);
+    followUps.emit("changed", MEMBER, alert, []);
+    const said = await sendsUntil(ANDROID, from, "follow-up ");
+    assert.equal(said.length, 1);
+    const request = sent[from];
+    const secret = secrets.get(ANDROID);
+    assert.ok(request && secret);
+    const opened = openPushNotification(request.push.sealed, "fixture-server", pushNotificationKeys(secret));
+    assert.deepEqual(opened, {
+      serverId: "fixture-server",
+      agentId: "",
+      threadId: null,
+      kind: "follow-up",
+      title: "Proactivity",
+      body: "An item needs your attention.",
+    });
+    return { encrypted: true, previews: false };
+  });
+
+  await step("Only a phone that can open a suggestion receives its private alert", async () => {
+    const alert = { type: "follow-ups-changed", ready: false, alert: true } as const;
+    for (const supported of [false, true]) {
+      registerAndroid(true, supported ? [FOLLOW_UPS_CAPABILITY, ASSISTANCE_CAPABILITY] : [FOLLOW_UPS_CAPABILITY]);
+      const from = sent.length;
+      followUps.emit("changed", MEMBER, alert, [], ASSISTANCE_CAPABILITY);
+      events.emit("event", reply(AGENT_B, `after-suggestion-${supported}`));
+      const barrier = `reply ${AGENT_B}`;
+      assert.deepEqual(await sendsUntil(ANDROID, from, barrier), supported ? ["follow-up ", barrier] : [barrier]);
+    }
+  });
+
+  await step("A failed check-in sends the phone one private alert without an error preview", async () => {
+    registerAndroid(true, [FOLLOW_UPS_CAPABILITY]);
+    const from = sent.length;
+    events.emit("event", { ...failure(AGENT_A, "failed-check-in"), quiet: true });
+    followUps.emit("changed", MEMBER, { type: "follow-ups-changed", ready: true, alert: true }, []);
+    events.emit("event", reply(AGENT_B, "next-check-in"));
+    const said = await sendsUntil(ANDROID, from, `reply ${AGENT_B}`);
+    assert.deepEqual(said, ["follow-up ", `reply ${AGENT_B}`]);
+    const content = sent
+      .slice(from)
+      .filter((request) => request.push.sessionId === ANDROID)
+      .map(openedContent);
+    assert.equal(content[0]?.threadId, null);
+    assert.equal(content[1]?.threadId, AGENT_B);
+    return { notifications: said };
+  });
+
+  await step("A message that the agent wrote on its own reaches only that member as a normal reply", async () => {
+    registerAndroid(true);
+    const from = sent.length;
+    const post: FollowUpPost = {
+      agentId: AGENT_A,
+      threadId: AGENT_A,
+      turnId: "proactive-fixture",
+      text: "The quote for Maya is due today at 15:00. Do you want a short note to send her?",
+      createdAt: new Date().toISOString(),
+    };
+    const quiet = { type: "follow-ups-changed", ready: true, alert: false } as const;
+    followUps.emit("changed", "a different member", quiet, [post]);
+    followUps.emit("changed", MEMBER, quiet, [post]);
+    const said = await sendsUntil(ANDROID, from, `reply ${AGENT_A}`);
+    assert.equal(said.length, 1);
+    const request = sent.slice(from).find((candidate) => candidate.push.sessionId === ANDROID);
+    assert.ok(request);
+    const content = openedContent(request);
+    assert.equal(content.kind, "reply");
+    assert.equal(content.agentId, AGENT_A);
+    assert.equal(content.threadId, AGENT_A);
+    return { kind: content.kind, title: content.title };
+  });
 
   await step("an unread reply that came while the phone looked on screen goes out when its path fails", async () => {
     registerAndroid(false);
@@ -353,6 +457,25 @@ try {
       return { said };
     },
   );
+
+  await step("a teammate-started turn that answers the person's request goes out", async () => {
+    const from = sent.length;
+    state.unread.set(AGENT_A, 1);
+    state.unread.set(AGENT_B, 1);
+    events.emit("event", reply(AGENT_A, "turn-teammate-quiet", "agent"));
+    events.emit("event", {
+      type: "turn-completed",
+      agentId: AGENT_B,
+      threadId: AGENT_B,
+      turnId: "turn-teammate-answer",
+      status: "completed",
+      origin: "agent",
+      answersUser: true,
+    });
+    const said = await sendsUntil(ANDROID, from, `reply ${AGENT_B}`);
+    assert.deepEqual(said, [`reply ${AGENT_B}`]);
+    return { said };
+  });
 
   await step("a Live Activity replaces the notification only of an event that it shows", async () => {
     phones.register(
@@ -437,13 +560,106 @@ try {
       return { first, iphoneFirst, second, content };
     },
   );
+
+  await step("with Needs me, an MCP server sign-in card sends a sign-in push that opens its thread", async () => {
+    registerAndroid(true, [], "needs-me");
+    const from = sent.length;
+    signInWaits.noteMcp({ agentId: AGENT_B, threadId: "routine-thread", server: "Notion" });
+    events.emit("event", failure(AGENT_A, "turn-mcp-sign-in"));
+    events.emit("event", prompt(31));
+    const said = await sendsUntil(ANDROID, from, `input ${AGENT_A}`);
+    assert.deepEqual(said, [`sign-in ${AGENT_B}`, `input ${AGENT_A}`]);
+    const content = sent
+      .slice(from)
+      .filter((request) => request.push.sessionId === ANDROID)
+      .map(openedContent)
+      .find((item) => item.kind === "sign-in");
+    assert.equal(content?.title, "Agent B");
+    assert.equal(content?.body, "Waits for Notion sign-in.");
+    assert.equal(content?.threadId, "routine-thread");
+    return { said, content };
+  });
+
+  await step("a voice call keeps the replies of its agents quiet until it ends or stops renewing", async () => {
+    const codec = optionalRouteCodec(PUSH_NOTIFICATION_VOICE_CALL_ROUTES.set);
+    assert.ok(codec, "The route has no codec.");
+    assert.deepEqual(codec.request({ agentIds: [AGENT_A], threadIds: [AGENT_A] }), {
+      agentIds: [AGENT_A],
+      threadIds: [AGENT_A],
+    });
+    assert.deepEqual(codec.request({ agentIds: [], threadIds: [] }), { agentIds: [], threadIds: [] });
+    assert.throws(() => codec.request({ agentIds: [""], threadIds: [] }));
+    assert.throws(() => codec.request({ agentIds: [AGENT_A] }));
+    assert.throws(() => codec.request({}));
+    registerAndroid(true, [PUSH_NOTIFICATION_THREADS_CAPABILITY]);
+    state.failedTurns = [];
+    state.unread.set(AGENT_A, 1);
+    state.unread.set(AGENT_B, 1);
+    const from = sent.length;
+    phones.setVoiceCall(ANDROID, [AGENT_A], [AGENT_A]);
+    events.emit("event", reply(AGENT_A, "turn-call-1"));
+    events.emit("event", prompt(21));
+    events.emit("event", reply(AGENT_B, "turn-call-2"));
+    const during = await sendsUntil(ANDROID, from, `reply ${AGENT_B}`);
+    assert.deepEqual(during, [`input ${AGENT_A}`, `reply ${AGENT_B}`]);
+    const otherThread = sent.length;
+    state.unread.set(AGENT_A, 1);
+    events.emit("event", {
+      type: "thread-turn-completed",
+      taskId: "task-call",
+      routine: false,
+      turn: sideReply(AGENT_A, "turn-call-side", "agent"),
+    });
+    const side = await sendsUntil(ANDROID, otherThread, `reply ${AGENT_A}`);
+    assert.deepEqual(side, [`reply ${AGENT_A}`], "A reply in another thread of the agent stayed quiet.");
+    const ended = sent.length;
+    phones.setVoiceCall(ANDROID, [], []);
+    events.emit("event", reply(AGENT_A, "turn-call-3"));
+    const after = await sendsUntil(ANDROID, ended, `reply ${AGENT_A}`);
+    assert.deepEqual(after, [`reply ${AGENT_A}`]);
+    const stale = sent.length;
+    phones.setVoiceCall(ANDROID, [AGENT_A], [AGENT_A]);
+    clockOffset += PUSH_NOTIFICATION_VOICE_CALL_QUIET_MS;
+    events.emit("event", reply(AGENT_A, "turn-call-4"));
+    const expired = await sendsUntil(ANDROID, stale, `reply ${AGENT_A}`);
+    assert.deepEqual(expired, [`reply ${AGENT_A}`]);
+    return { during, after, expired };
+  });
+
+  await step("with Needs me, a usage limit sends its notice to each phone without the host's reset time", async () => {
+    registerAndroid(true, [], "needs-me");
+    const from = sent.length;
+    events.emit("event", {
+      type: "usage-limit-reached",
+      agentId: AGENT_B,
+      provider: "codex",
+      resetsAt: Math.floor(Date.now() / 1000) + 3600,
+      agentCount: 2,
+    });
+    events.emit("event", prompt(41));
+    const said = await sendsUntil(ANDROID, from, `input ${AGENT_A}`);
+    assert.deepEqual(said, [`failed ${AGENT_B}`, `input ${AGENT_A}`]);
+    const iphone = await sendsUntil(IPHONE, from, `failed ${AGENT_B}`);
+    const content = sent
+      .slice(from)
+      .filter((request) => request.push.sessionId === ANDROID)
+      .map(openedContent)
+      .find((item) => item.kind === "failed");
+    assert.equal(content?.title, "ChatGPT account reached its limit");
+    assert.equal(content?.body, "2 agents wait. GoAhead will try again later.");
+    assert.equal(content?.threadId, AGENT_B);
+    return { said, iphone, content };
+  });
   passed = true;
 } catch {
   passed = false;
 } finally {
   await Effect.runPromise(phones.dispose());
   await Effect.runPromise(liveActivity.dispose());
-  const listenersRemaining = events.listenerCount("event") + signInWaits.listenerCount("signInWait");
+  const listenersRemaining =
+    events.listenerCount("event") +
+    signInWaits.listenerCount("signInWait") +
+    signInWaits.listenerCount("mcpSignInWait");
   if (listenersRemaining !== 0) passed = false;
   mkdirSync(OUT, { recursive: true });
   writeFileSync(

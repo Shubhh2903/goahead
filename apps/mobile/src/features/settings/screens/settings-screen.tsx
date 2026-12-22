@@ -1,42 +1,51 @@
+import { primaryCreditServer } from "@openbot/contracts/credits";
+import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
 import { router, useFocusEffect } from "expo-router";
 import { Typography } from "heroui-native";
-import Bell from "lucide-react-native/icons/bell";
-import Bot from "lucide-react-native/icons/bot";
-import CreditCard from "lucide-react-native/icons/credit-card";
-import Gift from "lucide-react-native/icons/gift";
-import Info from "lucide-react-native/icons/info";
-import Languages from "lucide-react-native/icons/languages";
-import Layers2 from "lucide-react-native/icons/layers-2";
-import Lock from "lucide-react-native/icons/lock";
-import MessageCircleQuestionMark from "lucide-react-native/icons/message-circle-question-mark";
-import MessagesSquare from "lucide-react-native/icons/messages-square";
-import Mic from "lucide-react-native/icons/mic";
-import Palette from "lucide-react-native/icons/palette";
-import Shield from "lucide-react-native/icons/shield";
-import SquareMenu from "lucide-react-native/icons/square-menu";
-import Vibrate from "lucide-react-native/icons/vibrate";
-import WandSparkles from "lucide-react-native/icons/wand-sparkles";
 import { useCallback } from "react";
 import { mobileUserName } from "@/features/auth/api/mobile-user-name";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { useFollowUpServers } from "@/features/servers/model/use-follow-ups";
 import { CreditStar } from "@/features/settings/components/credit-star";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
-import { agentDefaultsServers } from "@/features/settings/model/agent-defaults";
 import { useBillingState } from "@/features/settings/model/billing";
-import { useCreditsState } from "@/features/settings/model/credits";
+import { serverCreditHint, useCreditsState } from "@/features/settings/model/credits";
+import { assistant } from "@/features/shortcuts/assistant-native";
 import { shortcutsSupported } from "@/features/shortcuts/shortcuts-native";
+import { useSavedCustomWidgets } from "@/features/widgets/model/custom-widget-cache";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { ProfileAvatar } from "@/shared/components/profile-avatar";
 import { useRefreshedMobileFeature } from "@/shared/lib/mobile-features";
 import { useText } from "@/shared/lib/text";
+import {
+  Bell,
+  CreditCard,
+  Gift,
+  Hand,
+  Info,
+  Languages,
+  Layers2,
+  LayoutGrid,
+  Lock,
+  MessageCircleQuestionMark,
+  MessagesSquare,
+  Mic,
+  Palette,
+  Shield,
+  Sparkles,
+  SquareMenu,
+  Vibrate,
+  WandSparkles,
+} from "@/shared/ui/icons";
 
 const CREDITS_FRESH_MS = 30_000;
 
 export function SettingsScreen() {
+  const followUps = useFollowUpServers().length > 0;
   const { session } = useMobileSession();
-  const { t, format } = useText();
-  const managesAgents = useMobileWorkspaceSelector((workspace) => agentDefaultsServers(workspace).length > 0);
+  const text = useText();
+  const { t, format } = text;
   const displayName = session ? mobileUserName(session.user) : t("mobile.settings.home.profile");
   const apiUrl = session?.apiUrl ?? "";
   const cloudServersOn = useRefreshedMobileFeature(apiUrl, "cloudServers");
@@ -44,8 +53,15 @@ export function SettingsScreen() {
   const showsBilling = cloudServersOn && billing.data?.available !== false;
   const planCount = billing.data?.servers.length;
   const credits = useCreditsState();
+  const creditHint = serverCreditHint(credits.data, text);
   const { refetch: refetchCredits, dataUpdatedAt: creditsUpdatedAt } = credits;
   const signedIn = session !== null;
+  const offersCredits = PRODUCT_IDENTITY.cloudServices && signedIn && credits.data?.available !== false;
+  const offersReferrals = PRODUCT_IDENTITY.cloudServices && signedIn;
+  const widgetsSupported = useMobileWorkspaceSelector((workspace) =>
+    workspace.servers.some((server) => workspace.canUseCustomWidgets(server.id)),
+  );
+  const widgetsSaved = useSavedCustomWidgets((state) => Object.keys(state.servers).length > 0);
   useFocusEffect(
     useCallback(() => {
       if (signedIn && Date.now() - creditsUpdatedAt > CREDITS_FRESH_MS) void refetchCredits({ cancelRefetch: false });
@@ -69,7 +85,7 @@ export function SettingsScreen() {
           <Typography.Paragraph>{displayName}</Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
-      {showsBilling || session ? (
+      {showsBilling || offersCredits || offersReferrals ? (
         <SettingsSection title={t("mobile.settings.home.account")}>
           {showsBilling ? (
             <SettingsRow
@@ -86,16 +102,21 @@ export function SettingsScreen() {
               <Typography.Paragraph>{t("mobile.settings.billing.title")}</Typography.Paragraph>
             </SettingsRow>
           ) : null}
-          {session && credits.data?.available !== false ? (
+          {offersCredits ? (
             <SettingsRow
               leading={<CreditStar />}
               onPress={() => router.push("/settings/credits")}
-              value={credits.data?.available ? format.number(credits.data.balance) : undefined}
+              supportingText={creditHint}
+              value={
+                credits.data?.available && !creditHint
+                  ? format.number(primaryCreditServer(credits.data)?.balance ?? credits.data.balance)
+                  : undefined
+              }
             >
               <Typography.Paragraph>{t("mobile.settings.credits.title")}</Typography.Paragraph>
             </SettingsRow>
           ) : null}
-          {session ? (
+          {offersReferrals ? (
             <SettingsRow leading={<RowIcon icon={Gift} />} onPress={() => router.push("/settings/invite")}>
               <Typography.Paragraph>{t("mobile.settings.invite.title")}</Typography.Paragraph>
             </SettingsRow>
@@ -108,6 +129,9 @@ export function SettingsScreen() {
         </SettingsRow>
         <SettingsRow leading={<RowIcon icon={WandSparkles} />} onPress={() => router.push("/settings/animations")}>
           <Typography.Paragraph>{t("mobile.settings.animations.title")}</Typography.Paragraph>
+        </SettingsRow>
+        <SettingsRow leading={<RowIcon icon={Hand} />} onPress={() => router.push("/settings/gestures")}>
+          <Typography.Paragraph>{t("mobile.settings.gestures.title")}</Typography.Paragraph>
         </SettingsRow>
         <SettingsRow leading={<RowIcon icon={Vibrate} />} onPress={() => router.push("/settings/haptics")}>
           <Typography.Paragraph>{t("mobile.settings.feedback.haptics")}</Typography.Paragraph>
@@ -123,20 +147,31 @@ export function SettingsScreen() {
         <SettingsRow leading={<RowIcon icon={Mic} />} onPress={() => router.push("/settings/voice")}>
           <Typography.Paragraph>{t("mobile.settings.voice.title")}</Typography.Paragraph>
         </SettingsRow>
+        {followUps ? (
+          <SettingsRow leading={<RowIcon icon={Sparkles} />} onPress={() => router.push("/settings/proactivity")}>
+            <Typography.Paragraph>{t("followUps.title")}</Typography.Paragraph>
+          </SettingsRow>
+        ) : null}
         <SettingsRow leading={<RowIcon icon={Bell} />} onPress={() => router.push("/settings/notifications")}>
           <Typography.Paragraph>{t("mobile.settings.notifications.title")}</Typography.Paragraph>
         </SettingsRow>
         <SettingsRow leading={<RowIcon icon={SquareMenu} />} onPress={() => router.push("/settings/quick-actions")}>
           <Typography.Paragraph>{t("mobile.settings.quickActions.title")}</Typography.Paragraph>
         </SettingsRow>
-        {shortcutsSupported ? (
-          <SettingsRow leading={<RowIcon icon={Layers2} />} onPress={() => router.push("/settings/shortcuts")}>
-            <Typography.Paragraph>{t("mobile.settings.shortcuts.title")}</Typography.Paragraph>
+        {shortcutsSupported || assistant ? (
+          <SettingsRow
+            leading={<RowIcon icon={assistant ? Sparkles : Layers2} />}
+            onPress={() => router.push("/settings/shortcuts")}
+            supportingText={shortcutsSupported ? t("mobile.settings.shortcuts.setup") : undefined}
+          >
+            <Typography.Paragraph>
+              {assistant ? t("mobile.settings.assistant.title") : t("mobile.settings.shortcuts.title")}
+            </Typography.Paragraph>
           </SettingsRow>
         ) : null}
-        {managesAgents ? (
-          <SettingsRow leading={<RowIcon icon={Bot} />} onPress={() => router.push("/settings/agents")}>
-            <Typography.Paragraph>{t("mobile.settings.agents.title")}</Typography.Paragraph>
+        {widgetsSupported || widgetsSaved ? (
+          <SettingsRow leading={<RowIcon icon={LayoutGrid} />} onPress={() => router.push("/settings/widgets")}>
+            <Typography.Paragraph>{t("mobile.widget.custom.settings.title")}</Typography.Paragraph>
           </SettingsRow>
         ) : null}
       </SettingsSection>

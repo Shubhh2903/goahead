@@ -1,4 +1,9 @@
 import {
+  type DashboardPageView,
+  decodeDashboardPageList,
+  decodeDashboardPageView,
+  decodeDashboardRefreshResult,
+  decodeDashboardSnapshot,
   decodeLibraryFoldersSnapshot,
   decodeMachineAlertSettings,
   decodeMachineMetrics,
@@ -6,6 +11,15 @@ import {
   type MachineAlertSettings,
   type OpenBotDesktopApi,
 } from "@openbot/contracts/ipc";
+import {
+  DASHBOARD_PAGES_CAPABILITY,
+  DASHBOARD_PAGES_ROUTES,
+} from "@openbot/contracts/team-protocol/dashboard-pages-v1";
+import {
+  DASHBOARD_CAPABILITY,
+  DASHBOARD_REFRESH_CAPABILITY,
+  DASHBOARD_ROUTES,
+} from "@openbot/contracts/team-protocol/dashboard-v1";
 import {
   LIBRARY_FOLDERS_CAPABILITY,
   LIBRARY_FOLDERS_ROUTES,
@@ -25,11 +39,27 @@ import { currentText } from "@openbot/ui/text";
 import type { FilesPort } from "../files/files-port";
 import type { SidebarCardsPort } from "../sidebar/sidebar-port";
 
+function decodeDashboardPageRead(value: unknown): DashboardPageView | null {
+  if (typeof value !== "object" || value === null || !("page" in value))
+    throw new Error("Invalid dashboard page response.");
+  return value.page === null ? null : decodeDashboardPageView(value.page);
+}
+
 export function webMachineCalls(
   request: (serverId: string) => TeamApiRequest,
   hasCapability: (capability: string) => boolean,
 ): SidebarCardsPort & {
-  storage: Pick<OpenBotDesktopApi["storage"], "getLibraryFolders" | "changeLibraryFolders">;
+  storage: Pick<
+    OpenBotDesktopApi["storage"],
+    | "getLibraryFolders"
+    | "changeLibraryFolders"
+    | "getDashboard"
+    | "changeDashboard"
+    | "refreshDashboardCard"
+    | "listDashboardPages"
+    | "getDashboardPage"
+    | "changeDashboardPages"
+  >;
   hostAdmin: NonNullable<FilesPort["hostAdmin"]>;
 } {
   async function alerts(serverId: string, settings?: MachineAlertSettings) {
@@ -69,6 +99,37 @@ export function webMachineCalls(
           decodeLibraryFoldersSnapshot,
           decodeTeamProtocolV2Json(action),
         );
+      },
+      getDashboard: async (serverId) =>
+        hasCapability(DASHBOARD_CAPABILITY)
+          ? request(serverId)("POST", DASHBOARD_ROUTES.read, decodeDashboardSnapshot, {})
+          : null,
+      changeDashboard: async (action, serverId) => {
+        if (!hasCapability(DASHBOARD_CAPABILITY)) throw new Error(currentText().t("error.team.dashboardUnsupported"));
+        return request(serverId)(
+          "POST",
+          DASHBOARD_ROUTES.actions,
+          decodeDashboardSnapshot,
+          decodeTeamProtocolV2Json(action),
+        );
+      },
+      refreshDashboardCard: async ({ cardId }, serverId) => {
+        if (!hasCapability(DASHBOARD_REFRESH_CAPABILITY))
+          throw new Error(currentText().t("error.team.dashboardUnsupported"));
+        return request(serverId)("POST", DASHBOARD_ROUTES.refresh, decodeDashboardRefreshResult, { cardId });
+      },
+      listDashboardPages: async (serverId) =>
+        hasCapability(DASHBOARD_PAGES_CAPABILITY)
+          ? request(serverId)("POST", DASHBOARD_PAGES_ROUTES.list, decodeDashboardPageList, {})
+          : null,
+      getDashboardPage: async (read, serverId) =>
+        hasCapability(DASHBOARD_PAGES_CAPABILITY)
+          ? request(serverId)("POST", DASHBOARD_PAGES_ROUTES.read, decodeDashboardPageRead, { pageId: read.pageId })
+          : null,
+      changeDashboardPages: async (action, serverId) => {
+        if (!hasCapability(DASHBOARD_PAGES_CAPABILITY))
+          throw new Error(currentText().t("error.team.dashboardPagesUnsupported"));
+        return request(serverId)("POST", DASHBOARD_PAGES_ROUTES.actions, decodeDashboardPageList, action);
       },
     },
     hostAdmin: {

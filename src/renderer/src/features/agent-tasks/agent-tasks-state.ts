@@ -2,11 +2,14 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentEvent,
   AgentTask,
+  AgentTaskAwaitedReply,
   AgentTasksSnapshot,
   ArchivedAgentTasksCursor,
   ConversationSnapshot,
 } from "@openbot/contracts/ipc";
+import type { AgentThreadRequests } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
 import type { AppTextKey } from "@openbot/i18n";
+import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createStore, untrack } from "solid-js";
@@ -18,14 +21,23 @@ import type { AgentTasksPort } from "./agent-tasks-port";
 
 export type AgentTaskEvent = Extract<
   AgentEvent,
-  { type: "agent-tasks-changed" | "agent-task-conversation" | "agent-task-conversation-delta" }
+  {
+    type:
+      | "agent-tasks-changed"
+      | "agent-task-conversation"
+      | "agent-task-conversation-delta"
+      | "agent-thread-reads-changed"
+      | "agent-thread-requests-changed";
+  }
 >;
 
 export function isAgentTaskEvent(event: { type: string }): event is AgentTaskEvent {
   return (
     event.type === "agent-tasks-changed" ||
     event.type === "agent-task-conversation" ||
-    event.type === "agent-task-conversation-delta"
+    event.type === "agent-task-conversation-delta" ||
+    event.type === "agent-thread-reads-changed" ||
+    event.type === "agent-thread-requests-changed"
   );
 }
 
@@ -41,6 +53,13 @@ interface ArchivedPages {
   tasks: AgentTask[];
   hasMore: boolean;
   loading: boolean;
+}
+
+function deliveriesMissingFrom(task: AgentTask, queue: NonNullable<AgentTask["queue"]>): Set<string> {
+  const listed = new Set(queue.map((delivery) => delivery.id));
+  return new Set(
+    task.queuedMessages.flatMap((message) => (listed.has(message.deliveryId) ? [] : [message.deliveryId])),
+  );
 }
 
 const listIsFull = (snapshot: AgentTasksSnapshot) => snapshot.tasks.length >= INPUT_LIMITS.agentTasks;
@@ -79,6 +98,7 @@ export interface AgentTasksOptions {
   queuedMessageMovable: () => boolean;
   available: () => boolean;
   editable: () => boolean;
+  routineCards: () => boolean;
   readable: () => boolean;
   branchable: () => boolean;
   filesAccepted: () => boolean;
@@ -87,6 +107,7 @@ export interface AgentTasksOptions {
   pageable: () => boolean;
   aroundReadable: () => boolean;
   archivedPageable: () => boolean;
+  queuesListed: () => boolean;
   reloadKey: () => unknown;
 }
 
@@ -105,6 +126,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     pageable,
     aroundReadable,
     archivedPageable,
+    queuesListed,
   } = options;
   const scopeIsCurrent = createScopeGuard();
   const [state, setState] = createStore<AgentTasksState>({
@@ -114,15 +136,21 @@ export function createAgentTasks(options: AgentTasksOptions) {
     history: {},
     archived: {},
   });
-  const archivedRequests = new Map<string, number>();
+  const archivedRequests = new Map<string, Promise<boolean>>();
   const listRequests = new Map<string, number>();
+  const listReads = new Map<string, number>();
+  const reloadAgain = new Map<string, boolean>();
+  const eventsWithoutRequests = new Set<string>();
+  const pushedRequests = new Map<string, { version: number; byTask: Map<string, AgentTaskAwaitedReply[]> }>();
   const readRequests = new Map<string, number>();
+  const readingPreviews = new Set<string>();
   const unreadRequests = new Map<string, number>();
   const readMarks = new Map<string, string>();
   const marking = new Set<string>();
   let shown: ReadonlySet<string> = new Set();
   const hidden = new Set<string>();
   const newestMessages = new Map<string, string>();
+  const unlistedDeliveries = new Map<string, ReadonlySet<string>>();
 
   function rememberNewest(taskId: string, snapshot: ConversationSnapshot): string | undefined {
     const before = newestMessages.get(taskId);
@@ -171,12 +199,17 @@ export function createAgentTasks(options: AgentTasksOptions) {
       hidden.delete(taskId);
       hidden.add(taskId);
     }
-    for (const taskId of next) hidden.delete(taskId);
+    for (const taskId of next) {
+      if (!hidden.delete(taskId)) continue;
+      const snapshot = untrack(() => state.conversations[taskId]);
+      if (snapshot) readHistory(snapshot.agentId, taskId, snapshot);
+    }
     shown = next;
     dropHiddenConversations();
   }
 
   function setSnapshot(snapshot: AgentTasksSnapshot): boolean {
+    const pushed = pushedRequests.has(snapshot.agentId);
     const listed = new Set(snapshot.tasks.map((task) => task.id));
     const pages = untrack(() => keptArchivedPages(snapshot, listed));
     const ids = new Set([...listed, ...(pages?.tasks.map((task) => task.id) ?? [])]);
@@ -186,20 +219,26 @@ export function createAgentTasks(options: AgentTasksOptions) {
       return byId;
     });
     let staleQueue = false;
+    const listsQueues = untrack(queuesListed);
     const tasks = snapshot.tasks.map((task) => {
       const held = stored.get(task.id);
-      if (!held) return task;
       const next = { ...task };
-      if (task.branch === undefined && held.branch) next.branch = { ...held.branch };
-      if (task.queue === undefined && held.queue) {
+      if (task.queue !== undefined) unlistedDeliveries.set(task.id, deliveriesMissingFrom(task, task.queue));
+      else if (held?.queue || listsQueues) {
         const waiting = new Set(task.queuedMessages.map((message) => message.deliveryId));
-        next.queue = held.queue.filter((delivery) => waiting.has(delivery.id)).map((delivery) => ({ ...delivery }));
-        if (queuedKey(task) !== queuedKey(held)) staleQueue = true;
+        next.queue = (held?.queue ?? [])
+          .filter((delivery) => waiting.has(delivery.id))
+          .map((delivery) => ({ ...delivery }));
+        const unlisted = unlistedDeliveries.get(task.id);
+        const missing = [...deliveriesMissingFrom(task, next.queue)].some((id) => !unlisted?.has(id));
+        if (missing || (held && queuedKey(task) !== queuedKey(held))) staleQueue = true;
       }
+      if (!held) return next;
+      if (task.branch === undefined && held.branch) next.branch = { ...held.branch };
       if (task.awaitedReplies === undefined && held.awaitedReplies) {
         next.awaitedReplies = held.awaitedReplies.map((reply) => ({ ...reply }));
-        const changed = task.state !== held.state && (task.state === "idle" || held.awaitedReplies.length > 0);
-        if (changed || held.awaitedReplies.some((reply) => reply.status === "queued")) staleQueue = true;
+        const becameIdle = task.state !== held.state && task.state === "idle";
+        if (becameIdle || (!pushed && held.awaitedReplies.length > 0)) staleQueue = true;
       }
       return next;
     });
@@ -231,51 +270,76 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return { ...pages, tasks: tasks.map((task) => ({ ...task })) };
   }
 
-  function loadArchivedPage(agentId: string): void {
+  function olderArchived(agentId: string): { loading: boolean } | undefined {
+    const snapshot = state.snapshots[agentId];
+    const pages = state.archived[agentId];
+    if (!snapshot || !archivedPageable() || !port().listArchivedTasks) return undefined;
+    if (pages ? !pages.hasMore : !listIsFull(snapshot)) return undefined;
+    return { loading: pages?.loading ?? false };
+  }
+
+  function loadArchivedPage(agentId: string): Promise<boolean> {
+    const pending = archivedRequests.get(agentId);
+    if (pending) return pending;
     const list = port().listArchivedTasks;
     const snapshot = state.snapshots[agentId];
-    if (!list || !snapshot || state.archived[agentId]?.loading) return;
+    if (!list || !snapshot) return Promise.resolve(false);
     const last = state.archived[agentId]?.tasks.at(-1) ?? snapshot.tasks.findLast((task) => task.state === "closed");
     const before: ArchivedAgentTasksCursor | null = last
       ? { updatedAt: last.updatedAt, threadId: last.threadId }
       : null;
-    const request = (archivedRequests.get(agentId) ?? 0) + 1;
-    archivedRequests.set(agentId, request);
     setState((current) => {
       const pages = current.archived[agentId];
       current.archived[agentId] = { tasks: pages?.tasks ?? [], hasMore: pages?.hasMore ?? true, loading: true };
     });
-    const settle = (change: (pages: ArchivedPages) => ArchivedPages) => {
-      if (!scopeIsCurrent() || archivedRequests.get(agentId) !== request) return;
+    const settle = (change: (pages: ArchivedPages) => ArchivedPages): boolean => {
+      if (!scopeIsCurrent() || archivedRequests.get(agentId) !== request) return false;
+      archivedRequests.delete(agentId);
       setState((current) => {
         current.archived[agentId] = change(current.archived[agentId] ?? { tasks: [], hasMore: true, loading: false });
       });
+      return true;
     };
-    list({ agentId, before })
-      .then((page) =>
-        settle((pages) => {
+    const request: Promise<boolean> = list({ agentId, before })
+      .then((page) => {
+        let added = 0;
+        const current = settle((pages) => {
           const seen = new Set([
             ...(state.snapshots[agentId]?.tasks ?? []).map((task) => task.id),
             ...pages.tasks.map((task) => task.id),
           ]);
+          const next = page.tasks.filter((task) => !seen.has(task.id));
+          added = next.length;
           return {
-            tasks: [...pages.tasks, ...page.tasks.filter((task) => !seen.has(task.id))],
+            tasks: [...pages.tasks, ...next],
             hasMore: page.hasMore,
             loading: false,
           };
-        }),
-      )
+        });
+        return current && added > 0;
+      })
       .catch((error) => {
-        settle((pages) => ({ ...pages, loading: false }));
-        if (!scopeIsCurrent() || archivedRequests.get(agentId) !== request) return;
+        if (!settle((pages) => ({ ...pages, loading: false }))) return false;
         const { t, errorMessage } = currentText();
         actionToast.error(errorMessage(error, t("conversation.threads.error.load")));
+        return false;
       });
+    archivedRequests.set(agentId, request);
+    return request;
+  }
+
+  async function findThread(agentId: string, matches: (task: AgentTask) => boolean): Promise<AgentTask | undefined> {
+    const find = () => state.snapshots[agentId]?.tasks.find(matches) ?? state.archived[agentId]?.tasks.find(matches);
+    if (!find()) await loadTasks(agentId);
+    while (scopeIsCurrent() && activeAgentId() === agentId && !find() && olderArchived(agentId)) {
+      if (!(await loadArchivedPage(agentId))) break;
+    }
+    return scopeIsCurrent() && activeAgentId() === agentId ? find() : undefined;
   }
 
   function dropArchivedPages(agentId: string): void {
     if (!untrack(() => state.archived[agentId])) return;
-    archivedRequests.set(agentId, (archivedRequests.get(agentId) ?? 0) + 1);
+    archivedRequests.delete(agentId);
     setState((current) => {
       delete current.archived[agentId];
     });
@@ -461,6 +525,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       if (existing) {
         existing.text += event.delta;
         existing.status = "streaming";
+        if (event.itemType !== undefined && existing.itemType === undefined) existing.itemType = event.itemType;
         return;
       }
       conversation.messages.push({
@@ -470,6 +535,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
         text: event.delta,
         createdAt: event.createdAt,
         status: "streaming",
+        ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
       });
     });
   }
@@ -478,10 +544,61 @@ export function createAgentTasks(options: AgentTasksOptions) {
     const stored = untrack(() => state.snapshots[snapshot.agentId]);
     const known = stored && untrack(branchable) ? new Set(stored.tasks.map((task) => task.id)) : undefined;
     const before = stored ? untrack(() => unreadKey(stored)) : undefined;
+    if (snapshot.tasks.some((task) => task.awaitedReplies !== undefined))
+      eventsWithoutRequests.delete(snapshot.agentId);
+    else eventsWithoutRequests.add(snapshot.agentId);
     const staleQueue = applySnapshot(snapshot);
     if (staleQueue || (known && snapshot.tasks.some((task) => task.branch === undefined && !known.has(task.id))))
-      void loadTasks(snapshot.agentId);
-    else if (unreadKey(snapshot) !== before) loadUnread(snapshot.agentId);
+      reloadTasks(snapshot.agentId);
+    if (unreadKey(snapshot) !== before) loadUnread(snapshot.agentId);
+  }
+
+  function reloadTasks(agentId: string): void {
+    if (reloadAgain.has(agentId)) {
+      reloadAgain.set(agentId, true);
+      return;
+    }
+    reloadAgain.set(agentId, false);
+    void loadTasks(agentId).finally(() => {
+      const again = reloadAgain.get(agentId);
+      reloadAgain.delete(agentId);
+      if (again && scopeIsCurrent()) reloadTasks(agentId);
+    });
+  }
+
+  function keepAwaitedReplies(snapshot: AgentTasksSnapshot): void {
+    const listed = new Map(
+      snapshot.tasks.flatMap((task) => (task.awaitedReplies ? [[task.id, task.awaitedReplies]] : [])),
+    );
+    if (listed.size === 0 || !eventsWithoutRequests.has(snapshot.agentId)) return;
+    setState((current) => {
+      for (const task of current.snapshots[snapshot.agentId]?.tasks ?? []) {
+        const replies = listed.get(task.id);
+        if (replies) task.awaitedReplies = replies.map((reply) => ({ ...reply }));
+      }
+    });
+  }
+
+  function applyRequestsChanged(requests: AgentThreadRequests): void {
+    const byTask = new Map(requests.threads.map((thread) => [thread.taskId, thread.requests]));
+    const version = (pushedRequests.get(requests.agentId)?.version ?? 0) + 1;
+    pushedRequests.set(requests.agentId, { version, byTask });
+    setState((current) => {
+      for (const task of current.snapshots[requests.agentId]?.tasks ?? [])
+        task.awaitedReplies = (byTask.get(task.id) ?? []).map((reply) => ({ ...reply }));
+    });
+  }
+
+  function withPushedRequests(snapshot: AgentTasksSnapshot, version: number | undefined): AgentTasksSnapshot {
+    const pushed = pushedRequests.get(snapshot.agentId);
+    if (!pushed || pushed.version === version) return snapshot;
+    return {
+      ...snapshot,
+      tasks: snapshot.tasks.map((task) => ({
+        ...task,
+        awaitedReplies: (pushed.byTask.get(task.id) ?? []).map((reply) => ({ ...reply })),
+      })),
+    };
   }
 
   function unreadKey(snapshot: AgentTasksSnapshot): string {
@@ -490,6 +607,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   function applyEvent(event: AgentTaskEvent): void {
     if (event.type === "agent-tasks-changed") applyTasksChanged(event.snapshot);
+    else if (event.type === "agent-thread-reads-changed") loadUnread(event.agentId);
+    else if (event.type === "agent-thread-requests-changed") applyRequestsChanged(event.requests);
     else if (event.type === "agent-task-conversation") applyConversation(event.taskId, event.snapshot);
     else applyDelta(event);
   }
@@ -497,10 +616,18 @@ export function createAgentTasks(options: AgentTasksOptions) {
   function loadTasks(agentId: string): Promise<boolean> {
     const request = (listRequests.get(agentId) ?? 0) + 1;
     listRequests.set(agentId, request);
+    const read = (listReads.get(agentId) ?? 0) + 1;
+    listReads.set(agentId, read);
+    const pushedVersion = pushedRequests.get(agentId)?.version;
     return port()
       .listTasks(agentId)
-      .then((snapshot) => {
-        if (!scopeIsCurrent() || listRequests.get(agentId) !== request) return false;
+      .then((listed) => {
+        if (!scopeIsCurrent()) return false;
+        const snapshot = withPushedRequests(listed, pushedVersion);
+        if (listRequests.get(agentId) !== request) {
+          if (listReads.get(agentId) === read && snapshot === listed) keepAwaitedReplies(snapshot);
+          return false;
+        }
         setSnapshot(snapshot);
         loadUnread(agentId);
         return true;
@@ -549,6 +676,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   function loadUnread(agentId: string): void {
+    if (untrack(() => state.snapshots[agentId]?.readOnly)) return;
     const list = untrack(readable) ? port().listTaskReads : undefined;
     if (!list) return;
     const request = nextUnreadRequest(agentId);
@@ -569,7 +697,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   function unreadCount(task: AgentTask): number {
-    return task.state === "closed" ? 0 : (state.unread[task.agentId]?.[task.id] ?? 0);
+    return task.state === "closed" || !isAgentTaskListed(task) ? 0 : (state.unread[task.agentId]?.[task.id] ?? 0);
   }
 
   const unreadTotals = createMemo(() => {
@@ -581,24 +709,37 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return totals;
   });
 
-  function openTask(agentId: string, taskId: string): void {
+  function openTask(agentId: string, taskId: string, openingChat = true): void {
+    if (!openingChat) {
+      if (readingPreviews.has(taskId)) return;
+      readingPreviews.add(taskId);
+    }
     const request = (readRequests.get(taskId) ?? 0) + 1;
     readRequests.set(taskId, request);
     void port()
-      .readTask({ agentId, taskId })
+      .readTask({ agentId, taskId, ...(openingChat ? { openingChat: true } : {}) })
       .then((snapshot) => {
         if (!scopeIsCurrent()) return;
+        if (openingChat)
+          updateArchivedPage(agentId, taskId, (tasks) =>
+            tasks.map((task) =>
+              task.id === taskId && !isAgentTaskListed(task) ? { ...task, routineThreadOpened: true } : task,
+            ),
+          );
         if (readRequests.get(taskId) !== request) {
           rememberNewest(taskId, snapshot);
           return;
         }
         applyConversation(taskId, snapshot);
-        readHistory(agentId, taskId, snapshot);
+        if (openingChat || shown.has(taskId)) readHistory(agentId, taskId, snapshot);
       })
       .catch((error) => {
         if (!scopeIsCurrent() || readRequests.get(taskId) !== request) return;
         const { t, errorMessage } = currentText();
         actionToast.error(errorMessage(error, t("conversation.threads.error.read")));
+      })
+      .finally(() => {
+        if (!openingChat) readingPreviews.delete(taskId);
       });
   }
 
@@ -703,9 +844,15 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return receipt !== null;
   }
 
+  const cancellingDeliveries = new Set<string>();
+
   function cancelQueuedMessage(agentId: string, deliveryId: string): void {
     const queue = port().queue;
-    if (queue) void runAction(() => queue.cancelQueuedMessage({ agentId, deliveryId }), "app.errorStatus.cancel");
+    if (!queue || cancellingDeliveries.has(deliveryId)) return;
+    cancellingDeliveries.add(deliveryId);
+    void runAction(() => queue.cancelQueuedMessage({ agentId, deliveryId }), "app.errorStatus.cancel").finally(() =>
+      cancellingDeliveries.delete(deliveryId),
+    );
   }
 
   function steerQueuedMessage(agentId: string, taskId: string, deliveryId: string, expectedTurnId: string): void {
@@ -725,6 +872,11 @@ export function createAgentTasks(options: AgentTasksOptions) {
   function reorderQueue(agentId: string, taskId: string, deliveryIds: string[]): void {
     const queue = port().queue;
     if (queue) void runAction(() => queue.reorderQueue({ agentId, taskId, deliveryIds }), "app.errorStatus.reorder");
+  }
+
+  function stopRoutineRun(agentId: string, routineId: string, runId: string): void {
+    if (!options.routineCards()) return;
+    void runAction(() => port().stopRoutineRun({ agentId, routineId, runId }), "conversation.threads.error.stop");
   }
 
   function stopTask(agentId: string, taskId: string): void {
@@ -787,25 +939,28 @@ export function createAgentTasks(options: AgentTasksOptions) {
     });
   }
 
-  function markTaskRead(agentId: string, taskId: string, throughMessageId: string): void {
-    if (!readable() || readMarks.get(taskId) === throughMessageId || state.history[taskId]?.hasNewer) return;
-    readMarks.set(taskId, throughMessageId);
-    nextUnreadRequest(agentId);
-    setUnread(agentId, taskId, 0);
-    marking.add(taskId);
-    void port()
-      .markTaskRead({ agentId, taskId, throughMessageId })
-      .then((read) => {
-        if (readMarks.get(taskId) !== throughMessageId) return;
-        marking.delete(taskId);
-        if (scopeIsCurrent()) setUnread(agentId, taskId, read.unreadCount);
-      })
-      .catch(() => {
-        if (readMarks.get(taskId) !== throughMessageId) return;
-        marking.delete(taskId);
-        readMarks.delete(taskId);
-        if (scopeIsCurrent()) loadUnread(agentId);
-      });
+  function taskReadHandler(agentId: string, taskId: string) {
+    if (!readable() || state.history[taskId]?.hasNewer) return undefined;
+    return (throughMessageId: string) => {
+      if (readMarks.get(taskId) === throughMessageId) return;
+      readMarks.set(taskId, throughMessageId);
+      nextUnreadRequest(agentId);
+      setUnread(agentId, taskId, 0);
+      marking.add(taskId);
+      void port()
+        .markTaskRead({ agentId, taskId, throughMessageId })
+        .then((read) => {
+          if (readMarks.get(taskId) !== throughMessageId) return;
+          marking.delete(taskId);
+          if (scopeIsCurrent()) setUnread(agentId, taskId, read.unreadCount);
+        })
+        .catch(() => {
+          if (readMarks.get(taskId) !== throughMessageId) return;
+          marking.delete(taskId);
+          readMarks.delete(taskId);
+          if (scopeIsCurrent()) loadUnread(agentId);
+        });
+    };
   }
 
   async function taskMessages(agentId: string, taskId: string): Promise<ConversationSnapshot["messages"]> {
@@ -874,7 +1029,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     await Promise.all(
       unread.map(async (task) => {
         const latestMessageId = (await taskMessages(agentId, task.id)).at(-1)?.id;
-        if (latestMessageId && scopeIsCurrent()) markTaskRead(agentId, task.id, latestMessageId);
+        if (latestMessageId && scopeIsCurrent()) taskReadHandler(agentId, task.id)?.(latestMessageId);
       }),
     );
   }
@@ -891,7 +1046,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       void loadTasks(agentId).then((loaded) => {
         if (!loaded) return;
         for (const [taskId, conversation] of Object.entries(state.conversations)) {
-          if (conversation.agentId === agentId) openTask(agentId, taskId);
+          if (conversation.agentId === agentId) openTask(agentId, taskId, false);
         }
       });
     }
@@ -908,14 +1063,9 @@ export function createAgentTasks(options: AgentTasksOptions) {
       const pages = state.archived[agentId]?.tasks;
       return snapshot && pages?.length ? { ...snapshot, tasks: [...snapshot.tasks, ...pages] } : snapshot;
     },
-    olderArchived: (agentId: string): { loading: boolean } | undefined => {
-      const snapshot = state.snapshots[agentId];
-      const pages = state.archived[agentId];
-      if (!snapshot || !archivedPageable() || !port().listArchivedTasks) return undefined;
-      if (pages ? !pages.hasMore : !listIsFull(snapshot)) return undefined;
-      return { loading: pages?.loading ?? false };
-    },
+    olderArchived,
     loadArchivedPage,
+    findThread,
     conversation: (taskId: string): ConversationSnapshot | undefined => state.conversations[taskId],
     olderMessages: (taskId: string): { loading: boolean } | undefined => {
       const history = state.history[taskId];
@@ -937,6 +1087,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
     canBranch,
     branchTask,
     sendToTask,
+    routineCards: options.routineCards,
+    stopRoutineRun,
     stopTask,
     queueActions: (): boolean => port().queue !== undefined,
     cancelQueuedMessage,
@@ -948,7 +1100,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     deleteTask,
     canDeleteMessage,
     deleteTaskMessage,
-    markTaskRead,
+    taskReadHandler,
     markAllTasksRead,
     taskHasMessage,
     loadMessage,

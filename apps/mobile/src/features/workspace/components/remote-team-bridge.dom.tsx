@@ -2,7 +2,9 @@
 
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_WEB_CLIENT_PROTOCOL } from "@openbot/contracts/team-protocol/current";
+import { decodeSyncClientMessage, type SyncClientMessage } from "@openbot/contracts/team-protocol/sync-v1";
 import { sourceText } from "@openbot/i18n/source";
+import { bytesToBase64 } from "@openbot/team-client/base64";
 import {
   createRemoteTeamPeer,
   decodeRemoteTeamCommand,
@@ -28,15 +30,19 @@ export type RemoteTeamBridgeHandle = {
   setActive: (active: BridgeJson) => void;
   networkChanged: (value: BridgeJson) => void;
   cancelUpload: (value: BridgeJson) => void;
+  sendSync: (message: BridgeJson) => void;
 };
 
 interface RemoteTeamBridgeProps extends Omit<RemoteTeamPeerActions, "onTeamEvent"> {
   ref?: Ref<RemoteTeamBridgeHandle>;
   active: boolean;
+  signalHomeHostId: string;
+  signalHomeUrl: string | null;
+  onSignalHome: (hostId: string, signalUrl: string) => Promise<void>;
   onTeamEvents: (hostId: string, events: RemoteTeamEvent[]) => Promise<void>;
   onCommandResult: (result: RemoteTeamCommandResult) => Promise<void>;
   onReady?: () => Promise<void>;
-  onBrowserViewEvent?: (event: BrowserViewBridgeEvent) => Promise<void>;
+  onBrowserViewEvent?: (event: BrowserViewBridgeEvent<string>) => Promise<void>;
   onRemoteDesktopEvent?: (event: RemoteDesktopRelayEvent) => Promise<void>;
   dom?: import("expo/dom").DOMProps;
 }
@@ -77,6 +83,9 @@ function requestError(body: unknown): string {
 export default function RemoteTeamBridge({
   ref,
   active,
+  signalHomeHostId,
+  signalHomeUrl,
+  onSignalHome,
   onCommandResult,
   onReady,
   onBrowserViewEvent,
@@ -86,6 +95,9 @@ export default function RemoteTeamBridge({
 }: RemoteTeamBridgeProps) {
   const teamEvents = useRef(onTeamEvents);
   teamEvents.current = onTeamEvents;
+  const knownSignalHome = useRef(signalHomeUrl ? { hostId: signalHomeHostId, signalUrl: signalHomeUrl } : null);
+  const signalHomeSaved = useRef(onSignalHome);
+  signalHomeSaved.current = onSignalHome;
   const runtime = useRef<ReturnType<typeof createRemoteTeamPeer> | null>(null);
   const eventBatch = useRef<ReturnType<typeof createTeamEventBatch> | null>(null);
   eventBatch.current ??= createTeamEventBatch(
@@ -114,6 +126,7 @@ export default function RemoteTeamBridge({
     onDownloadProgress: afterTeamEvents(callbacks.onDownloadProgress),
     onAccountProfileChanged: afterTeamEvents(callbacks.onAccountProfileChanged),
     onAccountServersChanged: afterTeamEvents(callbacks.onAccountServersChanged),
+    onSyncEvent: afterTeamEvents(callbacks.onSyncEvent),
     onHostStreamData: (data) => {
       browserView.current?.receive(data);
       remoteDesktop.current?.receive(data);
@@ -127,7 +140,19 @@ export default function RemoteTeamBridge({
       await callbacks.onConnectionUpdate(update);
     },
   };
-  if (!runtime.current) runtime.current = createRemoteTeamPeer(actions, { clientProtocol: TEAM_WEB_CLIENT_PROTOCOL });
+  if (!runtime.current)
+    runtime.current = createRemoteTeamPeer(actions, {
+      clientProtocol: TEAM_WEB_CLIENT_PROTOCOL,
+      clientKind: "phone",
+      signalHomes: {
+        get: (hostId) => (knownSignalHome.current?.hostId === hostId ? knownSignalHome.current.signalUrl : undefined),
+        set: (hostId, signalUrl) => {
+          if (knownSignalHome.current?.hostId === hostId && knownSignalHome.current.signalUrl === signalUrl) return;
+          knownSignalHome.current = { hostId, signalUrl };
+          void signalHomeSaved.current(hostId, signalUrl).catch(() => undefined);
+        },
+      },
+    });
   const peer = runtime.current;
   if (!browserView.current)
     browserView.current = createBrowserViewBridge(
@@ -144,7 +169,8 @@ export default function RemoteTeamBridge({
         if (result.status !== undefined && result.status >= 400) throw new Error(requestError(result.body));
         return result.body;
       },
-      (event) => void browserViewEvent.current?.(event),
+      (event) =>
+        void browserViewEvent.current?.(event.type === "frame" ? { ...event, jpeg: bytesToBase64(event.jpeg) } : event),
     );
   const views = browserView.current;
   if (!remoteDesktop.current)
@@ -188,9 +214,20 @@ export default function RemoteTeamBridge({
       peer.setActive(value);
     };
   const setActive = applyActive.current;
-  const networkChanged = useRef(() => peer.networkMoved()).current;
+  const networkChanged = useRef((change: BridgeJson) =>
+    change === "changed" ? peer.networkChanged() : peer.networkMoved(),
+  ).current;
   const cancelUpload = useRef(() => {
     void peer.cancelUpload().catch(() => undefined);
+  }).current;
+  const sendSync = useRef((value: unknown) => {
+    let message: SyncClientMessage | null;
+    try {
+      message = decodeSyncClientMessage(value);
+    } catch {
+      message = null;
+    }
+    if (message) void peer.sendSync(message).catch(() => undefined);
   }).current;
 
   useDOMImperativeHandle<RemoteTeamBridgeHandle>(
@@ -202,8 +239,9 @@ export default function RemoteTeamBridge({
       setActive,
       networkChanged,
       cancelUpload,
+      sendSync,
     }),
-    [views, desktopStreams, teamCommands, setActive, networkChanged, cancelUpload],
+    [views, desktopStreams, teamCommands, setActive, networkChanged, cancelUpload, sendSync],
   );
 
   const readySent = useRef(false);

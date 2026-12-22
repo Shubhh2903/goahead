@@ -153,6 +153,8 @@ export interface AccountRateLimitsReadResult {
   sharedQuotaWith?: AgentProviderId | undefined;
   rateLimitsByLimitId?: Record<string, AccountRateLimitResult | undefined> | null | undefined;
   rateLimitResetCredits?: { availableCount: number } | null | undefined;
+  signedInEmail?: string | undefined;
+  modelWindowUnknown?: true | undefined;
 }
 
 export interface ThreadItem {
@@ -193,6 +195,7 @@ export type ResponseDecoder<T> = (value: unknown) => T;
 export interface ModelListResponse {
   nextCursor?: string;
   steersTurns?: boolean;
+  hearsAudio?: boolean;
   data: Array<{
     model?: string;
     displayName?: string;
@@ -200,9 +203,11 @@ export interface ModelListResponse {
     supportedReasoningEfforts?: Array<{ reasoningEffort?: string }>;
     reasoningEffortConfigurable?: boolean;
     hidden?: boolean;
+    upgrade?: string;
     serviceTiers?: Array<{ id: string; name?: string }>;
     additionalSpeedTiers?: string[];
     steersTurns?: boolean;
+    hearsAudio?: boolean;
   }>;
 }
 
@@ -210,15 +215,19 @@ export function decodeModelListResponse(value: unknown): ModelListResponse {
   const data = getArray(value, "data");
   const nextCursor = getString(value, "nextCursor");
   const steersTurns = isRecord(value) && value.steersTurns === true;
+  const hearsAudio = isRecord(value) && value.hearsAudio === true;
   return {
     ...(nextCursor ? { nextCursor } : {}),
     ...(steersTurns ? { steersTurns } : {}),
+    ...(hearsAudio ? { hearsAudio } : {}),
     data: data.filter(isRecord).map((item) => ({
       ...(isString(item.model) ? { model: item.model } : {}),
       ...(isString(item.displayName) ? { displayName: item.displayName } : {}),
       ...(isString(item.defaultReasoningEffort) ? { defaultReasoningEffort: item.defaultReasoningEffort } : {}),
       ...(isBoolean(item.hidden) ? { hidden: item.hidden } : {}),
+      ...(isString(item.upgrade) ? { upgrade: item.upgrade } : {}),
       ...(item.steersTurns === true ? { steersTurns: true } : {}),
+      ...(item.hearsAudio === true ? { hearsAudio: true } : {}),
       ...(isBoolean(item.reasoningEffortConfigurable)
         ? { reasoningEffortConfigurable: item.reasoningEffortConfigurable }
         : {}),
@@ -322,6 +331,7 @@ export function decodeAccountRateLimitsReadResult(value: unknown): AccountRateLi
   const rateLimitsByLimitId = decodeRateLimitsById(record.rateLimitsByLimitId);
   const rateLimitResetCredits = decodeRateLimitResetCredits(record.rateLimitResetCredits);
   const groups = decodeRateLimitGroups(record.groups);
+  const signedInEmail = optionalString(record, "signedInEmail");
   const { sharedQuotaWith } = record;
   if (sharedQuotaWith !== undefined && !isAgentProvider(sharedQuotaWith))
     throw new Error("Invalid rate limit shared quota provider.");
@@ -332,6 +342,8 @@ export function decodeAccountRateLimitsReadResult(value: unknown): AccountRateLi
     ...(groups === undefined ? {} : { groups }),
     ...(sharedQuotaWith === undefined ? {} : { sharedQuotaWith }),
     ...(rateLimitResetCredits === undefined ? {} : { rateLimitResetCredits }),
+    ...(signedInEmail ? { signedInEmail } : {}),
+    ...(record.modelWindowUnknown === true ? { modelWindowUnknown: true } : {}),
   };
 }
 
@@ -350,6 +362,12 @@ export function decodeAccountRateLimitsUpdated(value: unknown): AccountRateLimit
 export function decodeThreadResponse(value: unknown): ThreadResponse {
   const record = decodeRecord(value, "thread response");
   return { thread: decodeThreadRecord(record.thread) };
+}
+
+export function decodeRequestedTurnId(params: unknown): string | null {
+  if (!isRecord(params)) return null;
+  if (isString(params.clientTurnId)) return params.clientTurnId;
+  return isString(params.clientUserMessageId) ? params.clientUserMessageId : null;
 }
 
 export function decodeTurnResponse(value: unknown): TurnResponse {

@@ -113,6 +113,34 @@ try {
   {
     const agent: AgentName = "deletes";
     const from = (await readJsonl<Entry>(logPath(agent))).length;
+    const client = createProfileClient(cli, 20_000, context);
+    clients.push(client);
+    let attempts = 0;
+    await assert.rejects(
+      runCauseEffect(
+        generateTextWithoutTools(client, modelOf(agent), "Do not send this request.", undefined, {
+          beforeStart: () => {
+            attempts++;
+            return false;
+          },
+          observe: () => {},
+        }),
+      ),
+    );
+    const log = await entries(agent, from);
+    const prompted = sessions(log, "session/prompt");
+    const deleted = sessions(log, "session/delete");
+    report.cases.push({ name: "no prompt after the host refuses the reservation", answer: null, prompted, deleted });
+    assert.equal(attempts, 1);
+    assert.deepEqual(prompted, []);
+    const created = sessions(log, "session/new");
+    assert.ok(created.length > 0);
+    assert.deepEqual(deleted.toSorted(), created.toSorted());
+  }
+
+  {
+    const agent: AgentName = "deletes";
+    const from = (await readJsonl<Entry>(logPath(agent))).length;
     const client = driver.createClient(cli, 20_000, context, undefined);
     clients.push(client);
     client.start();
@@ -133,6 +161,35 @@ try {
       result.prompted.every((id) => !result.deleted.includes(id)),
       "GoAhead keeps the chat session when the client stops.",
     );
+  }
+
+  for (const agent of AGENTS) {
+    const from = (await readJsonl<Entry>(logPath(agent))).length;
+    const client = driver.createClient(cli, 20_000, context, undefined);
+    clients.push(client);
+    client.start();
+    const model = modelOf(agent).id;
+    const thread = await startThread(client, { model, cwd: workspace, runtimeWorkspaceRoots: [workspace] });
+    const turn = await runTurn(client, thread, { model, text: "routine run" });
+    assert.ok(client.deleteThread, "The ACP client can delete a finished routine session.");
+    await runCauseEffect(client.deleteThread(thread));
+    if (client.releaseThread) await runCauseEffect(client.releaseThread(thread));
+    await runCauseEffect(client.stop());
+    const log = await entries(agent, from);
+    const result: Case = {
+      name: `finished routine session on an agent that ${agent === "deletes" ? "deletes" : "keeps"} sessions`,
+      answer: turn.reply,
+      prompted: sessions(log, "session/prompt"),
+      deleted: sessions(log, "session/delete"),
+    };
+    report.cases.push(result);
+    assert.equal(result.prompted.length, 1, "The routine run prompts one session.");
+    if (agent === "deletes")
+      assert.ok(
+        result.prompted.every((id) => result.deleted.includes(id)),
+        "GoAhead deletes the finished routine session.",
+      );
+    else assert.deepEqual(result.deleted, [], "GoAhead sends no session/delete to an agent that does not support it.");
   }
 
   report.passed = true;

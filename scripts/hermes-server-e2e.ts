@@ -230,7 +230,8 @@ function startMockModel(requests: string[]) {
 }
 
 async function host(): Promise<void> {
-  const image = argument("--image") ?? "ghcr.io/nightly-labs/openbot:latest";
+  const image = argument("--image");
+  if (!image) throw new Error("Pass --image with the name of a GoAhead image that you built.");
   const tag = randomBytes(4).toString("hex");
   const testImage = `openbot-hermes-server-e2e:${tag}`;
   const volume = `openbot-hermes-server-e2e-${tag}`;

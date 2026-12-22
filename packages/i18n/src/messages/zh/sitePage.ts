@@ -171,7 +171,6 @@ export const messages = {
     "GoAhead 助手可以使用的应用和工具。在 GoAhead 中打开应用，并在那里决定它连接什么。",
   "sitePage.marketplace.agentTitle": "{name} — GoAhead 助手",
   "sitePage.marketplace.skillTitle": "{name} — GoAhead 技能",
-  "sitePage.marketplace.agentImageAlt": "{name}，由 {creator} 创建的 GoAhead 助手",
   "sitePage.marketplace.skillImageAlt": "{name}，由 {creator} 创建的 GoAhead 技能",
   "sitePage.marketplace.categories": "类别",
   "sitePage.marketplace.allCategories": "全部",

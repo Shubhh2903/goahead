@@ -44,7 +44,6 @@ export const messages = {
   "mobile.app.quickAction.support": "Espere, não me apague!",
   "mobile.app.quickAction.supportSubtitle": "Diga o que podemos melhorar",
   "mobile.app.update.title": "GoAhead {version} chegou",
-  "mobile.app.update.readyTitle": "Um novo GoAhead está pronto",
   "mobile.app.update.storeBody": "Receba os recursos e as correções mais recentes.",
   "mobile.app.update.readyBody": "O GoAhead reinicia para instalar.",
   "mobile.app.update.install": "Atualizar",

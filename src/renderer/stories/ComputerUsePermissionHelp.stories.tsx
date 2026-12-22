@@ -1,11 +1,14 @@
 import type { ComputerUseState, MacPermissionId } from "@openbot/contracts/ipc";
 import { onCleanup } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import logo from "../src/assets/openbot-logo-production.png?inline";
+import { ComputerUsePermissionGuide } from "../src/features/computer-use/ComputerUsePermissionGuide";
 import { ComputerUsePermissionHelp } from "../src/features/computer-use/ComputerUsePermissionHelp";
 import { createMockOpenBot } from "./mock-openbot";
 
 function state(granted: readonly MacPermissionId[]): ComputerUseState {
   return {
+    browserProfileAccess: true,
     status: granted.length === 2 ? "ready" : "permissions-required",
     permissions: (["screen-recording", "accessibility"] as const).map((id) => ({ id, granted: granted.includes(id) })),
     message: null,
@@ -17,18 +20,25 @@ function MockedHelp(props: {
   granted?: readonly MacPermissionId[];
   app?: string | null;
   sunshine?: boolean;
+  screenAsk?: boolean;
+  guide?: boolean;
 }) {
   const previousApi = window.openbot;
   const mock = createMockOpenBot();
   mock.api.computerUse.getState = async () => state(props.granted ?? []);
-  const name = props.app === undefined ? "Electron" : props.app;
-  mock.api.computerUse.getPermissionApp = async () => (name ? { name, iconDataUrl: null } : null);
+  mock.api.computerUse.hasScreenRecordingAccess = async () => props.granted?.includes("screen-recording") ?? false;
+  const name = props.app === undefined ? "GoAhead" : props.app;
+  mock.api.computerUse.getPermissionApp = async () =>
+    name ? { name, iconDataUrl: name === "GoAhead" ? logo : null } : null;
   window.openbot = mock.api;
   onCleanup(() => {
     mock.dispose();
     window.openbot = previousApi;
   });
-  return <ComputerUsePermissionHelp permission={props.permission} sunshine={props.sunshine} />;
+  if (props.guide) return <ComputerUsePermissionGuide />;
+  return (
+    <ComputerUsePermissionHelp permission={props.permission} sunshine={props.sunshine} screenAsk={props.screenAsk} />
+  );
 }
 
 const meta = {
@@ -48,6 +58,10 @@ export const Accessibility: Story = {
   render: () => <MockedHelp permission="accessibility" />,
 };
 
+export const ScreenRecordingGranted: Story = {
+  render: () => <MockedHelp permission="screen-recording" granted={["screen-recording"]} screenAsk />,
+};
+
 export const Granted: Story = {
   render: () => <MockedHelp permission="accessibility" granted={["accessibility"]} />,
 };
@@ -58,4 +72,8 @@ export const WithoutApplication: Story = {
 
 export const Sunshine: Story = {
   render: () => <MockedHelp permission="accessibility" app="Sunshine" sunshine />,
+};
+
+export const DragGuide: Story = {
+  render: () => <MockedHelp permission="screen-recording" guide />,
 };

@@ -1,0 +1,10 @@
+{
+  "id": "goahead",
+  "name": "GoAhead",
+  "version": "1.0.4",
+  "minAppVersion": "1.11.4",
+  "description": "Chat with your GoAhead agents in the sidebar. Share the open note or selected text with a message.",
+  "author": "GoAhead",
+  "authorUrl": "https://goahead.multicodegenius.com",
+  "isDesktopOnly": false
+}

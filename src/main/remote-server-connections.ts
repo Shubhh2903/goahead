@@ -34,6 +34,7 @@ export class RemoteServerConnections {
   readonly #onChanged: () => void;
   readonly #onReconnectSuspended: (serverId: string) => void;
   readonly #statuses = new Map<string, MutableStatus>();
+  readonly #connectFailureIssues = new WeakSet<ServerConnectionIssue>();
 
   constructor(options: RemoteServerConnectionsOptions) {
     this.#appVersion = options.appVersion;
@@ -62,7 +63,12 @@ export class RemoteServerConnections {
 
   setHostedStart(serverId: string, start: ServerSummary["hostedStart"]): boolean {
     const status = this.#mutable(serverId);
-    if (status.hostedStart?.step === start?.step && status.hostedStart?.startedAt === start?.startedAt) return false;
+    if (
+      status.hostedStart?.step === start?.step &&
+      status.hostedStart?.startedAt === start?.startedAt &&
+      status.hostedStart?.movingTo === start?.movingTo
+    )
+      return false;
     status.hostedStart = start;
     return true;
   }
@@ -165,8 +171,12 @@ export class RemoteServerConnections {
     this.#apply(serverId, hostUnreachable(reference), null);
   }
 
-  reportConnectFailure(serverId: string, failure: unknown): void {
-    this.#apply(serverId, classifyConnectFailure(failure), null);
+  reportConnectFailure(serverId: string, failure: unknown): boolean {
+    const current = this.issueFor(serverId);
+    if (current && !this.#connectFailureIssues.has(current)) return false;
+    const outcome = classifyConnectFailure(failure);
+    if (outcome.issue) this.#connectFailureIssues.add(outcome.issue);
+    return this.#apply(serverId, outcome, null).changed;
   }
 
   forget(serverId: string): void {

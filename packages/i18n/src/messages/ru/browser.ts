@@ -181,7 +181,6 @@ export const messages = {
   "browser.signIn.sending": "Отправка на {server}…",
   "browser.signIn.sent": "Выполнен вход в {site} на {server}",
   "browser.signIn.notFound": "GoAhead не нашёл вход в {site}. Войдите в окне, затем выберите «Готово».",
-  "browser.signIn.stillSignedOut": "{server} всё ещё показывает страницу входа в {site}. Завершите вход в окне.",
   "browser.signIn.failed": "GoAhead не удалось отправить вход.",
   "browser.profiles.title": "Профили браузера",
   "browser.profiles.subtitle":

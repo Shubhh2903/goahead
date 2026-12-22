@@ -1,3 +1,7 @@
+import { sourceText } from "@openbot/i18n/source";
+import type { CauseCode } from "@openbot/telemetry";
+import { getString } from "../protocol";
+
 export function isMcpSubsystemDiagnostic(message: string): boolean {
   if (/openbot/i.test(message)) return false;
   return /\b(mcp|rmcp)\b|\bworker quit with (?:fatal|join error|reason):/i.test(message);
@@ -115,10 +119,6 @@ export function isUsageReadDiagnostic(message: string): boolean {
   return /\bERROR\s+billing:\s+(?:upstream request failed|upstream error|failed to parse response)\b/.test(message);
 }
 
-export function isGitSpawnDiagnostic(message: string): boolean {
-  return /\bERROR\s+git_cli:\s+(?:Command::output\(\) FAILED \(spawn error\)|spawn failed\b)/.test(message);
-}
-
 export function isAcpHandlerDiagnostic(message: string): boolean {
   return /^Error handling (?:request|notification)\b/.test(message);
 }
@@ -142,6 +142,30 @@ const RUST_LOG_RECORD =
 
 export function isRustLogBelowErrorDiagnostic(message: string): boolean {
   return RUST_LOG_RECORD.test(message);
+}
+
+const STRUCTURED_LOG_BELOW_ERROR_LEVELS = new Set(["trace", "debug", "info", "warn", "warning"]);
+
+function structuredLogLevel(message: string): string | null {
+  if (!message.startsWith("{") || !message.endsWith("}")) return null;
+  try {
+    const record = JSON.parse(message);
+    return getString(record, "level") ?? getString(record, "severity");
+  } catch {
+    return null;
+  }
+}
+
+export function isStructuredLogBelowErrorDiagnostic(message: string): boolean {
+  const level = structuredLogLevel(message.trim());
+  return level !== null && STRUCTURED_LOG_BELOW_ERROR_LEVELS.has(level.toLowerCase());
+}
+
+const NODE_PROCESS_WARNING_RECORD =
+  /^\(node:\d+\) (?:\[[\w-]+\] )?\w*Warning: |^\(Use `[^`\n]+ --trace-(?:warnings|deprecation) \.\.\.` to show where the warning was created\)$/u;
+
+export function isNodeProcessWarningDiagnostic(message: string): boolean {
+  return NODE_PROCESS_WARNING_RECORD.test(message);
 }
 
 const PI_WARNING_RECORD = /^Warning: /u;
@@ -174,15 +198,29 @@ export function isUsageLimitDiagnostic(message: string): boolean {
     /\b(?:exhausted|depleted|exceeded|insufficient|reached)\b.{0,80}\b(?:quota|credits?|credit balance|usage balance|usage limits?)\b/iu.test(
       message,
     ) ||
+    /\b(?:quota|credits?|credit balance|usage balance)\b(?: (?:is|are|was|were|has been|have been))? (?:all )?used up\b(?! to\b)/iu.test(
+      message,
+    ) ||
+    /\bused up (?:all (?:of )?)?(?:your|the) (?:[a-z]+ )?(?:quota|credits?|credit balance|usage balance)\b/iu.test(
+      message,
+    ) ||
     /\bbilling hard limit (?:has been )?reached\b/iu.test(message) ||
+    /余额不足(?!\s*\d)|无可用资源包|(?:额度|配额)已?(?:用完|用尽|耗尽)/u.test(message) ||
     isPlanLimitDiagnostic(message)
   );
 }
 
+export function usageLimitCause(cause: CauseCode, message: string): CauseCode {
+  return cause === "unknown" && isUsageLimitDiagnostic(message) ? "usage_limit" : cause;
+}
+
+export const GOOGLE_TIMED_QUOTA = /\b(?:individual|third-party) quota reached\b[\s\S]{0,200}?\bresets? in \d/iu;
+
 export function isPlanLimitDiagnostic(message: string): boolean {
+  if (GOOGLE_TIMED_QUOTA.test(message)) return true;
   if (isBalanceDiagnostic(message) && !/\b(?:try again at|limit · resets)\b/iu.test(message)) return false;
   return (
-    /\bhit your (?:(?:session|weekly|usage|plan|opus|sonnet|fable|\d+-hour) )*limit\b/iu.test(message) ||
+    /\bhit your (?:(?:session|daily|weekly|usage|plan|opus|sonnet|fable|\d+-hour) )*limit\b/iu.test(message) ||
     /\b(?:hit|reached) your (?:session|weekly|\d+-hour) (?!(?:spend|rate|context|tokens?|requests?)\b)[\w-]+ limit\b/iu.test(
       message,
     ) ||
@@ -190,13 +228,14 @@ export function isPlanLimitDiagnostic(message: string): boolean {
     /\b(?:GoUsageLimitError|Go usage limit exceeded)\b/u.test(message) ||
     /\busage limit reached for \d+ ?hours?\b/iu.test(message) ||
     /\b(?:daily|weekly|monthly) limit exhausted\b/iu.test(message) ||
+    /\breached your monthly (?:[\w-]+ ){0,6}allowance in third-party apps\b/iu.test(message) ||
     /\bsubscription:free-usage-exhausted\b/u.test(message)
   );
 }
 
 const RESET_DELAY_UNIT = "(?:days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])";
 const RESET_DELAY = new RegExp(
-  String.raw`\bresets? (?:in|after) ((?:\d+(?:\.\d+)?\s*${RESET_DELAY_UNIT}(?:,?\s*(?:and\s+)?))+)`,
+  String.raw`\b(?:resets? (?:in|after)|retry after) ((?:\d+(?:\.\d+)?\s*${RESET_DELAY_UNIT}(?:,?\s*(?:and\s+)?))+)`,
   "iu",
 );
 const RESET_DELAY_PART = new RegExp(String.raw`(\d+(?:\.\d+)?)\s*(${RESET_DELAY_UNIT})`, "giu");
@@ -239,6 +278,10 @@ export function isBalanceDiagnostic(message: string): boolean {
   return /\b(?:credits?|balance|quota|billing)\b/iu.test(message);
 }
 
+export function isWorkspaceCreditsDiagnostic(message: string): boolean {
+  return /\bworkspace is out of credits\b/iu.test(message);
+}
+
 export function isSpentBalanceDiagnostic(message: string): boolean {
   return isBalanceDiagnostic(message) && !isPlanLimitDiagnostic(message);
 }
@@ -265,10 +308,20 @@ export function isImageUnreadableDiagnostic(message: string): boolean {
 
 export const GEMINI_INVALID_ARGUMENT = /\bRequest contains an invalid argument\b/iu;
 
+export const GEMINI_UNREADABLE_HISTORY = /\bcontains invalid UTF-8\b|\bdoes not match to a display_name\b/u;
+
 export const GEMINI_INVALID_CREDENTIALS = /\bRequest had invalid authentication credentials\b/iu;
 
+export const GEMINI_LICENSE_REFUSED = /\b(?:do(?:es)? not|don't) have a valid license\b/iu;
+
+export function isGeminiLicenseRefusal(provider: string | undefined, message: string): boolean {
+  if (provider !== "antigravity") return false;
+  const shownRefusal = sourceText("error.provider.antigravityLicenseRefused", { detail: "" }).trimEnd();
+  return GEMINI_LICENSE_REFUSED.test(message) || message.startsWith(shownRefusal);
+}
+
 const IMAGE_COUNT_LIMIT =
-  /\b(?:at most|no more than|maximum of) \d+ image(?:s|\(s\))?(?![\w-])|\bmaximum number of images\b/iu;
+  /\b(?:at most|no more than|maximum of) \d+ image(?:s|\(s\))?(?![\w-])|\bmaximum number of images\b|\bnum(?:ber)? of images? is (?:larger|greater|more) than the limit:? \d+\b/iu;
 
 const IMAGE_QUOTA_PERIOD =
   /\b(?:per|a|each|every) (?:second|minute|hour|day|week|month)\b|\b(?:hourly|daily|weekly|monthly|quota)\b/iu;
@@ -281,12 +334,36 @@ export function isImageCountDiagnostic(message: string): boolean {
   );
 }
 
+const INPUT_TOKEN_CAP_ZH = /输入[^\n]{0,30}超过[^\n]{0,30}token ?上限/iu;
+
+const TOKEN_QUOTA_ZH = /每(?:秒|分钟|小时|天|日|月)|(?:今|本|当)(?:日|天|月)|分钟内|额度|配额|余额|\b[TR]PM\b/iu;
+
+export const GEMINI_MEDIA_BUDGET_EXCEEDED = /\brequest inline media budget exceeded\b/iu;
+
 export function isRequestBodyLimitDiagnostic(message: string): boolean {
-  return /\brequest body exceeds \d+ bytes\b|\bmessage size exceeds [\d.,]+ ?MB limit\b/iu.test(message);
+  return (
+    GEMINI_MEDIA_BUDGET_EXCEEDED.test(message) ||
+    /\brequest body exceeds \d+ bytes\b|\bmessage size exceeds [\d.,]+ ?MB limit\b|\b(?:payload|request entity) too large\b|\b(?:status(?: code)?|HTTP(?:\/[\d.]+)?)\W{0,4}413\b/iu.test(
+      message,
+    ) ||
+    (INPUT_TOKEN_CAP_ZH.test(message) && !TOKEN_QUOTA_ZH.test(message))
+  );
+}
+
+const REQUEST_OVER_TOKENS_PER_MINUTE =
+  /\brequest too large\b[^\n]{0,300}?\btokens per minute\b[^\n]{0,20}?:\s*limit (\d+), requested (\d+)\b/iu;
+
+export function requestOverTokensPerMinute(message: string): { limit: string; requested: string } | null {
+  const [, limit, requested] = REQUEST_OVER_TOKENS_PER_MINUTE.exec(message) ?? [];
+  return limit && requested ? { limit, requested } : null;
+}
+
+export function isCodexAccountSettingsFailure(message: string): boolean {
+  return /\bfailed to (?:re)?load workspace requirements\b/iu.test(message);
 }
 
 export function isUnreadableContentDiagnostic(message: string): boolean {
-  return /\[unsupported_content_type\]|\bis not a multimodal model\b|\bmultimodal processing is not enabled\b|\bcontent part type "[^"]*" is not supported\b|\binvalid part type\b|\b(?:supports?|accepts?) (?:text[- ]only|only text)\b|\bdoes not support media type\b|\bimage_url is only supported by certain models\b|\b(?:does not|doesn['’]t|that) support image input\b|\bcontent\.type is invalid, allowed values: \[\\?['"]?text\\?['"]?\]/iu.test(
+  return /\[unsupported_content_type\]|\bis not a multimodal model\b|\bmultimodal processing is not enabled\b|\bcontent part type "[^"]*" is not supported\b|\binvalid part type\b|\b(?:supports?|accepts?) (?:text[- ]only|only text)\b|\bdoes not support media type\b|\bimage_url is only supported by certain models\b|\b(?:does not|doesn['’]t|that) support image input\b|\bcontent\.type is invalid, allowed values: \[\\?['"]?text\\?['"]?\]|\bInvalid image or video input\b/iu.test(
     message,
   );
 }

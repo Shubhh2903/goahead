@@ -1,9 +1,15 @@
 import { constants } from "node:fs";
-import { lstat, open, realpath } from "node:fs/promises";
 import { basename, isAbsolute } from "node:path";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentEvent, AttachmentSummary, ConversationSnapshot } from "@openbot/contracts/ipc";
+import type {
+  AgentEvent,
+  AttachmentSummary,
+  ConversationMessage,
+  ConversationSnapshot,
+  ImageGenerationInfo,
+  VideoGenerationInfo,
+} from "@openbot/contracts/ipc";
 import { Deferred, Effect, Result } from "effect";
 import {
   type AttachmentOperationError,
@@ -12,12 +18,16 @@ import {
   attachmentResult,
   attachmentSync,
 } from "../attachment-effects";
+import { fsPromisesWithoutAsarArchives } from "../fs-without-asar-archives";
 import type { GeneratedAttachmentSource, MailboxStore } from "../mailbox-store";
 import { isWithin, rebaseLegacyWorkspacePath, sharedPathFromInput, workspacePathFromInput } from "../workspace-paths";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { type AgentLibraryFolders, placeInLibraryFolder } from "./library-folder-tools";
 import { type OpenBotToolResponse, openBotToolResult } from "./routine-tools";
+import { ToolOperationFailed, toToolOperationFailed } from "./tool-operation";
 import { effectiveAgentFolders } from "./workspace-sandbox";
+
+const { lstat, open, realpath } = fsPromisesWithoutAsarArchives;
 
 export interface AttachmentGatewayHooks {
   emit(event: AgentEvent): void;
@@ -29,6 +39,10 @@ export interface AttachmentSourceScope {
 }
 
 const WORKSPACE_OR_SHARED: AttachmentSourceScope = { allowAnyReadablePath: false };
+
+const sentToTeammate = (message: ConversationMessage) => message.exchange?.direction === "outgoing";
+const shownInChat = (message: ConversationMessage) => !sentToTeammate(message);
+const shownAndNotSentByPerson = (message: ConversationMessage) => shownInChat(message) && message.source !== "user";
 
 const ANSWER_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_ANSWER_FILES = INPUT_LIMITS.attachments;
@@ -56,6 +70,64 @@ export class AttachmentGateway {
     this.#libraryFolders = options.libraryFolders ?? null;
     this.#hooks = options.hooks;
   }
+
+  readonly addGeneratedMessage = Effect.fn("AttachmentGateway.addGeneratedMessage")(function* (
+    this: AttachmentGateway,
+    message: {
+      agentId: string;
+      threadId: string;
+      turnId: string;
+      messageId: string;
+      file: { bytes: Uint8Array; name: string; mimeType: string };
+      text: string;
+      stillWanted?: () => boolean;
+      itemType: string;
+      eventType: string;
+      detail: (attachmentId: string) => Record<string, string | number>;
+      imageGeneration?: ImageGenerationInfo | undefined;
+      videoGeneration?: VideoGenerationInfo | undefined;
+    },
+  ) {
+    const attachment = yield* this.#mailbox
+      .stageGeneratedBytes({ ...message.file, ownerAgentId: message.agentId, ownerThreadId: message.threadId })
+      .pipe(toToolOperationFailed);
+    if (message.stillWanted && !message.stillWanted()) {
+      yield* this.#mailbox.discardStagedGeneratedAttachments([attachment.id]).pipe(toToolOperationFailed);
+      return yield* new ToolOperationFailed({ cause: new Error("Attachment target closed") });
+    }
+    const savedPath = this.#mailbox.attachmentPath(attachment.id);
+    const snapshot = this.#conversation.ensureSnapshot(message.agentId, message.threadId);
+    snapshot.messages.push({
+      id: message.messageId,
+      turnId: message.turnId,
+      author: "assistant",
+      source: "assistant",
+      text: message.text,
+      createdAt: new Date().toISOString(),
+      status: "completed",
+      itemType: message.itemType,
+      attachments: [attachment],
+      ...(message.imageGeneration ? { imageGeneration: message.imageGeneration } : {}),
+      ...(message.videoGeneration ? { videoGeneration: message.videoGeneration } : {}),
+    });
+    sortConversationMessages(snapshot.messages);
+    try {
+      const persisted = this.#mailbox.persistGeneratedAttachmentsWithConversation(
+        snapshot,
+        message.eventType,
+        message.detail(attachment.id),
+        [attachment.id],
+      );
+      snapshot.revision = persisted.revision;
+    } catch (error) {
+      const messageIndex = snapshot.messages.findIndex((candidate) => candidate.id === message.messageId);
+      if (messageIndex >= 0) snapshot.messages.splice(messageIndex, 1);
+      yield* this.#mailbox.discardStagedGeneratedAttachments([attachment.id]).pipe(toToolOperationFailed);
+      throw error;
+    }
+    this.#conversation.publishConversation(snapshot);
+    return savedPath;
+  }, Effect.uninterruptible).bind(this);
 
   readonly attachFiles = Effect.fn("AttachmentGateway.attachFiles")(function* (
     this: AttachmentGateway,
@@ -92,7 +164,7 @@ export class AttachmentGateway {
   ) {
     const attachedNames = new Set(
       snapshot.messages
-        .filter((message) => message.turnId === answer.turnId)
+        .filter((message) => message.turnId === answer.turnId && shownInChat(message))
         .flatMap((message) => (message.attachments ?? []).map((attachment) => attachment.name)),
     );
     const sources: GeneratedAttachmentSource[] = [];
@@ -116,7 +188,7 @@ export class AttachmentGateway {
       const staged = yield* this.#mailbox
         .stageGeneratedAttachments({ sources, ownerAgentId: agentId, ownerThreadId: snapshot.threadId })
         .pipe(Effect.mapError((failure) => attachmentFailure(failure.cause)));
-      const { attachments } = yield* this.#withoutTurnCopies(snapshot, answer.turnId, staged);
+      const { attachments } = yield* this.#withoutTurnCopies(snapshot, answer.turnId, staged, shownInChat);
       if (attachments.length === 0) return;
       const previous = answer.attachments;
       answer.attachments = [...(previous ?? []), ...attachments];
@@ -148,11 +220,12 @@ export class AttachmentGateway {
     snapshot: ConversationSnapshot,
     turnId: string | undefined,
     staged: AttachmentSummary[],
+    showsCopies: (message: ConversationMessage) => boolean,
   ) {
     if (turnId === undefined) return { attachments: staged, shown: [] };
     const shownByDigest = new Map<string, AttachmentSummary>();
     for (const message of snapshot.messages) {
-      if (message.turnId !== turnId) continue;
+      if (message.turnId !== turnId || !showsCopies(message)) continue;
       for (const attachment of message.attachments ?? []) {
         const digest = this.#mailbox.attachmentSha256(attachment.id);
         if (digest && !shownByDigest.has(digest)) shownByDigest.set(digest, attachment);
@@ -205,7 +278,12 @@ export class AttachmentGateway {
               ownerThreadId: publicThreadId,
             })
             .pipe(Effect.mapError((failure) => attachmentFailure(failure.cause)));
-          const { attachments, shown } = yield* this.#withoutTurnCopies(snapshot, params.turnId, staged);
+          const { attachments, shown } = yield* this.#withoutTurnCopies(
+            snapshot,
+            params.turnId,
+            staged,
+            shownAndNotSentByPerson,
+          );
           const alreadyShown = shown.map((attachment) => ({ id: attachment.id, name: attachment.name }));
           if (attachments.length === 0) {
             return yield* this.#attachedResult(senderAgentId, null, [], alreadyShown, folder);
@@ -245,7 +323,10 @@ export class AttachmentGateway {
             return yield* attachmentFailure(error);
           }
           try {
-            this.#hooks.emit({ type: "conversation", snapshot: structuredClone(snapshot) });
+            this.#hooks.emit({
+              type: "conversation",
+              snapshot: structuredClone(this.#conversation.publishedWindow(snapshot)),
+            });
           } catch (error) {
             try {
               this.#hooks.emitError("conversation_publication_failed", error, senderAgentId);
@@ -393,7 +474,7 @@ export class AttachmentGateway {
         `${
           scope.allowAnyReadablePath
             ? "Upload files must exist, be regular files, and be readable by GoAhead."
-            : "Attachment files must exist inside this agent's workspace or the GoAhead shared directory."
+            : "Attachment files must exist inside this agent's workspace, the GoAhead shared directory, or a folder that the user added in this agent's settings, under Folders."
         } Reason: ${[...new Set(reasons)].join("; ")}.`,
       ),
     );

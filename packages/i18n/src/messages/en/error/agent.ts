@@ -1,12 +1,17 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.agent", {
+  "error.agent.followUpsChange": "Could not change Proactivity. Check your access and try again.",
+  "error.agent.followUpsStale": "Proactivity changed on another device. Load it again.",
+  "error.agent.followUpsRead": "Could not load Proactivity.",
   "error.agent.historyUnavailable":
     "History is unavailable for this request. Read recent history again, or use channel_history for channel work.",
   "error.agent.historyArgumentsInvalid":
     "Incorrect history arguments: {detail} Correct the arguments and try again. openbot.tool_describe gives the schema.",
   "error.agent.toolRequestInvalid":
     "Invalid tool discovery arguments. Use the declared schema and an original qualified tool name.",
+  "error.agent.mcpTaskToolsOff":
+    "The tool did not run. GoAhead tools are off in a task that another server or an app sent. Only delegation runs, when the access of the sender permits it. Do not try other GoAhead tools in this task. Give your answer as text. If a tool of the server that sent the task takes files, you can send files with it.",
   "error.agent.toolCallArgumentsNotObject":
     "The tool did not run. In tool_call, arguments must be a JSON object, not text. Send the call again with arguments as an object.",
   "error.agent.toolCallDiscoveryTool":
@@ -19,6 +24,8 @@ export const messages = defineMessages("error.agent", {
     "The tool did not run. tool_call found no tool with this name. Use the exact qualified name that tool_search gives, such as openbot_browser.snapshot.",
   "error.agent.toolCallUnknownToolSuggest":
     "The tool did not run. tool_call found no tool with this name. The qualified name is possibly {name}. If it is, send the call again with that name.",
+  "error.agent.toolCallNullValue":
+    "The tool did not run. {name} needs an object or a list at {paths}, but each of these list items arrived as null. Send the call again and give each of these items as a string that holds its JSON.",
   "error.agent.toolDescribeUnknownNames":
     "tool_describe found no GoAhead tool named {names}. It describes only the GoAhead and browser tools that openbot.tool_search lists, not MCP tools.",
   "error.agent.toolDescribeDiscoveryNames":
@@ -34,6 +41,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.addLocalOnly": "Agents can only be added on the computer that runs them.",
   "error.agent.joinedServerUpdate": "An agent on a joined server cannot be updated from here.",
   "error.agent.searchQueryRequired": "A search query is required.",
+  "error.agent.searchTimedOut": "The search took too long. Use more specific words and try again.",
+  "error.agent.searchBusy": "Too many searches run now. Try again soon.",
   "error.agent.messageTooLong": "Message is too long.",
   "error.agent.messageOrAttachmentRequired": "A message or attachment is required.",
   "error.agent.promptAnswersTooLong": "Prompt answers are too long.",
@@ -44,6 +53,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.instructionsReadFailed": "Could not read the instructions file.",
   "error.agent.instructionsSaveFailed": "Could not save the instructions file.",
   "error.agent.profileGenerationBusy": "Profile generation is busy. Try again shortly.",
+  "error.agent.instructionsHiddenSecrets":
+    "The instructions contain secrets that scripts cannot see. Change them in the agent's settings in GoAhead.",
   "error.agent.instructionsChanged":
     "The agent changed the instructions file. Your last change was not saved. Make it again.",
   "error.agent.initialMessageRequired": "Initial message is required.",
@@ -52,6 +63,10 @@ export const messages = defineMessages("error.agent", {
   "error.agent.modelUnavailable": "The selected agent model is unavailable.",
   "error.agent.modelProviderNotConnected":
     'The selected agent model "{model}" is unavailable: {provider} is not connected.',
+  "error.agent.modelProviderFailed":
+    'The selected agent model "{model}" is unavailable. {provider} has an error: {detail}',
+  "error.agent.modelProviderFailedCheck":
+    'The selected agent model "{model}" is unavailable. Check {provider} in Server settings > Providers, then try again. Last error: {detail}',
   "error.agent.modelProviderSignInRequired":
     'The selected agent model "{model}" is unavailable: {provider} needs sign-in. Sign in to {provider}, then try again.',
   "error.agent.modelProviderNotInstalled":
@@ -69,6 +84,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.modelNotListed": 'Model "{model}" is not available. Available models: {models}.',
   "error.agent.providerNotListed":
     "No {provider} model is available now. Call list_models to see the available models.",
+  "error.agent.providerNotReady": "{provider} cannot run now: {reason} The user fixes it in {settings}.",
+  "error.agent.providerOff": "{provider} is turned off. The user turns it on in {settings}.",
   "error.agent.creatorModelNotListed":
     'Your model "{model}" is not in the model list now, so the new agent cannot start on it. Try again in a few seconds, or set provider and model to a model that list_models shows.',
   "error.agent.reasoningEffortUnsupported":
@@ -101,9 +118,13 @@ export const messages = defineMessages("error.agent", {
   "error.agent.endpointRemoved": "The endpoint this agent used was removed. Choose another model for it.",
   "error.agent.turnStalled":
     "{provider} stopped responding, so GoAhead ended this turn. Send the message again, or choose another model.",
+  "error.agent.stepStalled":
+    'The step "{detail}" showed no progress for a long time, so GoAhead ended this turn. Send the message again.',
   "error.agent.promptCancelled": "{provider} cancelled this message before it started. Send the message again.",
   "error.agent.toolLoopStopped":
     "{provider} repeated a failed step many times, so GoAhead stopped this turn. Send the message again, or choose another model.",
+  "error.agent.repeatedStepStopped":
+    "{provider} repeated the same step many times, so GoAhead stopped this turn. Send the message again, or choose another model.",
   "error.agent.answerCutOff":
     "The agent stopped before it finished its answer, so the answer is not complete. Send the message again.",
   "error.agent.compactionConnectionLost":
@@ -111,7 +132,11 @@ export const messages = defineMessages("error.agent", {
   "error.agent.compactionConnectionLostAddress":
     "The connection stopped while the agent compacted its context, so the task stopped. Check your internet connection. Also make sure that {variable} under Variables in the {provider} settings is the API address of your model service, which often ends in /v1. Then send a message.",
   "error.agent.compactionLoopStopped":
-    "{provider} compacted the context again and again, and each time it stayed too full to continue, so GoAhead stopped this turn. Turn off the MCP servers or computer use that this agent does not need, then send a message. If you or the agent changed when {provider} compacts, undo that change.",
+    "{provider} compacted the context again and again, and each time it stayed too full to continue, so GoAhead stopped this turn. Choose a model with a larger context window. If you or the agent changed when {provider} compacts, undo that change.",
+  "error.agent.compactionLoopFreshSession":
+    "{provider} compacted the context again and again, and each time it stayed too full to continue, so GoAhead stopped this turn. Your next message starts a fresh {provider} session in this chat. The agent can forget some details of its earlier work, so repeat what is important.",
+  "error.agent.compactionRepeatStopped":
+    "{provider} had to shorten this chat again and again in one turn, because a file or a tool result does not fit in the model's context window. GoAhead stopped this turn. Ask the agent to read a smaller part of the file, or choose a model with a larger context window.",
   "error.agent.selectedGone": "The selected agent no longer exists.",
   "error.agent.profileEndpointsChanged": "The custom endpoints changed while this was generating. Try again.",
   "error.agent.profileInvalid": "The provider returned an invalid profile. Try revising your prompt.",
@@ -130,6 +155,8 @@ export const messages = defineMessages("error.agent", {
     "Work of another agent still uses this agent's folder. Delete this agent again when that work ends, or after you restart GoAhead.",
   "error.agent.deleteFolderLocked":
     "Another program still uses this agent's folder, for example a program that the agent started. Close that program or restart the computer that this agent runs on, then delete the agent again.",
+  "error.agent.deleteFolderNoPermission":
+    "GoAhead does not have permission to remove some files in this agent's folder. Ask the administrator of the computer that this agent runs on to remove them, then delete the agent again.",
   "error.agent.deleteWhenFolderFree":
     "Work of another agent still uses this agent's folder. GoAhead deletes this agent when that work ends.",
   "error.agent.duplicationBusy": "This agent is already being duplicated.",
@@ -157,6 +184,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.backupModelsLocalOnly": "Backup models can only be set on the computer that runs the agent.",
   "error.agent.backupModelsAtLimit":
     "No backup model can take over now: each one reached its usage limit or failed a short time ago. Models of one account can share one limit. To continue now, add a backup model from another provider or another account, or wait for the reset.",
+  "error.agent.backupModelsWorkspaceOnly":
+    "No backup model can take over now: on Windows and Linux, the backup models of this agent do not work with Workspace only. To continue now, change Permissions to Full access in the agent settings, add a backup model from Claude or ChatGPT, or wait for the reset.",
   "error.agent.taskLimitLocalOnly": "The task limit can only be set on the computer that runs the agent.",
   "error.agent.localScriptsOff": "This agent does not allow local scripts.",
   "error.agent.localScriptsRateLimited":
@@ -181,18 +210,23 @@ export const messages = defineMessages("error.agent", {
   "error.agent.projectFolderNotFolder": "The chosen item is not a folder.",
   "error.agent.codexSandboxUnavailable":
     "Workspace only needs the Codex sandbox, which Codex cannot start on this computer, so the agent's commands fail. Choose Ask first or Full access in the agent settings.",
+  "error.agent.codexSandboxLinkRefused":
+    "Workspace only cannot use one of this agent's folders, because its path goes through a link that a Workspace only agent can change. Remove that link, or choose Ask first or Full access in the agent settings.",
   "error.agent.claudeSandboxUnavailable":
     "Workspace only needs the Claude sandbox, which Claude cannot start on this computer: {reason}. Choose Full access or another provider in the agent settings.",
   "error.agent.claudeNoSandbox":
     "Claude cannot use a sandbox on this computer, so Workspace only does not work for it. Choose Full access or another provider in the agent settings.",
   "error.agent.claudeSandboxBlocked":
     "Workspace only needs the Claude sandbox, which Claude cannot start on this computer, so the agent's commands fail. Choose Full access or another provider in the agent settings.",
+  "error.agent.claudeModelRestricted": "Your organization does not allow {requested}, so Claude uses {effective}.",
   "error.agent.screenCaptureOff":
     "Screen capture is off for this agent. The user can turn on Computer Use in the agent settings.",
   "error.agent.screenCaptureUnavailable": "Screen capture is not available on this computer.",
   "error.agent.screenCaptureShared":
     "Screen capture does not work in a Slack, Discord or Telegram conversation, because other people get its files.",
   "error.agent.screenCaptureDeclined": "The user did not allow this screen capture. Nothing was captured.",
+  "error.agent.creditMediaDeclined": "The user did not allow this generation. No credits were spent.",
+  "error.agent.creditMediaNotSaved": "The file was made, but GoAhead could not save it in the chat.",
   "error.agent.mcpServerDeclined": "The user did not allow this MCP server change. Nothing changed.",
   "error.agent.mcpToolDeclined": "The user did not allow this MCP tool call. The tool did not run.",
   "error.agent.mcpServerNotSaved": "The MCP server did not answer, so it was not saved. {error}",
@@ -218,4 +252,11 @@ export const messages = defineMessages("error.agent", {
   "error.agent.screenCaptureEmptyWindows":
     "Windows gave an empty image. Ask the user to unlock the computer and close protected content. A policy of the organization can also stop screen capture.",
   "error.agent.screenCaptureFailed": "The screen capture failed. Try again.",
+  "error.agent.screenCaptureDenied":
+    "Your desktop did not allow GoAhead to take a screenshot. Allow screenshots for GoAhead in the privacy settings of your desktop, then try again.",
+  "error.agent.terminalNoAgent": "The folder of this agent is not on this computer.",
+  "error.agent.terminalFailed": "The terminal could not start.",
+  "error.agent.retryUnavailable": "This turn cannot be retried now.",
+  "error.agent.retryModelUnavailable": "This model is not available for this agent now.",
+  "error.agent.memorySourceAccount": "Sign in to the memory app for this agent first.",
 });

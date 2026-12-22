@@ -18,13 +18,8 @@ export const messages = {
   "mobile.auth.scanner.keepCentered": "יש להחזיק את קוד ה-QR במרכז המסגרת.",
   "mobile.auth.scanner.connectFallback": "GoAhead לא הצליח לחבר את הטלפון הזה.",
   "mobile.auth.scanner.cameraFailed": "לא ניתן להפעיל את המצלמה. יש לנסות שוב.",
-  "mobile.auth.camera.title": "נדרשת גישה למצלמה",
   "mobile.auth.camera.pairingReason": "GoAhead משתמש במצלמה רק כדי לסרוק את קוד ה-QR החד-פעמי שמוצג באפליקציית המחשב.",
   "mobile.auth.camera.invitationReason": "GoAhead משתמש במצלמה רק כדי לסרוק את קוד ה-QR של ההזמנה.",
-  "mobile.auth.camera.blocked":
-    "הגישה למצלמה חסומה. יש להפעיל אותה עבור GoAhead בהגדרות המכשיר ולחזור לכאן כדי לסרוק את הקוד.",
-  "mobile.auth.camera.allow": "אישור גישה למצלמה",
-  "mobile.auth.camera.openSettings": "פתיחת ההגדרות",
   "mobile.auth.signIn.title": "הסוכנים שלך, בכל מקום.",
   "mobile.auth.signIn.subtitle": "התחברות ל-OpenBot במחשב שלך.",
   "mobile.auth.signIn.helpTitle": "איפה קוד ה-QR?",

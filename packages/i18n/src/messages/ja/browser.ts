@@ -172,8 +172,6 @@ export const messages = {
   "browser.signIn.sent": "{server} で {site} にサインインしました",
   "browser.signIn.notFound":
     "GoAhead は {site} のサインインを見つけられませんでした。ウィンドウでサインインしてから、完了を選択してください。",
-  "browser.signIn.stillSignedOut":
-    "{server} にはまだ {site} のサインインページが表示されています。ウィンドウでサインインを完了してください。",
   "browser.signIn.failed": "GoAhead はサインインを送信できませんでした。",
   "browser.profiles.title": "ブラウザープロファイル",
   "browser.profiles.subtitle":

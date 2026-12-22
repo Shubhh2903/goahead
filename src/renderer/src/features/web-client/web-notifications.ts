@@ -4,10 +4,11 @@ import type {
   ClientAgentSummary,
   ServerNotificationLevel,
 } from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
+import type { AppFormat, AppTranslate } from "@openbot/i18n";
 import {
   type AgentNotificationChannel,
   notificationForAgentEvent,
+  notificationForUsageLimit,
   notificationRequestKey,
   settledRequestKeys,
 } from "@openbot/team-client/agent-notifications";
@@ -129,24 +130,47 @@ export function withdrawSettledWebAgentNotifications(hostId: string, snapshot: A
   for (const key of settledRequestKeys(hostId, snapshot, requestNotifications.keys())) withdrawRequestNotification(key);
 }
 
+export function showWebFollowUpNotification(
+  hostId: string,
+  translate: AppTranslate,
+  onOpen: (hostId: string) => void,
+): void {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted" || browserFocused()) return;
+  try {
+    const notification = new Notification(translate("followUps.title"), {
+      body: translate("followUps.alert"),
+      tag: `follow-ups-${hostId}`,
+    });
+    notification.addEventListener("click", () => {
+      window.focus();
+      notification.close();
+      onOpen(hostId);
+    });
+  } catch {}
+}
+
 export function showWebAgentNotification(options: {
   hostId: string;
   event: AgentEvent;
   agents: ClientAgentSummary[];
   level: ServerNotificationLevel;
   translate: AppTranslate;
+  format: AppFormat;
   channel: AgentNotificationChannel | null;
   onOpen(agentId: string, channelId: string | undefined): void;
 }): void {
   if (typeof Notification === "undefined" || Notification.permission !== "granted" || browserFocused()) return;
-  const content = notificationForAgentEvent(
-    options.event,
-    options.agents,
-    options.translate,
-    options.level,
-    null,
-    options.channel,
-  );
+  const content =
+    options.event.type === "usage-limit-reached"
+      ? notificationForUsageLimit(options.event, options.agents, options.translate, options.format, options.level)
+      : notificationForAgentEvent(
+          options.event,
+          options.agents,
+          options.translate,
+          options.level,
+          null,
+          options.channel,
+        );
   if (!content) return;
   const key = notificationRequestKey(options.hostId, options.event);
   try {

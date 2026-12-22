@@ -1,5 +1,6 @@
 import { BloubBot, type ExpressionId, POSES } from "@norbert_bodziony/bloub";
 import { PlushBot, type PlushState, type PlushTransition } from "@norbert_bodziony/bloub/plush";
+import { plushAvatarExpression } from "@openbot/brand/bloub-avatar";
 import { type AvatarMood, avatarMoodPresentation, type ShapeSafeStateId } from "@openbot/brand/bloub-avatar-motion";
 import type { AgentStepActivity, AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import { prefersReducedMotion } from "@openbot/ui/utils";
@@ -18,6 +19,7 @@ import { documentStillFaces } from "../../document-rendering";
 import { observeOnScreen } from "../../on-screen";
 
 const AVATAR_FPS = 80;
+const BACKGROUND_AVATAR_FPS = 30;
 
 interface PlushMood {
   state: PlushState;
@@ -69,6 +71,28 @@ const PHOTO_BREATHE = "0.03";
 
 const PLUSH_BODY_STYLE = { transform: "scale(1.15)" } as const;
 
+const avatarSizeListeners = new WeakMap<Element, (size: number) => void>();
+let avatarResizeObserver: ResizeObserver | undefined;
+
+function observeAvatarSize(element: Element, setSize: (size: number) => void) {
+  const width = element.clientWidth > 0 ? Number.parseFloat(getComputedStyle(element).width) : 0;
+  if (width > 0 || typeof ResizeObserver === "undefined") setSize(width);
+  if (typeof ResizeObserver === "undefined") return;
+  avatarResizeObserver ??= new ResizeObserver((entries) => {
+    requestAnimationFrame(() => {
+      for (const { target, contentRect } of entries) {
+        if (contentRect.width > 0) avatarSizeListeners.get(target)?.(contentRect.width);
+      }
+    });
+  });
+  avatarSizeListeners.set(element, setSize);
+  avatarResizeObserver.observe(element);
+  return () => {
+    avatarResizeObserver?.unobserve(element);
+    avatarSizeListeners.delete(element);
+  };
+}
+
 function frozenPose(state: PlushState): number {
   return POSES[state === "wink" || state === "wide" || state === "notify" ? state : "idle"];
 }
@@ -93,6 +117,7 @@ interface AgentAvatarProps {
   workingFaces?: boolean;
   activity?: AgentStepActivity | null | undefined;
   eyeScale?: number;
+  paused?: boolean;
   class?: string;
   style?: Record<string, string>;
 }
@@ -138,6 +163,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
           workingFaces={props.workingFaces === true}
           activity={props.activity ?? null}
           eyeScale={props.eyeScale}
+          paused={props.paused === true}
           class={className()}
           style={props.style}
         />
@@ -175,10 +201,12 @@ function GeneratedAvatar(props: {
   workingFaces: boolean;
   activity: AgentStepActivity | null;
   eyeScale?: number | undefined;
+  paused: boolean;
   class: string;
   style?: Record<string, string> | undefined;
 }) {
   let element: HTMLSpanElement | undefined;
+  const [size, setSize] = createSignal<number>();
   const [interacting, setInteracting] = createSignal(false);
   const [prefersReduced, setPrefersReduced] = createSignal(prefersReducedMotion());
   const [onScreen, setOnScreen] = createSignal(true);
@@ -206,6 +234,9 @@ function GeneratedAvatar(props: {
     props.shape === undefined &&
     props.expression === undefined;
   const [hoverFace, setHoverFace] = createSignal<HoverFace | null>(null);
+  const plushReady = () => props.eyeScale !== undefined || size() !== undefined;
+  const plushExpression = (id: ExpressionId) =>
+    plushAvatarExpression(id, props.eyeScale === undefined ? size() : undefined);
   const appearance = createMemo(
     () => {
       const hover = hovered() ? hoverFace() : null;
@@ -245,10 +276,13 @@ function GeneratedAvatar(props: {
     return amount ? { ...props.style, "--agent-avatar-breathe": amount } : props.style;
   };
   const animated = () =>
-    (props.followPointer && documentFocused() && onScreen()) ||
-    (plushMood().busy && ambientMotion()) ||
-    (!STATIC_MOTIONS.has(props.motion) && documentFocused()) ||
-    interacting();
+    !props.paused &&
+    ((props.followPointer && documentFocused() && onScreen()) ||
+      (plushMood().busy && ambientMotion()) ||
+      (!STATIC_MOTIONS.has(props.motion) && documentFocused()) ||
+      interacting());
+  const frameRate = () =>
+    interacting() || props.followPointer || !STATIC_MOTIONS.has(props.motion) ? AVATAR_FPS : BACKGROUND_AVATAR_FPS;
 
   createEffect(
     () => cyclesFaces() && !reducedMotion() && ambientMotion() && onScreen(),
@@ -275,6 +309,7 @@ function GeneratedAvatar(props: {
     syncReducedMotion();
     media?.addEventListener?.("change", syncReducedMotion);
     const stopObservingVisibility = element ? observeOnScreen(element, setOnScreen) : undefined;
+    const stopObservingSize = element ? observeAvatarSize(element, setSize) : undefined;
 
     const group = element?.closest<HTMLElement>(`${HOVER_GROUP}, [tabindex]`);
     const interactionTarget = group?.matches(HOVER_GROUP) ? group : element;
@@ -298,6 +333,7 @@ function GeneratedAvatar(props: {
 
     return () => {
       stopObservingVisibility?.();
+      stopObservingSize?.();
       media?.removeEventListener?.("change", syncReducedMotion);
       interactionTarget?.removeEventListener("pointerenter", startInteraction);
       interactionTarget?.removeEventListener("pointerleave", stopInteraction);
@@ -311,11 +347,11 @@ function GeneratedAvatar(props: {
       size={100}
       shape={appearance().shape}
       color={appearance().color}
-      expression={appearance().expression}
+      expression={plushExpression(appearance().expression)}
       state={appearance().state}
       transition={props.transition}
       paused={!animated()}
-      fps={AVATAR_FPS}
+      fps={frameRate()}
       autoPause
       initialPhase={props.animationOffset ?? avatarAnimationPhase(props.seed)}
       follow={props.followPointer}
@@ -334,7 +370,7 @@ function GeneratedAvatar(props: {
       expression={flatAppearance().expression}
       state={flatAppearance().state}
       paused={!animated()}
-      fps={AVATAR_FPS}
+      fps={frameRate()}
       autoPause
       initialPhase={props.animationOffset ?? avatarAnimationPhase(props.seed)}
       follow={props.followPointer}
@@ -353,7 +389,7 @@ function GeneratedAvatar(props: {
               size={100}
               shape={frozen.shape}
               color={frozen.color}
-              expression={frozen.expression}
+              expression={plushExpression(frozen.expression)}
               state={frozen.state}
               frozenAt={frozenPose(frozen.state)}
               eyeScale={props.eyeScale ?? 1}
@@ -379,7 +415,7 @@ function GeneratedAvatar(props: {
       data-breathe={flatBreathe()}
       aria-hidden="true"
     >
-      <Show when={flat()} fallback={plushAvatar()}>
+      <Show when={flat()} fallback={<Show when={plushReady()}>{plushAvatar()}</Show>}>
         <Show
           when={!reducedMotion()}
           fallback={

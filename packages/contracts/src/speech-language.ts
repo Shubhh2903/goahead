@@ -1,6 +1,122 @@
 import type { SpeechLanguage } from "./ipc-voice";
 
-const LATIN_LANGUAGES: readonly { language: SpeechLanguage; words: ReadonlySet<string>; letters?: RegExp }[] = [
+const PORTUGUESE_OWN_WORDS: ReadonlySet<string> = new Set([
+  "ao",
+  "vou",
+  "foi",
+  "tem",
+  "seu",
+  "também",
+  "agora",
+  "muito",
+  "uma",
+  "isso",
+]);
+
+const NORWEGIAN_OWN_WORDS: ReadonlySet<string> = new Set([
+  "å",
+  "meg",
+  "deg",
+  "seg",
+  "hva",
+  "mye",
+  "noe",
+  "noen",
+  "ble",
+  "etter",
+  "litt",
+  "dere",
+  "kanskje",
+  "gjøre",
+  "nei",
+  "takk",
+  "veldig",
+  "fikk",
+  "sier",
+  "enn",
+  "ikkje",
+  "hjelpe",
+  "trenger",
+  "fortsatt",
+  "vært",
+  "spørsmål",
+  "sjekke",
+]);
+
+const DANISH_OWN_WORDS: ReadonlySet<string> = new Set([
+  "af",
+  "mig",
+  "dig",
+  "sig",
+  "hvad",
+  "nu",
+  "meget",
+  "noget",
+  "nogen",
+  "nogle",
+  "blev",
+  "bliver",
+  "efter",
+  "lidt",
+  "jer",
+  "måske",
+  "gøre",
+  "nej",
+  "tak",
+  "fik",
+  "siger",
+  "end",
+  "hjælpe",
+  "stadig",
+  "været",
+  "spørgsmål",
+  "tjekke",
+  "gerne",
+  "sådan",
+  "lige",
+]);
+
+const SWEDISH_OWN_WORDS: ReadonlySet<string> = new Set([
+  "och",
+  "inte",
+  "är",
+  "att",
+  "för",
+  "jag",
+  "till",
+  "vad",
+  "mig",
+  "dig",
+  "sig",
+  "mycket",
+  "något",
+  "någon",
+  "några",
+  "efter",
+  "blev",
+  "lite",
+  "kanske",
+  "göra",
+  "nej",
+  "tack",
+  "fick",
+  "säger",
+  "än",
+  "behöver",
+  "varit",
+  "fråga",
+  "också",
+  "hur",
+]);
+
+const LATIN_LANGUAGES: readonly {
+  language: SpeechLanguage;
+  words: ReadonlySet<string>;
+  letters?: RegExp;
+  sharedWords?: ReadonlySet<string>;
+  ownWords?: ReadonlySet<string>;
+  ownLetters?: RegExp;
+}[] = [
   {
     language: "en",
     words: new Set([
@@ -108,12 +224,12 @@ const LATIN_LANGUAGES: readonly { language: SpeechLanguage; words: ReadonlySet<s
   {
     language: "pt",
     words: new Set([
+      ...PORTUGUESE_OWN_WORDS,
       "o",
       "os",
       "que",
       "não",
       "é",
-      "uma",
       "com",
       "para",
       "do",
@@ -121,10 +237,12 @@ const LATIN_LANGUAGES: readonly { language: SpeechLanguage; words: ReadonlySet<s
       "em",
       "você",
       "mas",
-      "isso",
       "está",
     ]),
     letters: /[ãõçê]|(?:^|\P{L})às(?!\p{L})/gu,
+    sharedWords: new Set(["a", "e", "um"]),
+    ownWords: PORTUGUESE_OWN_WORDS,
+    ownLetters: /[ãõ]/u,
   },
   {
     language: "nl",
@@ -263,7 +381,6 @@ const LATIN_LANGUAGES: readonly { language: SpeechLanguage; words: ReadonlySet<s
   {
     language: "hu",
     words: new Set([
-      "a",
       "az",
       "és",
       "hogy",
@@ -272,14 +389,21 @@ const LATIN_LANGUAGES: readonly { language: SpeechLanguage; words: ReadonlySet<s
       "is",
       "van",
       "meg",
-      "de",
       "ez",
       "csak",
       "már",
       "mint",
       "ha",
+      "még",
+      "vagy",
+      "kell",
+      "nincs",
+      "itt",
+      "kész",
+      "jó",
     ]),
     letters: /[őű]/gu,
+    sharedWords: new Set(["a", "de"]),
   },
   {
     language: "ro",
@@ -412,7 +536,7 @@ export function speechLanguageOf(text: string, fallback: SpeechLanguage): Speech
   if (share(/[぀-ヿ]/gu) > 0.05) return "ja";
   if (share(/[가-힯ᄀ-ᇿ㄰-㆏]/gu) > 0.2) return "ko";
   if (share(/\p{Script=Han}/gu) > 0.2) return null;
-  if (share(/\p{Script=Arabic}/gu) > 0.2) return "ar";
+  if (share(/\p{Script=Arabic}/gu) > 0.2) return writtenInPersian(text, letters) ? null : "ar";
   if (share(/\p{Script=Greek}/gu) > 0.2) return "el";
   if (share(/\p{Script=Devanagari}/gu) > 0.2) return "hi";
   if (share(/\p{Script=Cyrillic}/gu) > 0.2) {
@@ -422,7 +546,22 @@ export function speechLanguageOf(text: string, fallback: SpeechLanguage): Speech
     return "ru";
   }
   if (share(/\p{Script=Latin}/gu) < 0.5) return null;
-  return latinLanguage(text, fallback) ?? fallback;
+  const latin = latinLanguage(text, fallback);
+  if ((latin === "da" || latin === "sv") && writtenInNorwegian(text)) return "da";
+  return latin ?? fallback;
+}
+
+export function writtenInNorwegian(text: string): boolean {
+  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const own = (known: ReadonlySet<string>) => words.filter((word) => known.has(word)).length;
+  const norwegian = own(NORWEGIAN_OWN_WORDS);
+  return norwegian >= 2 && norwegian > own(DANISH_OWN_WORDS) && norwegian > own(SWEDISH_OWN_WORDS);
+}
+
+function writtenInPersian(text: string, letters: number): boolean {
+  const persianOnly = count(text, /[پچژگکی]/gu);
+  const arabicOnly = count(text, /[يكة]/gu);
+  return persianOnly > arabicOnly && persianOnly / letters > 0.02;
 }
 
 function latinLanguage(text: string, fallback: SpeechLanguage): SpeechLanguage | null {
@@ -430,9 +569,13 @@ function latinLanguage(text: string, fallback: SpeechLanguage): SpeechLanguage |
   const words = lower.match(/\p{L}+/gu) ?? [];
   let best: SpeechLanguage | null = null;
   let bestScore = 0;
-  for (const { language, words: known, letters } of LATIN_LANGUAGES) {
+  for (const { language, words: known, letters, sharedWords, ownWords, ownLetters } of LATIN_LANGUAGES) {
     let score = words.filter((word) => known.has(word)).length;
     if (letters) score += 2 * count(lower, letters);
+    const anchored = ownWords
+      ? Boolean(ownLetters?.test(lower)) || words.some((word) => ownWords.has(word))
+      : score > 0;
+    if (anchored && sharedWords) score += words.filter((word) => sharedWords.has(word)).length;
     if (score > bestScore || (score > 0 && score === bestScore && language === fallback)) {
       best = language;
       bestScore = score;

@@ -3,7 +3,6 @@ import { type FileHandle, open, rename, rm } from "node:fs/promises";
 import {
   decodeRemoteInstanceTransferPreview,
   type ExportInstanceInput,
-  INSTANCE_TRANSFER_LIMITS,
   type InstanceTransferPreview,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
@@ -12,20 +11,27 @@ import {
   INSTANCE_TRANSFER_CHUNKS_ROUTES,
 } from "@openbot/contracts/team-protocol/instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_FULL_COPY_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-full-copy-v1";
+import { INSTANCE_TRANSFER_LARGE_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-large-v1";
 import { INSTANCE_TRANSFER_REMOTE_BYTES } from "@openbot/contracts/team-protocol/instance-transfer-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { decodeInstanceTransferExportState, fullCopyExportBody } from "@openbot/team-client/team-api-requests";
+import {
+  decodeInstanceTransferExportState,
+  fullCopyExportBody,
+  instanceTransferSizeRefusal,
+} from "@openbot/team-client/team-api-requests";
 import { Effect, Schedule } from "effect";
 import { type ArchiveOperationError, archiveCall, archiveFailure } from "./archive-effects";
 import { readFully, sha256Hex, writeFully } from "./instance-transfer-chunks";
 import { RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
 import { AGENT_IMPORT_UPLOAD_TIMEOUT_MS, type RemoteServerManager } from "./remote-server-manager";
 import { RemoteWorkflowError } from "./remote-service-effects";
+import { TeamFileStalledError } from "./team-webrtc-file-transfer";
 
 type Remote = Pick<RemoteServerManager, "request" | "sendInstanceTransferPart" | "readInstanceTransferPart">;
 type TransferError = ArchiveOperationError | RemoteWorkflowError;
 
 const PART_RETRIES = 3;
+const STALLED_PART_RETRIES = 1;
 const PROGRESS_INTERVAL_MS = 200;
 
 interface UploadState {
@@ -88,14 +94,30 @@ function isRefusal(error: TransferError): boolean {
   );
 }
 
-function retryPart<A>(part: Effect.Effect<A, TransferError>): Effect.Effect<A, TransferError> {
+function isStall(error: TransferError): boolean {
+  if (!(error instanceof RemoteWorkflowError)) return false;
+  const { cause } = error;
+  return (
+    cause instanceof TeamFileStalledError || (cause instanceof RemoteRequestError && cause.code === "remote_timeout")
+  );
+}
+
+function retryPart<A>(
+  part: Effect.Effect<A, TransferError>,
+  stallRetries = PART_RETRIES,
+): Effect.Effect<A, TransferError> {
+  let stalls = 0;
   return part.pipe(
     Effect.retry({
       times: PART_RETRIES,
       schedule: Schedule.exponential("1 second"),
-      while: (error) => !isRefusal(error),
+      while: (error) => !isRefusal(error) && (!isStall(error) || stalls++ < stallRetries),
     }),
   );
+}
+
+function stalledUpload(error: TransferError): TransferError {
+  return isStall(error) ? archiveFailure(new Error(sourceText("error.import.transferStalled"))) : error;
 }
 
 function invalidPart(): ArchiveOperationError {
@@ -127,19 +149,21 @@ export const uploadTransferInParts = Effect.fn("RemoteInstanceTransfer.upload")(
   serverId: string,
   path: string,
   onProgress?: (sent: number, total: number) => void,
+  large = false,
 ): Effect.fn.Return<InstanceTransferPreview, TransferError> {
   const handle = yield* archiveCall(() => open(path, "r"));
   return yield* Effect.gen(function* () {
     const info = yield* archiveCall(() => handle.stat());
     if (!info.isFile() || info.size === 0)
       return yield* archiveFailure(new Error(sourceText("error.import.chooseZip")));
-    if (info.size > INSTANCE_TRANSFER_LIMITS.archiveBytes)
-      return yield* archiveFailure(new Error(sourceText("error.import.transferTooLarge")));
+    const refusal = instanceTransferSizeRefusal(info.size, large);
+    if (refusal) return yield* archiveFailure(new Error(sourceText(refusal)));
     const { size } = info;
     const sha256 = yield* archiveCall(() =>
       hashFile(handle, size, Buffer.allocUnsafe(Math.min(INSTANCE_TRANSFER_CHUNK_BYTES, size))),
     );
-    const upload = yield* remote.request(serverId, INSTANCE_TRANSFER_CHUNKS_ROUTES.uploadBegin, decodeUploadState, {
+    const begin = large ? INSTANCE_TRANSFER_LARGE_ROUTES.uploadBegin : INSTANCE_TRANSFER_CHUNKS_ROUTES.uploadBegin;
+    const upload = yield* remote.request(serverId, begin, decodeUploadState, {
       method: "POST",
       body: { size, sha256 },
       timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
@@ -159,7 +183,8 @@ export const uploadTransferInParts = Effect.fn("RemoteInstanceTransfer.upload")(
       const before = done;
       yield* retryPart(
         remote.sendInstanceTransferPart(serverId, part, bytes, (sent) => report(before + Math.min(sent, bytes.length))),
-      );
+        STALLED_PART_RETRIES,
+      ).pipe(Effect.mapError(stalledUpload));
       done += bytes.length;
       report(done, true);
     }
@@ -172,8 +197,11 @@ export const uploadTransferInParts = Effect.fn("RemoteInstanceTransfer.upload")(
   }).pipe(Effect.ensuring(archiveCall(() => handle.close()).pipe(Effect.ignore)));
 });
 
-function transferExportBegin(input: ExportInstanceInput, fullCopy: boolean) {
-  return fullCopy
+export type TransferExportRoute = "chunks" | "fullCopy" | "large";
+
+function transferExportBegin(input: ExportInstanceInput, route: TransferExportRoute) {
+  if (route === "large") return { route: INSTANCE_TRANSFER_LARGE_ROUTES.exportBegin, body: fullCopyExportBody(input) };
+  return route === "fullCopy"
     ? { route: INSTANCE_TRANSFER_FULL_COPY_ROUTES.exportBegin, body: fullCopyExportBody(input) }
     : { route: INSTANCE_TRANSFER_CHUNKS_ROUTES.exportBegin, body: input };
 }
@@ -183,9 +211,9 @@ export const downloadTransferInParts = Effect.fn("RemoteInstanceTransfer.downloa
   serverId: string,
   input: ExportInstanceInput,
   destination: string,
-  fullCopy = false,
+  route: TransferExportRoute = "chunks",
 ): Effect.fn.Return<{ warnings: string[] }, TransferError> {
-  const begin = transferExportBegin(input, fullCopy);
+  const begin = transferExportBegin(input, route);
   const file = yield* remote.request(serverId, begin.route, decodeExportState, {
     method: "POST",
     body: begin.body,

@@ -31,7 +31,13 @@ import {
 } from "../backend/cli";
 import { sha256File } from "../backend/file-hash";
 import { nativeProviderRuntime } from "./native-provider-runtime";
-import { assertSafeArchive, extractArchive, extractZipTree, rejectNonRegularFiles } from "./provider-runtime-archive";
+import {
+  assertSafeArchive,
+  extractArchive,
+  extractZipFiles,
+  extractZipTree,
+  rejectNonRegularFiles,
+} from "./provider-runtime-archive";
 import { ProviderRuntimeFailure, runtimeIO, runtimeSync } from "./provider-runtime-effects";
 
 export type RuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
@@ -71,6 +77,7 @@ export interface ProviderRuntimeDescriptor {
   spec(target: RuntimeTarget, lock: AgentRuntimeLock): RuntimeSpec;
   stage(context: ProviderStageContext): Effect.Effect<void, ProviderRuntimeFailure>;
   verify(root: string, spec: RuntimeSpec, lock: AgentRuntimeLock): Effect.Effect<void, ProviderRuntimeFailure>;
+  requiredFiles?(target: RuntimeTarget): readonly string[];
   readonly versionFile?: string;
   readonly versionEnvironment?: Readonly<Record<string, string>>;
   readonly legacyExecutableNames?: readonly string[];
@@ -78,6 +85,11 @@ export interface ProviderRuntimeDescriptor {
 }
 
 const CODEX_ARCHIVE_ROOTS = ["bin", "codex-package.json", "codex-path", "codex-resources"];
+
+function codexRequiredFiles(target: RuntimeTarget): readonly string[] {
+  const extension = target === "win32-x64" ? ".exe" : "";
+  return [`bin/codex-code-mode-host${extension}`, `codex-path/rg${extension}`];
+}
 
 const CURSOR_ARCHIVE_ROOT = "dist-package";
 
@@ -93,18 +105,12 @@ function clineTag(version: string): string {
   return `cli-v${version}`;
 }
 
-const KIMI_ARCHIVE_ROOT = "kimi";
+export function kimiAssetName(target: RuntimeTarget): string {
+  return `kimi-code-${target}.${target === "win32-x64" ? "zip" : "tar.gz"}`;
+}
 
-const KIMI_TARGETS: Record<RuntimeTarget, string> = {
-  "darwin-arm64": "aarch64-apple-darwin",
-  "darwin-x64": "x86_64-apple-darwin",
-  "linux-x64": "x86_64-unknown-linux-gnu",
-  "linux-arm64": "aarch64-unknown-linux-gnu",
-  "win32-x64": "x86_64-pc-windows-msvc",
-};
-
-export function kimiAssetName(version: string, target: RuntimeTarget): string {
-  return `kimi-${version}-${KIMI_TARGETS[target]}-onedir.${target === "win32-x64" ? "zip" : "tar.gz"}`;
+export function kimiTag(version: string): string {
+  return `%40moonshot-ai/kimi-code%40${version}`;
 }
 
 function pinnedHash(spec: RuntimeSpec, sha256: string): string | null {
@@ -219,18 +225,12 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
           cause: new Error(sourceText("error.provider.codexVersionUnexpected")),
         });
       }
-      yield* Effect.all(
-        [
-          runtimeIO(() =>
-            access(
-              join(root, "bin", spec.target === "win32-x64" ? "codex-code-mode-host.exe" : "codex-code-mode-host"),
-            ),
-          ),
-          runtimeIO(() => access(join(root, "codex-path", spec.target === "win32-x64" ? "rg.exe" : "rg"))),
-        ],
-        { concurrency: "unbounded" },
-      );
+      yield* Effect.forEach(codexRequiredFiles(spec.target), (file) => runtimeIO(() => access(join(root, file))), {
+        concurrency: "unbounded",
+        discard: true,
+      });
     }),
+    requiredFiles: codexRequiredFiles,
     parseVersion: parseCodexVersion,
   },
   claude: {
@@ -652,19 +652,19 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
       lock: AgentRuntimeLock,
     ): Effect.fn.Return<void, ProviderRuntimeFailure> {
       const artifact = lock.cline.artifacts[spec.target];
-      const [executable, bootstrap, license] = yield* Effect.all(
+      const [executable, notices, license] = yield* Effect.all(
         [
           sha256File(join(root, "bin", spec.executableName)).pipe(
             Effect.mapError(({ cause }) => new ProviderRuntimeFailure({ cause })),
           ),
-          sha256File(join(root, "extensions", "plugin-sandbox-bootstrap.js")).pipe(
+          sha256File(join(root, "THIRD_PARTY_NOTICES.txt")).pipe(
             Effect.mapError(({ cause }) => new ProviderRuntimeFailure({ cause })),
           ),
           sha256File(join(root, "LICENSE")).pipe(Effect.mapError(({ cause }) => new ProviderRuntimeFailure({ cause }))),
         ],
         { concurrency: "unbounded" },
       );
-      if (executable !== artifact.binarySha256 || bootstrap !== artifact.bootstrapSha256) {
+      if (executable !== artifact.binarySha256 || notices !== artifact.noticesSha256) {
         return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.clineChecksum")) });
       }
       if (license !== lock.cline.licenseSha256)
@@ -684,7 +684,7 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
         version: lock.kimi.version,
         packageVersion: lock.kimi.version,
         source: "lock",
-        url: `${lock.kimi.repository}/releases/download/${encodeURIComponent(lock.kimi.tag)}/${artifact.asset}`,
+        url: `${lock.kimi.repository}/releases/download/${kimiTag(lock.kimi.version)}/${artifact.asset}`,
         archiveDigest: { algorithm: "sha256", hex: artifact.assetSha256 },
         downloadBytes: artifact.downloadBytes,
         installedBytes: artifact.installedBytes,
@@ -699,17 +699,18 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
       downloadSmallFile,
     }: ProviderStageContext): Effect.fn.Return<void, ProviderRuntimeFailure> {
       const message = sourceText("error.provider.kimiArchivePath");
+      const bin = join(staging, "bin");
+      yield* runtimeIO(() => mkdir(bin, { recursive: true }));
       if (spec.target === "win32-x64") {
-        yield* extractZipTree(downloadedPath, staging, KIMI_ARCHIVE_ROOT, message);
+        yield* extractZipFiles(downloadedPath, bin, [spec.executableName], message);
       } else {
-        yield* assertSafeArchive(downloadedPath, [KIMI_ARCHIVE_ROOT], message, { links: true });
-        yield* extractArchive(downloadedPath, staging);
+        yield* assertSafeArchive(downloadedPath, [spec.executableName], message);
+        yield* extractArchive(downloadedPath, bin);
+        yield* rejectNonRegularFiles(bin);
+        yield* runtimeIO(() => chmod(join(bin, spec.executableName), 0o755));
       }
-      yield* rejectNonRegularFiles(staging, { links: true });
-      yield* runtimeIO(() => rename(join(staging, KIMI_ARCHIVE_ROOT), join(staging, "bin")));
-      yield* runtimeIO(() => access(join(staging, "bin", spec.executableName)));
       const license = yield* downloadSmallFile(
-        `${lock.kimi.repository}/raw/${encodeURIComponent(spec.version)}/LICENSE`,
+        `${lock.kimi.repository}/raw/${kimiTag(spec.version)}/LICENSE`,
         pinnedHash(spec, lock.kimi.licenseSha256),
       );
       yield* runtimeIO(() => writeFile(join(staging, "LICENSE"), license));
@@ -725,7 +726,9 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
       spec: RuntimeSpec,
       lock: AgentRuntimeLock,
     ): Effect.fn.Return<void, ProviderRuntimeFailure> {
-      const files = Object.entries(lock.kimi.artifacts[spec.target].files);
+      const legacy = spec.version === lock.kimi.legacy.version;
+      const release = legacy ? lock.kimi.legacy : lock.kimi;
+      const files = Object.entries(release.artifacts[spec.target].files);
       const paths = [...files.map(([name]) => join(root, "bin", ...name.split("/"))), join(root, "LICENSE")];
       const hashes = yield* Effect.forEach(paths, (path) => sha256File(path), { concurrency: "unbounded" }).pipe(
         Effect.mapError(({ cause }) => new ProviderRuntimeFailure({ cause })),
@@ -733,11 +736,11 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
       if (files.some(([, sha256], index) => hashes[index] !== sha256)) {
         return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.kimiChecksum")) });
       }
-      if (hashes[files.length] !== lock.kimi.licenseSha256)
+      if (hashes[files.length] !== release.licenseSha256)
         return yield* new ProviderRuntimeFailure({
           cause: new Error(sourceText("error.provider.kimiLicenseChecksum")),
         });
-      yield* rejectNonRegularFiles(join(root, "bin"), { links: true });
+      yield* rejectNonRegularFiles(join(root, "bin"), { links: legacy });
     }),
     parseVersion: parseKimiVersion,
   },

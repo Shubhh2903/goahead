@@ -416,7 +416,6 @@ export const messages = {
   "server.settings.signalHomeNoAnswer": "Нет ответа",
   "server.settings.signalHomePlaceHelsinki1": "Хельсинки 1",
   "server.settings.signalHomePlaceHelsinki2": "Хельсинки 2",
-  "server.settings.signalHomePlaceSanJose": "Сан-Хосе",
   "server.settings.signalHomePlaceSydney": "Сидней",
   "server.settings.signalHomePlaceSingapore": "Сингапур",
   "server.settings.voiceModel.section": "Распознавание речи",

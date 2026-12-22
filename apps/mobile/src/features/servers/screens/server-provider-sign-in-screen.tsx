@@ -1,15 +1,17 @@
-import { type AgentProviderId, isAgentProvider, relayCallbackQuery } from "@openbot/contracts/ipc";
+import { type AgentProviderId, type AgentStatus, isAgentProvider, relayCallbackQuery } from "@openbot/contracts/ipc";
+import { sourceText as englishSourceText } from "@openbot/i18n/mobile";
 import * as Clipboard from "expo-clipboard";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
-import ExternalLink from "lucide-react-native/icons/external-link";
-import RotateCcw from "lucide-react-native/icons/rotate-ccw";
-import X from "lucide-react-native/icons/x";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Linking, View } from "react-native";
+import { Linking } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { PasteButton } from "@/features/servers/components/paste-button";
+import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
+import { SignInSteps } from "@/features/servers/components/sign-in-steps";
 import { type ProviderAdmin, relayPage } from "@/features/servers/model/provider-admin";
+import { useRelayStatusRetry } from "@/features/servers/model/use-relay-status-retry";
 import { useRefreshProviderAccounts, useServerProviders } from "@/features/servers/model/use-server-providers";
 import {
   SettingsContent,
@@ -18,10 +20,12 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
+import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
+import { ExternalLink, RotateCcw, X } from "@/shared/ui/icons";
 
 const RELAY_POLL_MS = 1000;
 
@@ -31,6 +35,31 @@ type SignIn =
   | { kind: "paste"; url: string; accountId?: string }
   | { kind: "link"; url: string; accountId?: string }
   | { kind: "relay"; flowId: string; page: { url: string; state: string | null; paste: boolean } | null };
+
+type CodeSignInAttempt = { key: string; number: number };
+
+const latestCodeSignInAttempts = new Map<string, number>();
+
+function startCodeSignInAttempt(serverId: string, provider: AgentProviderId): CodeSignInAttempt {
+  const key = `${serverId}\n${provider}`;
+  const number = (latestCodeSignInAttempts.get(key) ?? 0) + 1;
+  latestCodeSignInAttempts.set(key, number);
+  return { key, number };
+}
+
+function isLatestCodeSignInAttempt(attempt: CodeSignInAttempt | null): boolean {
+  return attempt !== null && latestCodeSignInAttempts.get(attempt.key) === attempt.number;
+}
+
+function providerSignInWaits(status: AgentStatus, provider: AgentProviderId): boolean {
+  const row = status.providers?.find((candidate) => candidate.id === provider);
+  return row?.connectionState === "connecting" || row?.signInPending === true;
+}
+
+function showsProviderCode(signIn: SignIn | null): boolean {
+  if (signIn === null || signIn.kind === "relay" || signIn.kind === "starting") return false;
+  return signIn.accountId === undefined;
+}
 
 export function ServerProviderSignInScreen() {
   const { t, sourceText, errorMessage } = useText();
@@ -52,10 +81,12 @@ export function ServerProviderSignInScreen() {
   });
   const { available, admin, status, rows, applyStatus, refreshStatus } = providers;
   const refreshAccounts = useRefreshProviderAccounts(serverId);
+  const retry = useRelayStatusRetry();
   const row = rows.find((candidate) => candidate.id === provider);
+  const off = row?.status?.off === true;
   const locked = useRef(false);
   const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; cause?: unknown } | null>(null);
   const [code, setCode] = useState("");
   const [address, setAddress] = useState("");
 
@@ -67,7 +98,7 @@ export function ServerProviderSignInScreen() {
     try {
       await operation();
     } catch (cause) {
-      setError(errorMessage(cause, t("mobile.server.providers.actionFailed")));
+      setError({ text: errorMessage(cause, t("mobile.server.providers.actionFailed")), cause });
       void haptics.notification("error");
     } finally {
       locked.current = false;
@@ -106,13 +137,34 @@ export function ServerProviderSignInScreen() {
     finish();
   }, [state, connecting, signIn, reconnecting, sawConnecting, finish, method]);
 
+  const codeShown = method === "code" && showsProviderCode(signIn);
+  const codeWaits = connecting || row?.status?.signInPending === true;
+  const statusMessage = row?.status?.message ?? null;
+  const [sawCodeWait, setSawCodeWait] = useState(false);
+  useEffect(() => {
+    if (codeShown && codeWaits) setSawCodeWait(true);
+  }, [codeShown, codeWaits]);
+  const endCodeSignIn = useCallback(() => {
+    active.current = null;
+    setSawCodeWait(false);
+    setSignIn(null);
+    setCode("");
+  }, []);
+  useEffect(() => {
+    if (!codeShown || !sawCodeWait || codeWaits || state === "available") return;
+    endCodeSignIn();
+    setError({ text: sourceText(statusMessage ?? englishSourceText("error.provider.codeLoginNotWaiting")) });
+    void haptics.notification("error");
+  }, [codeShown, sawCodeWait, codeWaits, state, statusMessage, sourceText, endCodeSignIn]);
+
+  const codeAttempt = useRef<CodeSignInAttempt | null>(null);
   useEffect(() => {
     if (finished.current) return;
     active.current =
-      admin && provider && signIn && (signIn.kind !== "starting" || signIn.accountId !== undefined)
+      admin && provider && signIn && (signIn.kind !== "starting" || signIn.accountId !== undefined || method === "code")
         ? { admin, signIn, provider }
         : null;
-  }, [admin, provider, signIn]);
+  }, [admin, provider, signIn, method]);
   const afterCancel = useRef({ applyStatus, refreshAccounts });
   afterCancel.current = { applyStatus, refreshAccounts };
   const mounted = useRef(true);
@@ -122,6 +174,8 @@ export function ServerProviderSignInScreen() {
       mounted.current = false;
       const current = active.current;
       if (!current) return;
+      const providerWide = current.signIn.kind !== "relay" && current.signIn.accountId === undefined;
+      if (providerWide && !isLatestCodeSignInAttempt(codeAttempt.current)) return;
       const after = afterCancel.current;
       void cancelSignIn(current.admin, current.provider, current.signIn)
         .then(after.applyStatus, () => undefined)
@@ -134,10 +188,12 @@ export function ServerProviderSignInScreen() {
   useEffect(() => {
     if (!admin || !relayFlow) return;
     let current = true;
+    retry.reset();
     const timer = setInterval(() => {
       admin.relayStatus(relayFlow).then(
         (relay) => {
           if (!current) return;
+          retry.reset();
           if (relay.result) {
             if (!relay.result.error) {
               finish();
@@ -145,7 +201,7 @@ export function ServerProviderSignInScreen() {
             }
             setSignIn(null);
             setAddress("");
-            setError(sourceText(relay.result.error));
+            setError({ text: sourceText(relay.result.error) });
             void haptics.notification("error");
             void refreshStatus();
             void refreshAccounts();
@@ -155,19 +211,25 @@ export function ServerProviderSignInScreen() {
           const page = relayPage(relay.authorizeUrl);
           if ("error" in page) {
             setSignIn(null);
-            setError(currentText().t(page.error));
+            setError({ text: currentText().t(page.error) });
             void admin.cancelRelay(relayFlow).then(applyStatus, () => undefined);
             return;
           }
           setSignIn({ kind: "relay", flowId: relayFlow, page });
           if (!page.paste)
-            void Linking.openURL(page.url).catch(() => setError(currentText().t("mobile.server.providers.openFailed")));
+            void Linking.openURL(page.url).catch((cause: unknown) =>
+              setError({ text: currentText().t("mobile.server.providers.openFailed"), cause }),
+            );
         },
         (cause: unknown) => {
           if (!current) return;
+          if (!retry.failedTooLong()) return;
           setSignIn(null);
           setAddress("");
-          setError(currentText().errorMessage(cause, currentText().t("mobile.server.providers.actionFailed")));
+          setError({
+            text: currentText().errorMessage(cause, currentText().t("mobile.server.providers.actionFailed")),
+            cause,
+          });
           void haptics.notification("error");
         },
       );
@@ -176,7 +238,7 @@ export function ServerProviderSignInScreen() {
       current = false;
       clearInterval(timer);
     };
-  }, [admin, relayFlow, relayReady, sourceText, applyStatus, refreshStatus, refreshAccounts, finish]);
+  }, [admin, relayFlow, relayReady, sourceText, applyStatus, refreshStatus, refreshAccounts, finish, retry]);
 
   const accountCode = admin?.accounts?.code ?? null;
   const accountCodeId = signIn && signIn.kind !== "relay" ? (signIn.accountId ?? null) : null;
@@ -193,7 +255,7 @@ export function ServerProviderSignInScreen() {
           }
           setSignIn(null);
           setCode("");
-          setError(sourceText(status.result.error));
+          setError({ text: sourceText(status.result.error) });
           void haptics.notification("error");
           void refreshAccounts();
         },
@@ -205,7 +267,10 @@ export function ServerProviderSignInScreen() {
             .finally(() => void refreshAccounts());
           setSignIn(null);
           setCode("");
-          setError(currentText().errorMessage(cause, currentText().t("mobile.server.providers.actionFailed")));
+          setError({
+            text: currentText().errorMessage(cause, currentText().t("mobile.server.providers.actionFailed")),
+            cause,
+          });
           void haptics.notification("error");
         },
       );
@@ -217,9 +282,10 @@ export function ServerProviderSignInScreen() {
   }, [accountCode, provider, accountCodeId, sourceText, refreshAccounts, finish]);
 
   function startSignIn() {
-    if (!admin || !provider || !method || locked.current) return;
+    if (!admin || !provider || !method || off || locked.current) return;
     setReconnecting(state === "available");
     setSawConnecting(false);
+    setSawCodeWait(false);
     setSignIn({ kind: "starting" });
     void run("sign-in", async () => {
       try {
@@ -259,9 +325,12 @@ export function ServerProviderSignInScreen() {
           else setSignIn({ kind: start.kind, url: start.verificationUrl, accountId });
           return;
         }
+        const attempt = startCodeSignInAttempt(serverId, provider);
+        codeAttempt.current = attempt;
         const started = await admin.startCodeSignIn(provider);
         if (!mounted.current) {
-          if (started.kind !== "connected") void admin.cancelCodeSignIn(provider).catch(() => undefined);
+          if (started.kind !== "connected" && isLatestCodeSignInAttempt(attempt))
+            void admin.cancelCodeSignIn(provider).catch(() => undefined);
           return;
         }
         if (started.kind === "connected") {
@@ -293,16 +362,23 @@ export function ServerProviderSignInScreen() {
     startSignIn();
   });
 
-  if (!available || !admin || !provider || !method || !row || !status.data)
+  if (!available)
+    return <ServerUnavailablePage serverId={serverId} permits={(checks) => checks.canManageProviders(serverId)} />;
+  if (!admin || !provider || !method || !row || !status.data)
     return (
       <SettingsContent>
-        <SettingsNote>
-          {!available || !provider || !method
-            ? t("mobile.server.providers.unavailable")
-            : status.isError
-              ? errorMessage(status.error, t("mobile.server.providers.loadFailed"))
-              : t("mobile.server.providers.loading")}
-        </SettingsNote>
+        {provider && method && status.isError ? (
+          <ServerLoadFailedView
+            title={t("mobile.server.providers.loadFailed")}
+            error={status.error}
+            retrying={status.isFetching}
+            onRetry={() => void status.refetch()}
+          />
+        ) : (
+          <SettingsNote>
+            {t(provider && method ? "mobile.server.providers.loading" : "mobile.server.providers.unavailable")}
+          </SettingsNote>
+        )}
       </SettingsContent>
     );
 
@@ -315,11 +391,7 @@ export function ServerProviderSignInScreen() {
   return (
     <SettingsContent>
       <Stack.Screen options={{ title }} />
-      {error ? (
-        <Typography.Paragraph accessibilityRole="alert" type="body-xs" className="px-4 text-danger-text">
-          {error}
-        </Typography.Paragraph>
-      ) : null}
+      <SaveError error={error?.text ?? null} cause={error?.cause} className="px-4" />
       {signIn ? (
         <SignInSection
           signIn={signIn}
@@ -329,11 +401,15 @@ export function ServerProviderSignInScreen() {
           address={address}
           onCode={setCode}
           onAddress={setAddress}
-          onOpen={(url) => void Linking.openURL(url).catch(() => setError(t("mobile.server.providers.openFailed")))}
+          onOpen={(url) =>
+            void Linking.openURL(url).catch((cause: unknown) =>
+              setError({ text: t("mobile.server.providers.openFailed"), cause }),
+            )
+          }
           onCopy={(value) =>
             void Clipboard.setStringAsync(value).then(
               () => haptics.notification("success"),
-              () => setError(t("mobile.server.providers.copyFailed")),
+              (cause: unknown) => setError({ text: t("mobile.server.providers.copyFailed"), cause }),
             )
           }
           onSubmitCode={() =>
@@ -341,7 +417,24 @@ export function ServerProviderSignInScreen() {
               if (signIn.kind === "paste" && signIn.accountId !== undefined) {
                 if (!admin.accounts?.code) return;
                 await admin.accounts.code.submit(provider, signIn.accountId, code.trim());
-              } else await applyStatus(await admin.submitCode(provider, code.trim()));
+              } else {
+                try {
+                  await applyStatus(await admin.submitCode(provider, code.trim()));
+                } catch (cause) {
+                  const next = await admin.readStatus().catch(() => null);
+                  if (!next) throw cause;
+                  const ended = !providerSignInWaits(next, provider);
+                  const connected =
+                    next.providers?.find((candidate) => candidate.id === provider)?.state === "available";
+                  if (ended && connected && !reconnecting) {
+                    await applyStatus(next);
+                    return;
+                  }
+                  if (ended && mounted.current) endCodeSignIn();
+                  await applyStatus(next);
+                  throw cause;
+                }
+              }
               setCode("");
             })
           }
@@ -357,6 +450,12 @@ export function ServerProviderSignInScreen() {
           }
           onCancel={close}
         />
+      ) : off ? (
+        <SettingsNote>
+          {admin.providerUse
+            ? t("mobile.server.providers.turnOnToUse", { name: row.name })
+            : t("mobile.server.providers.turnOnOnComputer")}
+        </SettingsNote>
       ) : (
         <SettingsSection>
           <SettingsRow
@@ -516,21 +615,6 @@ function SignInSection({
         </SettingsSection>
       )}
     </>
-  );
-}
-
-function SignInSteps({ steps }: { steps: readonly string[] }) {
-  return (
-    <View className="gap-3 px-4 py-3">
-      {steps.map((step, index) => (
-        <View key={step} className="flex-row gap-3">
-          <View className="size-6 items-center justify-center rounded-full bg-control">
-            <Typography.Paragraph type="body-xs">{index + 1}</Typography.Paragraph>
-          </View>
-          <Typography.Paragraph className="min-w-0 flex-1">{step}</Typography.Paragraph>
-        </View>
-      ))}
-    </View>
   );
 }
 

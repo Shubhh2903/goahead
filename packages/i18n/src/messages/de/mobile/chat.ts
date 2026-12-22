@@ -22,7 +22,6 @@ export const messages = {
   "mobile.chat.dictation.elevenLabsBusy": "ElevenLabs ist ausgelastet. Versuche es gleich erneut.",
   "mobile.chat.dictation.elevenLabsTerms":
     "Akzeptiere die Bedingungen für Speech to Text auf der Website von ElevenLabs und versuche es dann erneut.",
-  "mobile.chat.dictation.openSettings": "Einstellungen öffnen",
   "mobile.chat.routine.invoked": "Routine aufgerufen",
   "mobile.chat.routine.running": "Routine läuft",
   "mobile.chat.routine.needsAttention": "Routine benötigt Aufmerksamkeit",
@@ -147,8 +146,6 @@ export const messages = {
   "mobile.chat.attachment.unavailable": "Der Anhang ist nicht verfügbar. Versuche es erneut.",
   "mobile.chat.attachment.openFailed": "Anhang konnte nicht geöffnet werden",
   "mobile.chat.attachment.photosNeedUpdate": "Zum Speichern von Fotos wird die neueste Version der App benötigt.",
-  "mobile.chat.attachment.photosPermission":
-    "Erlaube GoAhead in den Einstellungen, Fotos hinzuzufügen, um dieses Bild zu speichern.",
   "mobile.chat.attachment.imageUnavailable": "Das Bild ist nicht verfügbar. Versuche es erneut.",
   "mobile.chat.attachment.saveImageFailed": "Bild konnte nicht gespeichert werden",
   "mobile.chat.attachment.copyImageFailed": "Bild konnte nicht kopiert werden",
@@ -362,8 +359,6 @@ export const messages = {
   "mobile.chat.imageGallery.saveAll": "Alle sichern",
   "mobile.chat.imageGallery.saved": "In Fotos gespeichert",
   "mobile.chat.imageGallery.shareAll": "Alle teilen",
-  "mobile.chat.imageGallery.photosPermission":
-    "Erlaube GoAhead in den Einstellungen, Fotos hinzuzufügen, um diese Bilder zu speichern.",
   "mobile.chat.imageGallery.saveFailed": "Bilder konnten nicht gespeichert werden",
   "mobile.chat.imageGallery.shareFailed": "Bilder konnten nicht geteilt werden",
   "mobile.chat.imageGallery.shareNeedsUpdate": "Zum Teilen mehrerer Bilder wird die neueste Version der App benötigt.",
@@ -373,8 +368,6 @@ export const messages = {
   "mobile.chat.video.loading": "{name} wird geladen",
   "mobile.chat.video.share": "{name} teilen",
   "mobile.chat.video.save": "{name} in Fotos sichern",
-  "mobile.chat.video.photosPermission":
-    "Erlaube GoAhead in den Einstellungen, Fotos hinzuzufügen, um dieses Video zu sichern.",
   "mobile.chat.video.saveFailed": "Video konnte nicht gespeichert werden",
   "mobile.chat.audio.play": "{name} abspielen",
   "mobile.chat.audio.pause": "{name} pausieren",
@@ -448,7 +441,6 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "Wird gesendet, sobald der Server online ist",
   "mobile.chat.outbox.waiting": "Wartet auf Versand",
   "mobile.chat.outbox.failed": "Nicht gesendet",
-  "mobile.chat.outbox.failedHold": "Nicht gesendet. Halte die Nachricht gedrückt, um es erneut zu versuchen.",
   "mobile.chat.outbox.cancelSend": "Nicht senden",
   "mobile.chat.outbox.menuHint": "Zeigt die Optionen für diese Nachricht.",
   "mobile.chat.outbox.unconfirmed": "Nicht bestätigt. Prüfe den Chat, bevor du sie erneut sendest.",
@@ -513,7 +505,6 @@ export const messages = {
   "mobile.chat.thinking.empty": "Für diesen Durchlauf gibt es keine Gedanken.",
   "mobile.chat.thinking.latest": "Neueste",
   "mobile.chat.history.loadingOlder": "Ältere Nachrichten werden geladen…",
-  "mobile.chat.history.retryOlder": "Ältere Nachrichten erneut laden",
   "mobile.chat.history.connecting": "Verbindung zum Server wird hergestellt",
   "mobile.chat.history.loading": "Chatverlauf wird geladen",
   "mobile.chat.history.waiting": "Warten auf Verbindung",
@@ -545,7 +536,6 @@ export const messages = {
   "mobile.chat.queue.signIn": "Wartet auf die Anmeldung bei {provider}",
   "mobile.chat.providerSignIn.title": "{provider} ist nicht angemeldet",
   "mobile.chat.providerSignIn.action": "Anmelden",
-  "mobile.chat.providerSignIn.open": "{label}. Anbietereinstellungen öffnen",
   "mobile.chat.queue.replyState.asked": "Angefragt",
   "mobile.chat.queue.replyState.working": "In Arbeit",
   "mobile.chat.queue.replyState.replied": "Beantwortet",
@@ -686,8 +676,6 @@ export const messages = {
   "mobile.chat.locationRequest.declined": "Nicht geteilt",
   "mobile.chat.locationRequest.unavailable":
     "Dein Telefon konnte deinen Standort nicht finden. Versuche es noch einmal.",
-  "mobile.chat.locationRequest.deniedTitle": "Standortzugriff ist aus",
   "mobile.chat.locationRequest.denied":
     "Erlaube GoAhead in den Einstellungen den Standortzugriff, um deinen Standort zu teilen.",
-  "mobile.chat.locationRequest.openSettings": "Einstellungen öffnen",
 } as const satisfies PartialTranslation<typeof source>;

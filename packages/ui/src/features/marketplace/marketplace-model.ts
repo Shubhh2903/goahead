@@ -2,6 +2,7 @@ import type {
   ClientAgentSummary,
   GithubSkillSource,
   InstalledSkill,
+  LibrarySkill,
   MarketplaceAgentDetail,
   MarketplaceAgentSummary,
   MarketplaceSkillDetail,
@@ -13,6 +14,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
 import type { McpConnectFlow } from "@openbot/contracts/mcp-connect-flows";
+import type { McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import type { JSX } from "@solidjs/web";
 import type { ConnectorDetail } from "../connectors/ConnectorDetailPanel";
 import type { ConnectorId } from "../connectors/connectors";
@@ -36,6 +38,8 @@ export interface MarketplaceSkillChange {
 }
 
 export type AgentListingState = "add" | "added" | "update";
+
+export const X_APP_ID = "x";
 
 export type SkillRead = "idle" | "loading" | "loaded" | "failed";
 
@@ -66,6 +70,7 @@ export interface MarketplaceAppConnection {
   accounts: readonly MarketplaceAppAccount[];
   multipleAccounts: boolean;
   keySaved?: boolean;
+  paused?: boolean;
 }
 
 export type MarketplaceApp =
@@ -76,6 +81,7 @@ export type MarketplaceApp =
       connections: Readonly<Record<string, MarketplaceAppConnection>>;
     })
   | (AppBase & { kind: "connector"; connector: ConnectorId; category: SkillCategory })
+  | (AppBase & { kind: "x"; category: SkillCategory; agent: MarketplaceAgent | null; extensionUrl: string })
   | (AppBase & { kind: "custom"; server: McpServerConfig });
 
 export type AppSetup = "channel" | "vault" | "account" | "key" | "desktop" | "open" | "custom";
@@ -109,6 +115,10 @@ export function pluginNeedsMac(
   return model.macAppsUnavailable === true && plugin.apps.some((app) => (app.macAutomation?.length ?? 0) > 0);
 }
 
+export function customServerOff(app: MarketplaceApp): boolean {
+  return app.kind === "custom" && !app.server.enabled;
+}
+
 export function customServerStatus(
   app: Extract<MarketplaceApp, { kind: "custom" }>,
 ): "mcp.status.enabled" | "mcp.status.disabled" {
@@ -125,6 +135,8 @@ export function appSetup(app: MarketplaceApp): AppSetup {
     }
     case "custom":
       return "custom";
+    case "x":
+      return "channel";
   }
 }
 
@@ -148,7 +160,11 @@ export interface MarketplaceMcpAccess {
 }
 
 export interface MarketplaceServerSlots {
-  form: (props: { id: string | null; onClose: (saved: McpServerConfig | null) => void }) => JSX.Element;
+  form: (props: {
+    id: string | null;
+    draft?: McpInstallServer | undefined;
+    onClose: (saved: McpServerConfig | null) => void;
+  }) => JSX.Element;
   controls: (props: { id: string }) => JSX.Element;
 }
 
@@ -178,6 +194,8 @@ export interface MarketplaceModel {
   readGithubSkills?: ((link: string) => Promise<GithubSkillRead>) | undefined;
   createSkill?: ((agentId: string) => void) | undefined;
   trySkill?: ((agentId: string, skill: MarketplaceSkillDetail) => void) | undefined;
+  librarySkills?: (() => readonly LibrarySkill[] | undefined) | undefined;
+  deleteLibrarySkills?: ((skillIds: readonly string[]) => Promise<boolean>) | undefined;
 
   apps: () => readonly MarketplaceApp[];
   canConnectApps: () => boolean;

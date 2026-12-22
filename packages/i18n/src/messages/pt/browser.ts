@@ -173,7 +173,6 @@ export const messages = {
   "browser.signIn.sending": "Enviando para {server}…",
   "browser.signIn.sent": "Conectado a {site} em {server}",
   "browser.signIn.notFound": "O GoAhead não encontrou um login para {site}. Entre na janela e selecione Concluído.",
-  "browser.signIn.stillSignedOut": "{server} ainda mostra uma página de login de {site}. Termine o login na janela.",
   "browser.signIn.failed": "O GoAhead não conseguiu enviar o login.",
   "browser.profiles.title": "Perfis do navegador",
   "browser.profiles.subtitle":

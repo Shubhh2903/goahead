@@ -207,6 +207,39 @@ agents.
 
 ## Connect WhatsApp
 
+**Marketplace → Apps → WhatsApp** opens on the WhatsApp agent. This uses the official WhatsApp Agent
+Platform (`https://api.whatsapp.com/agent/v1`). Only you can write to the agent, in your own WhatsApp.
+It cannot post in groups. For groups, or when WhatsApp has no **Settings → Agents**, link a number as
+a device (see below).
+
+1. In WhatsApp on your phone, open **Settings → Agents → Add an agent**. Type a name and copy the API
+   key.
+2. In GoAhead, select **Connect WhatsApp**, paste the key, and select the agent that answers.
+3. Write to the agent in WhatsApp. The selected agent answers in the same chat.
+
+Each key has one answering agent. WhatsApp allows up to 5 agents, so you can connect up to 5 keys.
+**Disconnect** deletes the key in GoAhead and keeps the agent and its conversations. To remove the
+agent from WhatsApp too, delete it in WhatsApp → Settings → Agents. When WhatsApp stops accepting a
+key, the row shows **Connect again**: make a new key and paste it. The row keeps its agent and its
+conversations. The switch **Link a number as a device** is at the top of the page. The connect dialog
+also has **Link a number instead**, which closes the dialog and opens the linked-number page.
+
+What happens in the agent chat:
+
+- A message gets a read mark and a typing indicator. The answer is a new message: the API cannot edit
+  or delete a message, so GoAhead posts no "Working on it…".
+- An approval ends with "Reply 1 to approve or 2 to deny."
+- Text up to 4096 characters per message (longer answers are split), pictures up to 5 MB, other files
+  up to 16 MB. A voice message arrives as an audio file.
+- WhatsApp keeps messages for 30 days. GoAhead answers messages up to one day old.
+- The messages are not end-to-end encrypted. See [PRIVACY.md](../PRIVACY.md#whatsapp-connections).
+- WhatsApp limits each key to 12 sends and 15 polls a minute.
+
+### Link a number as a device
+
+Turn on **Link a number as a device** on the WhatsApp page. The switch is on when a number is
+already linked.
+
 A WhatsApp number links to this computer as a device, as WhatsApp Web does. The messages go directly
 between this computer and WhatsApp: no GoAhead service and no GoAhead account takes part. GoAhead uses
 an unofficial client, and WhatsApp can restrict or block a number that it sees as automated. A number
@@ -244,7 +277,8 @@ the WhatsApp Orchestrator is deleted with its conversations, as for Slack.
 - Short messages that one person sends within 1.5 seconds become one request.
 - Files up to 64 MB go both ways. A voice message arrives as an audio file.
 - A message that arrives while GoAhead is off waits on WhatsApp's servers and arrives when the number
-  connects again. GoAhead answers messages up to one day old.
+  connects again. GoAhead answers messages up to one day old. It saves an older message and its
+  files in the chat history, but does not answer it.
 
 ## Test Telegram locally
 
@@ -354,7 +388,10 @@ GoAhead user. Slack can limit it to one read a minute; it
 then fails at once, and the agent can try again. Discord gives the text only of messages that
 mention GoAhead, and of bot posts. Discord messages name their files. Telegram gives what this
 computer saw since it started. WhatsApp keeps the messages of the allowed chats for 90 days, also
-after a restart and also those that do not mention the number. It downloads their files when they
+after a restart and also those that do not mention the number. It also keeps the messages that the
+user sends to an allowed chat from the phone or another linked device. Each WhatsApp message has a
+`direction`: `outgoing` when it is from the linked number (the user or GoAhead), `incoming` when it is
+from another person. The number's own "Message yourself" chat has none. It downloads their files when they
 arrive, and the agent gets the path of each copy. The copies of one number use at most 2 GB: the
 oldest go first, and their messages keep only the file names. A message that its author deletes for
 everyone goes, and a changed message keeps the new text. `query` keeps the messages whose text or author has
@@ -389,6 +426,35 @@ routine prompt, for example "post the summary to #bot-inflow on Discord".
 - Discord listing needs a Signal that knows the `listChannels` call. An older Signal refuses it
   with `invalid_request`; posting works with any Signal.
 
+## Discord forum posts that an agent changes
+
+`openbot.messaging_change_post` changes a forum post or a thread of a connected Discord server.
+`place` is the ID of the post. `action` is `rename` (with `name`, at most 100 characters), `lock`,
+`unlock`, `close`, `reopen`, `pin`, `unpin`, `tags` or `delete`. A delete removes the post and all
+its messages, and cannot be undone.
+
+- `pin`, `unpin` and `tags` work only on a forum post.
+- `tags` sets the full tag list of the post: `tags` gives up to 5 names of the forum's tags, in any
+  case. An unknown name gives the agent the forum's tags, and the post does not change. A forum that
+  needs a tag refuses an empty list.
+
+- GoAhead traces each request of the turn back to where it started, also through teammates.
+- A request of the GoAhead user in their own chat with an agent can change any post that the bot can
+  change.
+- A request from a Discord message needs **Manage Threads** in that place for each person who asked.
+  Signal reads the person's roles, timeout and the permissions of the forum. A person who cannot see
+  the forum, or who has a timeout, does not have it. The server owner and an administrator always
+  have it. A person of another connection cannot ask.
+- A routine or a workflow cannot change a post: it does not record who asked for it, and a person on
+  a chat platform can ask an agent to make one. A turn that GoAhead cannot trace, such as a request
+  of an agent whose own request is gone, cannot either.
+- A name is redacted before it leaves this computer.
+- Signal changes only a thread of the linked Discord server, never a channel. A change to a closed
+  post reopens it for the change and closes it again.
+- The bot needs **Manage Threads**. A new install asks for it. A Discord server that installed
+  GoAhead before needs a Discord admin to give it to the GoAhead role in **Server Settings → Roles**.
+- An older Signal refuses the call with `invalid_request`.
+
 ## Limits
 
 These limits are for Slack. Discord's are in [apps/discord-app/README.md](../apps/discord-app/README.md#limits-of-discord),
@@ -415,6 +481,10 @@ while this computer has no Signal connection is lost, except for a hosted server
   server starts (a few minutes). A restart of Signal in that time loses it. After a restart of
   Signal, a Telegram or Discord message to a sleeping server starts it but is lost; send it again
   when the server is on. Slack sends its message again by itself.
+- A Slack event can be at most 512 KiB. A host older than this limit takes at most 64 KiB: Signal
+  answers 413 for a larger event, and Slack sends it again, then drops it. Signal does not keep an
+  event larger than 64 KiB for a sleeping server. It starts the server, and the server gets the event
+  when Slack sends it again.
 - When an agent asks another GoAhead agent for something in a Slack conversation, the reply comes
   back to that conversation. The agent then posts its answer in the same thread, and the original
   message keeps its reactions.
@@ -424,8 +494,10 @@ while this computer has no Signal connection is lost, except for a hosted server
   press, and gets it when it connects.
 - In a basic Telegram group (not a supergroup), GoAhead finds the reply chain in memory. After a
   restart, a reply to an older message starts a new conversation.
-- When a Telegram group becomes a supergroup, it gets a new ID. GoAhead shows the chat as removed:
-  disconnect it, and add the bot again.
+- When a Telegram group becomes a supergroup, it gets a new ID. GoAhead shows the chat as removed.
+  Link the group again with "Link a chat". The old chat keeps its saved history until you disconnect
+  it. Agents see a chat that does not run in `messaging_list_places` with a `stopped` text that says
+  why and what the user must do.
 - Telegram has no history API. The agent sees as context only the messages that this computer saw
   since it started, and the message that a request answers.
 - WhatsApp is an unofficial client. WhatsApp can restrict or block a number that it sees as automated,
@@ -434,7 +506,7 @@ while this computer has no Signal connection is lost, except for a hosted server
 - WhatsApp removes a linked device after about 14 days without a connection. Link the number again.
 - WhatsApp gives a new linked device no history, so the agent sees only what this computer saw after
   the link, for 90 days. Disconnect deletes the saved messages and their files. A hosted server does not start for a WhatsApp message: WhatsApp keeps it until the
-  server connects. A message older than one day gets no answer.
+  server connects. A message older than one day gets no answer, but it goes into the saved history.
 - WhatsApp has one session per linked device. A second GoAhead profile that opens the same store
   stops with "locked"; link it as its own device.
 - An owner or admin of a joined server links and manages the host's numbers from their own computer
@@ -459,7 +531,8 @@ core changes:
 | Slack | The Events API through Signal | `thread_ts`, or the message `ts` that starts a thread | Implemented. |
 | Discord | The Gateway in Signal (`@discordjs/ws`), which passes mentions to the host; calls go through Signal | The id of the first message of a reply chain | Implemented. No privileged intent. |
 | Telegram | The webhook of the one GoAhead bot through Signal, which holds the token | `message_thread_id`, the topic in a forum, `dm` in a direct chat | Implemented. No history API: the host keeps what the bot sees, in memory. |
-| WhatsApp | A linked device: this computer's own socket to WhatsApp (vendored Baileys, `packages/whatsapp`) | `dm` in a direct chat; in a group, the id of the message that mentioned the number | Implemented. No history: the host saves what it saw for 90 days (`projection_messaging_history`). Sender rules in `whatsapp-senders.ts`. |
+| WhatsApp agent (`whatsapp-agent`) | A long poll of the WhatsApp Agent Platform with the agent's API key (`src/backend/messaging/whatsapp-agent/`) | `dm`: one chat with the owner | Implemented. Default WhatsApp page. No history and no edit; only the owner can write. |
+| WhatsApp (legacy) | A linked device: this computer's own socket to WhatsApp (vendored Baileys, `packages/whatsapp`) | `dm` in a direct chat; in a group, the id of the message that mentioned the number | Implemented. No history: the host saves what it saw for 90 days (`projection_messaging_history`). Sender rules in `whatsapp-senders.ts`. |
 
 Then add the platform to `MESSAGING_PLATFORMS`, a page in Marketplace → Apps, and its i18n
 keys. The database needs no migration: `platform` has no `CHECK`.

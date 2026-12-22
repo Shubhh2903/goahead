@@ -1,6 +1,6 @@
 import { type WorkflowMediaInput, workflowCatalogSource } from "@openbot/contracts/ipc";
 import type { AppTranslate } from "@openbot/i18n";
-import { Button, Download, Film, Image, Maximize2, Mic, RotateCcw, Square, Textarea, TriangleAlert } from "@openbot/ui";
+import { Button, Download, Film, Image, Maximize2, Mic, RotateCcw, Stop, Textarea, TriangleAlert } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { useText } from "../../text";
@@ -136,7 +136,7 @@ export function ImageNode(props: { id: string; image?: string | undefined; promp
     const [w = 1, h = 1] = specs().aspect.split(":").map(Number);
     return { css: aspectRatio(specs().aspect), value: w / h };
   };
-  const elapsed = useElapsed(step.busy);
+  const elapsed = useElapsed(step.busy, step.startedAt);
   const takeSeconds = useSince(() => makingTake(board, props.id)?.at);
   const seconds = () => takeSeconds() ?? elapsed();
   const urlOf = (value: string | undefined) => {
@@ -365,7 +365,7 @@ export function ImageNode(props: { id: string; image?: string | undefined; promp
                 }
               >
                 <Button size="xs" variant="secondary" class="wfn-run-pill">
-                  <Square aria-hidden="true" />
+                  <Stop aria-hidden="true" />
                   {t("workflow.node.stop")}
                 </Button>
               </Show>

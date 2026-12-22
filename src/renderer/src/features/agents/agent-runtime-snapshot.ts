@@ -5,10 +5,12 @@ import {
   type AgentRuntimeSnapshot,
   runtimePromptEvent,
 } from "@openbot/contracts/ipc";
-import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
-import { keepWholeApprovals, reconcilePendingRequests } from "@openbot/team-client/runtime-attention";
-import type { AgentMessage } from "@openbot/ui/data";
-import { createStoredMessage } from "../../app-stored-values";
+import {
+  isSamePromptRequest,
+  keepWholeApprovals,
+  reconcilePendingRequests,
+  withWholePromptText,
+} from "@openbot/team-client/runtime-attention";
 import { promptRequestKey } from "../conversation/conversation-keys";
 
 type PromptEvent = Extract<AgentEvent, { type: "prompt" }>;
@@ -78,7 +80,13 @@ export function reconcileAttentionPrompts(
   const next: PendingAttentionPrompts = snapshot.attentionComplete ? {} : { ...current };
   for (const prompt of snapshot.pendingPrompts) {
     if (!promptAnswerInFlight(prompt, submittedRequests)) {
-      next[attentionKey(prompt.agentId, prompt.threadId)] = runtimePromptEvent(prompt);
+      const key = attentionKey(prompt.agentId, prompt.threadId);
+      const shown = current[key];
+      const listed: PromptEvent = runtimePromptEvent(prompt);
+      next[key] =
+        shown?.type === "prompt" && isSamePromptRequest(shown, listed)
+          ? withWholePromptText(listed, shown.questions)
+          : listed;
     }
   }
   for (const request of snapshot.pendingBrowserTakeovers) {
@@ -181,28 +189,4 @@ export function reconcileAttentionApprovals(
     keepWholeApprovals(current, snapshot.pendingApprovals),
     snapshot.attentionComplete,
   );
-}
-
-export function appendLatestRuntimeMessages(
-  current: Record<string, AgentMessage[]>,
-  latestMessages: AgentRuntimeSnapshot["latestMessages"],
-): Record<string, AgentMessage[]> {
-  const next = { ...current };
-  for (const message of latestMessages) {
-    const messages = next[message.agentId] ?? [];
-    if (messages.some((candidate) => candidate.id === message.id)) continue;
-    const oldestLoaded = messages.find((candidate) => candidate.createdAt)?.createdAt ?? "";
-    if (Date.parse(message.createdAt) < Date.parse(oldestLoaded)) continue;
-    next[message.agentId] = [
-      ...messages,
-      createStoredMessage({
-        id: message.id,
-        author: "agent",
-        body: cleanAgentMessageText(message.text),
-        time: message.createdAt,
-        createdAt: message.createdAt,
-      }),
-    ];
-  }
-  return next;
 }

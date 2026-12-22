@@ -8,7 +8,7 @@ import { SettingsRow, SettingsSection } from "@/features/settings/components/set
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { useText } from "@/shared/lib/text";
 import { lineDirectionStyle } from "@/shared/lib/text-direction";
-import type { AwaitingReply, AwaitingReplyState } from "../model/awaiting-replies";
+import { type AwaitingReply, type AwaitingReplyState, awaitingRepliesEnded } from "../model/awaiting-replies";
 import { ThinkingTextGradient } from "./thinking-text-gradient";
 
 const AVATAR_SIZE = 28;
@@ -35,11 +35,12 @@ export function AwaitingRepliesSection({
   onOpenReply: ((deliveryId: string) => void) | undefined;
   onOpenAgent: (agentId: string) => void;
 }) {
-  const { t } = useText();
+  const { t, sourceText } = useText();
   const [secondaryColor, primaryColor] = useCSSVariable(["--openbot-text-grouped-secondary", "--openbot-text-primary"]);
   const secondary = String(secondaryColor);
   if (rows.length === 0) return null;
   const pending = rows.some((row) => row.state === "asked" || row.state === "working");
+  const replied = rows.some((row) => row.state === "replied");
   const name = self?.name ?? t("mobile.chat.queue.replyAgentFallback");
   const agentName = (agentId: string) =>
     agents.find((candidate) => candidate.id === agentId)?.name ?? t("mobile.chat.queue.replyAgentFallback");
@@ -50,12 +51,16 @@ export function AwaitingRepliesSection({
         title={
           needsYou
             ? t("mobile.chat.queue.repliesNeedsYou", { name: agentName(needsYou.agentId) })
-            : t("mobile.chat.queue.repliesTitle")
+            : awaitingRepliesEnded(rows)
+              ? t("mobile.chat.queue.repliesEnded")
+              : t("mobile.chat.queue.repliesTitle")
         }
         footer={
           pending
             ? t("mobile.chat.queue.repliesWaitForAll", { name })
-            : t("mobile.chat.queue.repliesReadNext", { name })
+            : replied
+              ? t("mobile.chat.queue.repliesReadNext", { name })
+              : null
         }
       >
         {rows.map((row) => {
@@ -115,7 +120,7 @@ export function AwaitingRepliesSection({
               ) : null}
               {wait?.detail ? (
                 <Typography.Paragraph type="body-sm" numberOfLines={1} className="text-grouped-secondary">
-                  {wait.detail}
+                  {sourceText(wait.detail)}
                 </Typography.Paragraph>
               ) : row.preview ? (
                 <Typography.Paragraph

@@ -31,16 +31,17 @@ const REPLY_CONTEXT_THREAD_KEY = "goahead:auto-reply";
  * Agent chats only. A channel context thread and a Slack reply context are internal: the user never
  * sees them as a chat.
  */
-export function storageThreads(db: DatabaseSync, agentId?: string): StorageThread[] {
+export function storageThreads(db: DatabaseSync, agentId?: string, threadId?: string): StorageThread[] {
   const agentFilter = agentId === undefined ? "" : "AND agent_id = ?";
+  const threadFilter = threadId === undefined ? "" : "AND thread_id = ?";
   const statement = db.prepare(
     `SELECT thread_id, agent_id, title FROM projection_threads
      WHERE thread_id NOT IN (SELECT thread_id FROM projection_channel_contexts)
-       AND thread_id NOT IN (SELECT thread_id FROM projection_messaging_threads WHERE thread_key = ?) ${agentFilter}
+       AND thread_id NOT IN (SELECT thread_id FROM projection_messaging_threads WHERE thread_key = ?) ${agentFilter} ${threadFilter}
      ORDER BY thread_id`,
   );
   return databaseRows(
-    agentId === undefined ? statement.all(REPLY_CONTEXT_THREAD_KEY) : statement.all(REPLY_CONTEXT_THREAD_KEY, agentId),
+    statement.all(REPLY_CONTEXT_THREAD_KEY, ...[agentId, threadId].filter((value) => value !== undefined)),
   ).map((row) => ({
     threadId: requiredStringColumn(row, "thread_id"),
     agentId: requiredStringColumn(row, "agent_id"),
@@ -64,16 +65,18 @@ export function storageThreadSize(db: DatabaseSync, threadId: string): StorageTh
 export function storagePlacementPage(
   db: DatabaseSync,
   afterId: string,
+  threadId?: string,
   limit = STORAGE_PLACEMENT_PAGE,
 ): { placements: StoragePlacement[]; nextId: string | null } {
+  const upperBound = threadId === undefined ? [] : [`${threadId};`];
   const rows = databaseRows(
     db
       .prepare(
         `SELECT attachment_id, owner_id, created_at FROM projection_attachments
-         WHERE owner_kind = 'thread-message' AND attachment_id > ?
+         WHERE owner_kind = 'thread-message' AND attachment_id > ? ${threadId === undefined ? "" : "AND attachment_id < ?"}
          ORDER BY attachment_id LIMIT ?`,
       )
-      .all(afterId, limit),
+      .all(afterId, ...upperBound, limit),
   );
   const placements: StoragePlacement[] = [];
   for (const row of rows) {

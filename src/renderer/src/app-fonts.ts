@@ -18,15 +18,18 @@ export function applyAppFonts(preference: Pick<AppAppearancePreference, "interfa
     if (font === null) root.style.removeProperty(property);
     else root.style.setProperty(property, `${quotedFontFamily(font)}, ${fallback}`);
   }
+  root.toggleAttribute("data-openbot-custom-font", preference.interfaceFont !== null);
+  root.toggleAttribute("data-openbot-custom-code-font", preference.codeFont !== null);
 }
 
+const [installedFonts, setInstalledFonts] = createSignal<readonly AppFontFamily[]>([]);
+
 export function useInstalledFonts(): Accessor<readonly AppFontFamily[]> {
-  const [fonts, setFonts] = createSignal<readonly AppFontFamily[]>([]);
   onSettled(() => {
     void appPort()
       .listInstalledFonts()
-      .then((next) => setFonts(() => next))
+      .then((next) => setInstalledFonts(() => next))
       .catch(() => undefined);
   });
-  return fonts;
+  return installedFonts;
 }

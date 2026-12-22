@@ -1,4 +1,3 @@
-import { Host } from "@expo/ui";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import {
@@ -21,10 +20,11 @@ import { SettingsRow, SettingsSection } from "@/features/settings/components/set
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
 import { AppSwitch } from "@/shared/components/app-switch";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
+import { SwitchHost } from "@/shared/components/switch-host";
 import { haptics } from "@/shared/lib/haptics";
 import { useNativeLabelFont } from "@/shared/lib/native-label-font";
-import { useText } from "@/shared/lib/text";
-import { RoutineTimePicker } from "./routine-schedule-time";
+import { type MobileText, useText } from "@/shared/lib/text";
+import { RoutineDatePicker, RoutineTimePicker } from "./routine-schedule-time";
 
 const PROBLEM_TEXT = {
   invalidDate: "mobile.agent.record.problem.invalidDate",
@@ -35,6 +35,23 @@ const PROBLEM_TEXT = {
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const DEFAULT_WINDOW = { start: "09:00", end: "18:00" };
+
+function routineNamedDaysKey(days: number[]): MobileTextKey | null {
+  if (sameRoutineDays(days, ROUTINE_EVERY_DAY)) return "mobile.agent.record.days.everyDay";
+  if (sameRoutineDays(days, ROUTINE_WORKDAYS)) return "mobile.agent.record.days.weekdays";
+  if (sameRoutineDays(days, [0, 6])) return "mobile.agent.record.days.weekends";
+  return null;
+}
+
+export function routineDaysText(days: number[], { t, format }: Pick<MobileText, "t" | "format">): string {
+  const named = routineNamedDaysKey(days);
+  if (named) return t(named);
+  return format.list(
+    WEEK_ORDER.filter((day) => days.includes(day)).map((day) =>
+      format.date(Date.UTC(2023, 0, 1 + day), { weekday: "short", timeZone: "UTC" }),
+    ),
+  );
+}
 
 export function RoutineScheduleFields({
   draft,
@@ -104,7 +121,7 @@ export function RoutineScheduleFields({
           {daysRow(draft.days, (days) => onChange({ ...draft, days }))}
           <SettingsRow
             trailing={
-              <Host matchContents colorScheme={colorScheme}>
+              <SwitchHost matchContents colorScheme={colorScheme}>
                 <AppSwitch
                   label={t("mobile.agent.record.allDay")}
                   value={draft.window === null}
@@ -118,7 +135,7 @@ export function RoutineScheduleFields({
                     )
                   }
                 />
-              </Host>
+              </SwitchHost>
             }
           >
             <Typography.Paragraph>{t("mobile.agent.record.allDay")}</Typography.Paragraph>
@@ -230,6 +247,12 @@ export function RoutineScheduleFields({
       hint = t("mobile.agent.record.cronHint");
       break;
     case "once":
+      fields = (
+        <>
+          <RoutineDatePicker date={draft.date} disabled={disabled} onChange={(date) => onChange({ ...draft, date })} />
+          {timeRow(draft.time, (time) => onChange({ ...draft, time }))}
+        </>
+      );
       break;
   }
 
@@ -255,13 +278,8 @@ function RoutineDayChips({
   onChange: (days: number[]) => void;
 }) {
   const { t, format } = useText();
-  const named = sameRoutineDays(days, ROUTINE_EVERY_DAY)
-    ? t("mobile.agent.record.days.everyDay")
-    : sameRoutineDays(days, ROUTINE_WORKDAYS)
-      ? t("mobile.agent.record.days.weekdays")
-      : sameRoutineDays(days, [0, 6])
-        ? t("mobile.agent.record.days.weekends")
-        : null;
+  const namedKey = routineNamedDaysKey(days);
+  const named = namedKey ? t(namedKey) : null;
   return (
     <View className="gap-3 px-4 py-3">
       <View className="flex-row items-center justify-between">

@@ -1,0 +1,51 @@
+import { GOOGLE_CLIENT_ID_PATTERN, GOOGLE_OAUTH_TOKEN_PATH } from "@openbot/contracts/signal-protocol/google-oauth";
+import { sourceText } from "@openbot/i18n/source";
+import type { Effect } from "effect";
+import type { GoogleSignIn, GoogleTokenBroker } from "../backend/google-mcp-sign-in";
+import { GoogleMcpUsage } from "../backend/google-mcp-usage";
+
+export interface GoogleHost {
+  prepare: () => Effect.Effect<void, Error>;
+  ticket: (signal: AbortSignal) => Promise<{ ticket: string; signalUrl: string } | null>;
+}
+
+interface GoogleClientEnvironment {
+  readonly OPENBOT_GOOGLE_CLIENT_ID?: string | undefined;
+}
+
+export function googleSignIn(
+  host: GoogleHost,
+  env: GoogleClientEnvironment = { OPENBOT_GOOGLE_CLIENT_ID: process.env.OPENBOT_GOOGLE_CLIENT_ID },
+): GoogleSignIn | null {
+  const clientId = env.OPENBOT_GOOGLE_CLIENT_ID?.trim();
+  if (!clientId || !GOOGLE_CLIENT_ID_PATTERN.test(clientId)) return null;
+  return { clientId, broker: googleTokenBroker(host), prepare: host.prepare, usage: new GoogleMcpUsage() };
+}
+
+function googleTokenBroker(host: GoogleHost): GoogleTokenBroker {
+  return async (request, signal) => {
+    const ticket = await host.ticket(signal).catch(() => null);
+    signal.throwIfAborted();
+    if (!ticket) throw new Error(sourceText("error.backend.googleSignInNeedsAccount"));
+    return fetch(googleTokenUrl(ticket.signalUrl), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Authorization: `Bearer ${ticket.ticket}`,
+      },
+      body: JSON.stringify(request),
+      redirect: "error",
+      signal,
+    });
+  };
+}
+
+function googleTokenUrl(signalUrl: string): string {
+  const url = new URL(signalUrl);
+  url.protocol = url.protocol === "ws:" ? "http:" : "https:";
+  url.pathname = GOOGLE_OAUTH_TOKEN_PATH;
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}

@@ -1,10 +1,11 @@
 import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import { AccountUpdateIsland } from "@openbot/ui/features/account/AccountUpdateIsland";
+import { needsManualDownload } from "@openbot/ui/features/updates/update-status";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { beam } from "../../theme-sweep";
+import { beam, prepareBeam } from "../../theme-sweep";
 import { useUpdates } from "./updates-context";
 
 const RESTART_HOLD_MS = 600;
@@ -24,6 +25,17 @@ export function SidebarUpdateIsland() {
       setUpdateError(null);
       toast.dismiss(UPDATE_FAILED_TOAST_ID);
       if (phase !== "available" && phase !== "downloading") downloadRingShown = false;
+    },
+  );
+
+  createEffect(
+    () => {
+      const current = updates.status();
+      if (current.managedByHost || (current.phase !== "available" && current.phase !== "ready")) return;
+      return { button: actionButton(), phase: current.phase };
+    },
+    (action) => {
+      if (action?.button) return prepareBeam(action.button, action.phase === "ready" ? "out" : "in");
     },
   );
 
@@ -53,6 +65,7 @@ export function SidebarUpdateIsland() {
 
   async function runUpdateAction(button: HTMLButtonElement): Promise<void> {
     setUpdateError(null);
+    const installing = updates.status().phase === "ready";
     const ring = showUpdateRing(button);
     if (ring) {
       await ring;
@@ -61,6 +74,7 @@ export function SidebarUpdateIsland() {
     try {
       await updates.runAction();
     } catch (cause) {
+      if (installing && needsManualDownload(updates.status())) return;
       const title = t("account.menu.updateFailed");
       const reason = errorMessage(cause, title);
       setUpdateError(title);

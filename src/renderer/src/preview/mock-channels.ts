@@ -43,6 +43,10 @@ function storedBrowser(channel: Channel | undefined): Pick<Channel, "browser"> {
   return channel?.browser === undefined ? {} : { browser: channel.browser };
 }
 
+function storedParallelLimit(channel: Channel | undefined): Pick<Channel, "parallelLimit"> {
+  return channel?.parallelLimit === undefined ? {} : { parallelLimit: channel.parallelLimit };
+}
+
 export interface MockChannelSeed {
   channel: Channel;
   messages: ChannelMessage[];
@@ -95,9 +99,11 @@ export function createMockChannels(
     channelCommand: async (input: ChannelCommand): Promise<Channel> => {
       const receipt = receipts.get(input.operationId);
       if (receipt) return structuredClone(receipt);
-      let channel =
+      let channel: Channel =
         input.type === "save"
           ? {
+              retryRule: channels.get(input.channelId)?.retryRule ?? "wait",
+              ...storedParallelLimit(channels.get(input.channelId)),
               ...storedPicture(channels.get(input.channelId)),
               ...(channels.get(input.channelId)?.isolated ? { isolated: true } : {}),
               ...storedBrowser(channels.get(input.channelId)),
@@ -117,6 +123,22 @@ export function createMockChannels(
         for (const task of work) {
           if (task.state !== "completed" && task.state !== "cancelled") task.state = "paused";
         }
+      if (input.type === "set-retry") channel.retryRule = input.rule;
+      if (input.type === "set-parallel-limit") channel.parallelLimit = input.limit;
+      for (const task of work) {
+        if (task.state !== "waiting" || task.retry?.at == null) continue;
+        const retryNow = input.type === "retry-now";
+        if (
+          retryNow || input.type === "pause-retry"
+            ? task.id === input.taskId && task.revision === input.revision
+            : input.type === "set-retry" && input.rule === "wait"
+        ) {
+          task.retry = retryNow ? { ...task.retry, at: null } : undefined;
+          task.state = retryNow ? "queued" : "paused";
+          task.error = retryNow ? null : sourceText("error.backend.channelTaskStopped");
+          task.revision += 1;
+        }
+      }
       if (input.type === "cancel") {
         const task = work.find((item) => item.id === input.taskId);
         if (!task) throw new Error("Channel task not found.");
@@ -130,6 +152,7 @@ export function createMockChannels(
       if (input.type === "stop" || input.type === "resume" || input.type === "reassign") {
         const task = work.find((item) => item.id === input.taskId);
         if (!task) throw new Error("Channel task not found.");
+        task.retry = undefined;
         task.state = input.type === "stop" ? "paused" : "queued";
         task.revision += 1;
         if (input.type === "reassign") task.ownerAgentId = input.recipientAgentId;
@@ -272,6 +295,10 @@ export function createMockChannels(
     },
     compactChannelContext: async (channelId: string): Promise<void> => {
       requireChannel(channelId);
+    },
+    channelCompactAvailability: async (channelId: string): Promise<{ available: boolean }> => {
+      requireChannel(channelId);
+      return { available: true };
     },
     deleteChannelHistory: async (channelId: string): Promise<void> => {
       const channel = requireChannel(channelId);

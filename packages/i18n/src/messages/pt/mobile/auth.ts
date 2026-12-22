@@ -18,14 +18,9 @@ export const messages = {
   "mobile.auth.scanner.keepCentered": "Mantenha o código QR centralizado dentro do quadro.",
   "mobile.auth.scanner.connectFallback": "O GoAhead não conseguiu conectar este celular.",
   "mobile.auth.scanner.cameraFailed": "Não foi possível iniciar a câmera. Tente novamente.",
-  "mobile.auth.camera.title": "É necessário permitir o acesso à câmera",
   "mobile.auth.camera.pairingReason":
     "O GoAhead usa a câmera apenas para ler o código QR de uso único mostrado no app para computador.",
   "mobile.auth.camera.invitationReason": "O GoAhead usa a câmera apenas para ler o código QR do convite.",
-  "mobile.auth.camera.blocked":
-    "O acesso à câmera está bloqueado. Ative-o para o GoAhead nas configurações do dispositivo e volte aqui para ler o código.",
-  "mobile.auth.camera.allow": "Permitir acesso à câmera",
-  "mobile.auth.camera.openSettings": "Abrir configurações",
   "mobile.auth.signIn.title": "Seus agentes, em qualquer lugar.",
   "mobile.auth.signIn.subtitle": "Conecte-se ao GoAhead no seu computador.",
   "mobile.auth.signIn.helpTitle": "Onde está o código QR?",

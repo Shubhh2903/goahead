@@ -24,6 +24,7 @@ function rendererWindow(
     webContents: {
       isDestroyed: () => overrides.contentsDestroyed ?? false,
       isLoadingMainFrame: () => overrides.loading ?? false,
+      getURL: () => "openbot://app/index.html",
       mainFrame: {
         isDestroyed: () => overrides.frameDestroyed ?? false,
         detached: overrides.detached ?? false,

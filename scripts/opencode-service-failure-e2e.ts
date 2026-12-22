@@ -6,7 +6,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
-import type { AgentClient } from "../src/backend/agent-client";
+import { type AgentClient, ProviderModelNotOfferedError } from "../src/backend/agent-client";
 import { AgentStore } from "../src/backend/agent-store";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -20,6 +20,8 @@ import { installFakeAgent, readJsonl, runTurn, startThread, stopClients } from "
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-service-failure-e2e");
 const WAIT_MS = 30_000;
+const CUSTOM_MODEL = "cc/claude-sonnet-5-5";
+const LOADING_REFUSAL_MS = 4_500;
 
 interface StartReport {
   state: string | undefined;
@@ -28,11 +30,24 @@ interface StartReport {
   activationFailures: number;
 }
 
+interface ModelReport {
+  refusals: number;
+  prompts: number;
+  notOffered: boolean;
+  durationMs: number;
+}
+
 interface Report {
   passed: boolean;
   turn?: { error: string };
+  oversizedEvent?: { error: string };
+  storageFailure?: { error: string; diagnostics: string[] };
+  providerLock?: { error: string | null };
   slowPlugins?: StartReport;
   stuckPlugins?: StartReport;
+  loadingModel?: ModelReport;
+  goneModel?: ModelReport;
+  stuckModel?: ModelReport;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-service-failure-e2e-"));
@@ -45,6 +60,39 @@ async function waitFor(label: string, check: () => boolean): Promise<void> {
     if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
     await new Promise((resume) => setTimeout(resume, 50));
   }
+}
+
+async function turnWithModelRefusals(name: string, refusals: number, refusalMs: number): Promise<ModelReport> {
+  const folder = join(root, name);
+  const log = join(folder, "fake.jsonl");
+  const executable = join(folder, "bin", "opencode");
+  await installFakeAgent(executable, "opencode-model-loading", {
+    FAKE_LOG: log,
+    FAKE_OPENCODE_MODEL_REFUSALS: String(refusals),
+    FAKE_OPENCODE_REFUSAL_MS: String(refusalMs),
+  });
+  const client = requireProviderDriver("opencode").createClient(
+    { executable, version: "2.6.6", source: "managed" },
+    10_000,
+    NO_PROVIDER_CREDENTIALS,
+  );
+  clients.push(client);
+  client.start();
+  const thread = await startThread(client, { cwd: folder });
+  const startedAt = Date.now();
+  const failure = await runTurn(client, thread, { model: CUSTOM_MODEL, timeoutMs: 60_000 }).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  const durationMs = Date.now() - startedAt;
+  if (failure !== null && !(failure instanceof ProviderModelNotOfferedError)) throw failure;
+  const events = (await readJsonl<{ event: string }>(log)).map((entry) => entry.event);
+  return {
+    refusals: events.filter((event) => event === "model-refused").length,
+    prompts: events.filter((event) => event === "prompt").length,
+    notOffered: failure !== null,
+    durationMs,
+  };
 }
 
 async function startWithActivationFailures(
@@ -128,6 +176,76 @@ try {
   assert.equal(error, sourceText("error.provider.opencodeServiceFailure"), "A failed turn names OpenCode's service.");
   report.turn = { error };
 
+  const oversizedExecutable = join(root, "opencode-oversized-event", "bin", "opencode");
+  await installFakeAgent(oversizedExecutable, "opencode-service-failure", { FAKE_OPENCODE_ERROR_NAME: "SseError" });
+  const oversizedClient = requireProviderDriver("opencode").createClient(
+    { ...cli, executable: oversizedExecutable },
+    10_000,
+    NO_PROVIDER_CREDENTIALS,
+  );
+  clients.push(oversizedClient);
+  oversizedClient.start();
+  const { error: oversizedError } = await runTurn(
+    oversizedClient,
+    await startThread(oversizedClient, { cwd: workspace }),
+  );
+  assert.equal(
+    oversizedError,
+    sourceText("error.provider.opencodeEventTooLarge"),
+    "A turn that OpenCode stopped for an oversized event names the large file.",
+  );
+  report.oversizedEvent = { error: oversizedError };
+
+  const storageExecutable = join(root, "opencode-storage-failure", "bin", "opencode");
+  await installFakeAgent(storageExecutable, "opencode-service-failure", {
+    FAKE_OPENCODE_ERROR_NAME: "unknown",
+    FAKE_OPENCODE_ERROR_MESSAGE: "Internal error: Failed to execute statement",
+  });
+  const storageClient = requireProviderDriver("opencode").createClient(
+    { ...cli, executable: storageExecutable },
+    10_000,
+    NO_PROVIDER_CREDENTIALS,
+  );
+  clients.push(storageClient);
+  const storageDiagnostics: string[] = [];
+  storageClient.on("diagnostic", (message) => storageDiagnostics.push(message));
+  storageClient.start();
+  const { error: storageError } = await runTurn(storageClient, await startThread(storageClient, { cwd: workspace }));
+  assert.equal(
+    storageError,
+    sourceText("error.provider.opencodeStorageFailure"),
+    "A turn that OpenCode could not save shows plain text, not the SQL error.",
+  );
+  assert.deepEqual(
+    storageDiagnostics,
+    [],
+    "A turn that OpenCode could not save sends no diagnostic, so no notification shows the SQL error.",
+  );
+  report.storageFailure = { error: storageError, diagnostics: storageDiagnostics };
+
+  const providerLockExecutable = join(root, "opencode-provider-lock", "bin", "opencode");
+  await installFakeAgent(providerLockExecutable, "opencode-service-failure", {
+    FAKE_OPENCODE_ERROR_NAME: "provider.internal",
+    FAKE_OPENCODE_ERROR_MESSAGE: "Internal error: database is locked",
+  });
+  const providerLockClient = requireProviderDriver("opencode").createClient(
+    { ...cli, executable: providerLockExecutable },
+    10_000,
+    NO_PROVIDER_CREDENTIALS,
+  );
+  clients.push(providerLockClient);
+  providerLockClient.start();
+  const { error: providerLockError } = await runTurn(
+    providerLockClient,
+    await startThread(providerLockClient, { cwd: workspace }),
+  );
+  assert.notEqual(
+    providerLockError,
+    sourceText("error.provider.opencodeStorageFailure"),
+    "A model provider's own lock error is not shown as an OpenCode storage failure.",
+  );
+  report.providerLock = { error: providerLockError };
+
   report.slowPlugins = await startWithActivationFailures(
     "slow-plugins",
     2,
@@ -153,6 +271,22 @@ try {
   );
   assert.equal(report.stuckPlugins.starts, 1, "The model list is asked again inside the same start.");
   assert.ok(report.stuckPlugins.activationFailures > 1, "The start asks again before it gives up.");
+
+  [report.loadingModel, report.goneModel, report.stuckModel] = await Promise.all([
+    turnWithModelRefusals("loading-model", 2, LOADING_REFUSAL_MS),
+    turnWithModelRefusals("gone-model", -1, 0),
+    turnWithModelRefusals("stuck-model", -1, LOADING_REFUSAL_MS),
+  ]);
+  assert.equal(report.loadingModel.notOffered, false, "A turn waits for a model that OpenCode still loads.");
+  assert.equal(report.loadingModel.refusals, 2);
+  assert.equal(report.loadingModel.prompts, 1, "The message is sent one time, after the model is set.");
+  assert.equal(report.goneModel.notOffered, true, "A model that OpenCode does not have is refused.");
+  assert.equal(report.goneModel.refusals, 1, "A quick refusal is final, so the agent can use its backup at once.");
+  assert.equal(report.goneModel.prompts, 0);
+  assert.equal(report.stuckModel.notOffered, true, "A load that never ends does not hold the turn without end.");
+  assert.ok(report.stuckModel.refusals > 1);
+  assert.ok(report.stuckModel.durationMs <= WAIT_MS + LOADING_REFUSAL_MS, "The wait for the model has a limit.");
+  assert.equal(report.stuckModel.prompts, 0);
   report.passed = true;
 } finally {
   await stopClients(clients);

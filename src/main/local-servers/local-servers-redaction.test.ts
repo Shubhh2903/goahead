@@ -105,7 +105,9 @@ function servers(
     },
     account: {
       accountId: () => "account-1",
+      accountPending: () => false,
       register: () => Effect.void,
+      registerRetryAfterMs: () => null,
       credential: () => MACHINE_TOKEN,
       listMembers: () => Effect.succeed([]),
       remove: () => Effect.void,
@@ -120,6 +122,7 @@ function servers(
       warn: (message, detail) => logger.warn(message, detail === undefined ? "" : toLogValue(detail)),
     },
     platform,
+    telemetryOff: () => false,
     spawn: (_command: string, args: readonly string[], options: SpawnOptions) => {
       const child = new ReadyChild();
       spawned.push({ args, secret: options.env?.[LOCAL_SERVER_ENVIRONMENT.secret], child });

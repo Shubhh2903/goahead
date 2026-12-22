@@ -9,6 +9,14 @@ export const MOBILE_FEATURE_CONFIG: MobileFeatureConfig = {
     ios: { upTo: "1.1.0" },
     android: { upTo: "1.1.0" },
   },
+  billing: {
+    ios: { upTo: "1.1.0" },
+    android: { upTo: "1.1.0" },
+  },
+  webViewTeamTransport: {
+    ios: { upTo: "0" },
+    android: { upTo: "0" },
+  },
 };
 
 export const MOBILE_LATEST_VERSIONS: MobileLatestVersions = {

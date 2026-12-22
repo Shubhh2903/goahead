@@ -8,7 +8,7 @@ import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { runCauseEffect } from "./effect-boundary";
 import { OpenBotDatabase } from "./openbot-database";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 import type { ReadProviderHistory } from "./provider-history";
 import { importProviderHistory } from "./provider-history-import";
 
@@ -21,7 +21,7 @@ import { importProviderHistory } from "./provider-history-import";
 // - a deleted thread leaves import, turn or staging rows behind;
 // - the first import after the upgrade deletes a saved row or drops its attachments.
 
-const LATEST = 74;
+const LATEST = LATEST_SCHEMA_VERSION;
 const STAMP = "2026-10-01T07:00:00.000Z";
 const HISTORY_OBJECTS = [
   "provider_history_imports",
@@ -192,6 +192,12 @@ const MISSED_RUN_COLUMNS = new Set([
   "group_id",
   "group_start",
   "turn_rank",
+  "check_script",
+  "ends_at",
+  "ended_at",
+  "end_reason",
+  "archived_at",
+  "last_used_at",
 ]);
 
 function withoutMissedRunColumns(rows: TableRows): TableRows {
@@ -462,6 +468,7 @@ describe("migration 33: provider history tables", () => {
           findDelivery: () => null,
           findMessageDelivery: () => null,
           quietRoutineDelivery: () => false,
+          redactModelText: (text) => text,
         }),
       );
 

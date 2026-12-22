@@ -11,6 +11,7 @@ import { ChannelRoutineStore } from "./channel-routine-store";
 import { ChannelStore } from "./channel-store";
 import { runCauseEffect } from "./effect-boundary";
 import { OpenBotDatabase } from "./openbot-database";
+import { LATEST_SCHEMA_VERSION } from "./openbot-database-schema";
 
 const roots: string[] = [];
 
@@ -113,7 +114,7 @@ describe("GoAhead webhook routine migration", () => {
     expect(migratedRoutines.getRecord("chief", routine.id)?.trigger).toMatchObject({ kind: "webhook", url: null });
     expect(migratedRoutines.listRuns("chief", routine.id, 10)).toEqual([expect.objectContaining({ id: run.id })]);
     expect(migrated.connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-      version: 74,
+      version: LATEST_SCHEMA_VERSION,
     });
     expect(migrated.connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     expect(migrated.connection.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -161,7 +162,7 @@ describe("GoAhead webhook routine migration", () => {
       instruction: routine.instruction,
     });
     expect(retried.connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-      version: 74,
+      version: LATEST_SCHEMA_VERSION,
     });
     expect(retried.connection.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     expect(retried.connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -184,7 +185,7 @@ function removeWebhookSchema(database: DatabaseSync): void {
     DROP TABLE projection_channel_routine_webhooks;
     DROP TABLE projection_webhook_route_revocations;
     DROP TABLE projection_webhook_receipts;
-    DELETE FROM schema_migrations WHERE version IN (38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74);
+    DELETE FROM schema_migrations WHERE version >= 38;
   `);
 }
 

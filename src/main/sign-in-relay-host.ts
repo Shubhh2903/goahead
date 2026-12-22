@@ -7,6 +7,11 @@ import {
   type SignInRelayStatus,
   type TestMcpServerInput,
 } from "@openbot/contracts/ipc";
+import {
+  MCP_SIGN_IN_RETURN_ORIGIN,
+  type McpSignInReturnClient,
+  mcpSignInReturnUrl,
+} from "@openbot/contracts/mcp-sign-in-return";
 import type { ProviderAccountRelayProvider } from "@openbot/contracts/team-protocol/provider-account-relays";
 import type { ProviderSignInRelayProvider } from "@openbot/contracts/team-protocol/provider-sign-in-relays";
 import { sourceText } from "@openbot/i18n/source";
@@ -63,6 +68,7 @@ export interface SignInRelayHostDependencies {
   cancelMcpSignInPage: (state: string) => boolean;
   printedLink: (agentId: string, url: string) => boolean;
   atHost?: (sessionId: string) => boolean;
+  returnOrigin?: (client: McpSignInReturnClient) => string;
   now?: () => number;
 }
 
@@ -82,6 +88,11 @@ export class SignInRelayHost {
 
   startMcp(memberId: string, input: TestMcpServerInput, deepLinkRedirectUrl?: string) {
     return this.#startMcp(memberId, input, deepLinkRedirectUrl);
+  }
+
+  startMcpReturn(memberId: string, input: TestMcpServerInput, client: McpSignInReturnClient) {
+    const origin = this.#dependencies.returnOrigin?.(client) ?? MCP_SIGN_IN_RETURN_ORIGIN;
+    return this.#startMcp(memberId, input, mcpSignInReturnUrl(origin, client));
   }
 
   readonly #startMcp = Effect.fn("SignInRelayHost.startMcp")(function* (
@@ -172,7 +183,7 @@ export class SignInRelayHost {
   });
 
   startReplay(memberId: string, signIn: RelaySignIn): { flowId: string; expiresAt: number } {
-    return this.#open(memberId, { ...signIn, deliver: replay, refuse: replay });
+    return this.#open(memberId, { ...signIn, deliver: replaySignInCallback, refuse: replaySignInCallback });
   }
 
   startLink(memberId: string, agentId: string, url: string): { flowId: string; expiresAt: number } {
@@ -183,13 +194,13 @@ export class SignInRelayHost {
       key: `link\n${url}`,
       status: () => ({ pageUrl: url, result }),
       deliver: (query, pageUrl) =>
-        replay(query, pageUrl).pipe(
+        replaySignInCallback(query, pageUrl).pipe(
           Effect.map((delivered) => {
             if (delivered) result = { toolCount: 0, error: null };
             return delivered;
           }),
         ),
-      refuse: replay,
+      refuse: replaySignInCallback,
       cancel: () =>
         Effect.sync(() => {
           result ??= { toolCount: 0, error: sourceText("error.mcp.relayEnded") };
@@ -296,7 +307,10 @@ function view(flow: Flow): SignInRelayView {
   return { authorizeUrl: pageUrl, callback: pageUrl ? loopbackCallback(pageUrl) : null, result };
 }
 
-const replay = Effect.fn("SignInRelayHost.replay")(function* (query: URLSearchParams, pageUrl: string) {
+export const replaySignInCallback = Effect.fn("SignInRelayHost.replay")(function* (
+  query: URLSearchParams,
+  pageUrl: string,
+) {
   if (!loopbackCallback(pageUrl)) return false;
   const code = query.get("code");
   if (code) registerSecretValue(code);

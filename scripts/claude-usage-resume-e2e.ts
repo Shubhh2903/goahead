@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { AGENT_PROVIDERS, decodeUsageTokens, defaultProviderModel, type UsageTokens } from "@openbot/contracts/ipc";
+import { teeLogLines } from "@openbot/logging";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
@@ -13,6 +14,8 @@ import type { ClaudeCliInfo } from "../src/backend/cli";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
+import { completeLines } from "./complete-lines";
+import { readTurnMetric } from "./provider-turn-report";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-usage-resume-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-usage-resume-"));
@@ -20,13 +23,17 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const sessionsDir = join(root, "claude-sessions");
 const spawnLog = join(root, "claude-spawns.jsonl");
+const forgetTotals = join(root, "forget-totals");
 const claudeExecutable = join(root, "claude");
 const CLAUDE_MODEL = defaultProviderModel("claude");
 const USAGE_MODEL = `${CLAUDE_MODEL}[1m]`;
+const SIDE_MODEL = "claude-sonnet-5-5";
 const UNCACHED = 10;
 const CACHE_WRITE = 5;
 const OUTPUT = 20;
 const REQUEST_COST = 0.01;
+const HELPER_SHOWN = { input_tokens: UNCACHED, cache_read_input_tokens: 700, output_tokens: 300 };
+const HELPER_HIDDEN = { input_tokens: UNCACHED, cache_read_input_tokens: 900, output_tokens: 400 };
 
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
@@ -60,31 +67,68 @@ const sessionId = resume ?? option("--session-id") ?? randomUUID();
 fs.appendFileSync(${JSON.stringify(spawnLog)}, JSON.stringify({ pid: process.pid, resume, sessionId }) + "\\n");
 const file = join(${JSON.stringify(sessionsDir)}, sessionId + ".json");
 const empty = { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: 0 };
-const total = resume && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { ...empty };
+const restores = resume && fs.existsSync(file) && !fs.existsSync(${JSON.stringify(forgetTotals)});
+const total = restores ? JSON.parse(fs.readFileSync(file, "utf8")) : { ...empty };
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 let requests = 0;
 const turn = (message) => {
+  if (JSON.stringify(message).includes("usage-reset")) {
+    Object.assign(total, empty);
+    delete total.side;
+  }
   const prompts = (/usage-prompts=([0-9,]+)/.exec(JSON.stringify(message))?.[1] ?? "100").split(",").map(Number);
+  for (const text of ["No response requested.", "Working."])
+    write({ type: "assistant", message: { id: randomUUID(), type: "message", role: "assistant", model: "<synthetic>",
+      content: [{ type: "text", text }] }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
   prompts.forEach((prompt, index) => {
     const id = "msg_" + process.pid + "_" + (++requests);
     const usage = { input_tokens: ${UNCACHED}, cache_read_input_tokens: prompt, output_tokens: ${OUTPUT} };
     if (requests % 2 === 0) usage.cache_creation_input_tokens = ${CACHE_WRITE};
     const last = index === prompts.length - 1;
     const content = last ? [{ type: "text", text: "Done." }] : [{ type: "tool_use", id: "tool_" + id, name: "Read", input: {} }];
-    for (const copy of [{ ...usage, output_tokens: 1 }, usage])
+    const shown = requests % 2 === 1 ? { input_tokens: usage.input_tokens, output_tokens: 1 } : usage;
+    const frame = (event) => write({ type: "stream_event", event, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+    frame({ type: "message_start", message: { id, usage: { ...shown, output_tokens: 1 } } });
+    for (const copy of [{ ...shown, output_tokens: 1 }, shown])
       write({ type: "assistant", message: { id, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
         content, stop_reason: null, usage: copy }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+    const final = requests % 2 === 1 ? usage : { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: usage.output_tokens };
+    frame({ type: "message_delta", delta: { stop_reason: last ? "end_turn" : "tool_use" }, usage: final });
     total.inputTokens += usage.input_tokens;
     total.cacheReadInputTokens += usage.cache_read_input_tokens;
     total.cacheCreationInputTokens += usage.cache_creation_input_tokens ?? 0;
     total.outputTokens += usage.output_tokens;
     total.costUSD += ${REQUEST_COST};
   });
+  if (JSON.stringify(message).includes("usage-helper")) {
+    const shown = ${JSON.stringify(HELPER_SHOWN)};
+    write({ type: "assistant", message: { id: "msg_helper_" + process.pid + "_" + requests, type: "message", role: "assistant",
+      model: ${JSON.stringify(CLAUDE_MODEL)}, content: [{ type: "tool_use", id: "tool_helper", name: "Bash", input: {} }],
+      stop_reason: null, usage: { ...shown, output_tokens: 1 } }, parent_tool_use_id: "toolu_helper", session_id: sessionId,
+      uuid: randomUUID() });
+    for (const usage of [shown, ${JSON.stringify(HELPER_HIDDEN)}]) {
+      total.inputTokens += usage.input_tokens;
+      total.cacheReadInputTokens += usage.cache_read_input_tokens;
+      total.outputTokens += usage.output_tokens;
+      total.costUSD += ${REQUEST_COST};
+    }
+  }
+  const sideRead = /usage-side=([0-9]+)/.exec(JSON.stringify(message))?.[1];
+  if (sideRead) {
+    total.side ??= { ...empty };
+    total.side.inputTokens += ${UNCACHED};
+    total.side.cacheReadInputTokens += Number(sideRead);
+    total.side.outputTokens += ${OUTPUT};
+    total.side.costUSD += ${REQUEST_COST};
+  }
   fs.writeFileSync(file, JSON.stringify(total));
+  const { side, ...main } = total;
+  const limits = { webSearchRequests: 0, contextWindow: 200000, maxOutputTokens: 32000 };
   write({ type: "result", subtype: "success", is_error: false, result: "Done.", session_id: sessionId, uuid: randomUUID(),
-    duration_ms: 1, duration_api_ms: 1, num_turns: prompts.length, total_cost_usd: total.costUSD,
+    duration_ms: 1, duration_api_ms: 1, num_turns: prompts.length, total_cost_usd: main.costUSD + (side?.costUSD ?? 0),
     usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [],
-    modelUsage: { ${JSON.stringify(USAGE_MODEL)}: { ...total, webSearchRequests: 0, contextWindow: 200000, maxOutputTokens: 32000 } } });
+    modelUsage: { ${JSON.stringify(USAGE_MODEL)}: { ...main, ...limits },
+      ...(side ? { ${JSON.stringify(SIDE_MODEL)}: { ...side, ...limits } } : {}) } });
 };
 let buffer = "";
 process.stdin.setEncoding("utf8");
@@ -177,8 +221,12 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   }
 }
 
+const lines: string[] = [];
+const stopCapture = teeLogLines(["provider-turn"], (line) => lines.push(line));
+
 interface TurnReport {
   name: string;
+  modelRequests: number | null;
   turnId: string;
   process: number;
   resumed: boolean;
@@ -231,8 +279,7 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 
 function spawns(): { pid: number; resume: string | null; sessionId: string }[] {
   try {
-    return readFileSync(spawnLog, "utf8")
-      .split("\n")
+    return completeLines(readFileSync(spawnLog, "utf8"))
       .filter(Boolean)
       .map((line) => JSON.parse(line));
   } catch {
@@ -246,6 +293,15 @@ function expected(prompts: number[], firstRequest: number): UsageTokens {
     cachedInput: prompts.reduce((sum, prompt) => sum + prompt, 0),
     cacheCreation: prompts.filter((_, index) => (firstRequest + index) % 2 === 0).length * CACHE_WRITE,
     output: OUTPUT * prompts.length,
+  };
+}
+
+function helperTokens(): UsageTokens {
+  return {
+    uncachedInput: HELPER_SHOWN.input_tokens + HELPER_HIDDEN.input_tokens,
+    cachedInput: HELPER_SHOWN.cache_read_input_tokens + HELPER_HIDDEN.cache_read_input_tokens,
+    cacheCreation: 0,
+    output: HELPER_SHOWN.output_tokens + HELPER_HIDDEN.output_tokens,
   };
 }
 
@@ -290,10 +346,10 @@ function turnsOf(agentId: string): string[] {
     .map((row) => String(row.turn_id));
 }
 
-function records(turnId: string): { tokens: UsageTokens; cost: number | null }[] {
+function records(turnId: string, model = USAGE_MODEL): { tokens: UsageTokens; cost: number | null }[] {
   return sqlite()
     .prepare("SELECT tokens_json, estimated_cost_usd FROM agent_usage_records WHERE turn_id = ? AND model = ?")
-    .all(turnId, USAGE_MODEL)
+    .all(turnId, model)
     .map((row) => ({
       tokens: decodeUsageTokens(JSON.parse(String(row.tokens_json))),
       cost: typeof row.estimated_cost_usd === "number" ? row.estimated_cost_usd : null,
@@ -308,10 +364,22 @@ function idle(agentId: string): boolean {
 
 let processes = 0;
 let requestsSoFar = 0;
-async function runTurn(agentId: string, name: string, prompts: number[], send: boolean) {
+interface TurnShape {
+  send?: boolean;
+  helper?: boolean;
+  reset?: boolean;
+  side?: number;
+  estimated?: boolean;
+}
+
+const sideTurns: UsageTokens[] = [];
+
+async function runTurn(agentId: string, name: string, prompts: number[], shape: TurnShape = {}) {
+  const { send = true, helper = false, reset = false, side, estimated = false } = shape;
   const index = send ? turnsOf(agentId).length : 0;
   if (send) {
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId, text: `usage-prompts=${prompts.join(",")}` }));
+    const text = `usage-prompts=${prompts.join(",")}${helper ? " usage-helper" : ""}${reset ? " usage-reset" : ""}${side ? ` usage-side=${side}` : ""}`;
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
     const deliveryId = receipt.deliveries[0]?.id;
     assert.ok(deliveryId, `${name}: no delivery`);
     const status = await waitFor(`${name} to end`, () => {
@@ -331,21 +399,21 @@ async function runTurn(agentId: string, name: string, prompts: number[], send: b
     processes = spawns().length;
     requestsSoFar = 0;
   }
-  const want = expected(prompts, requestsSoFar + 1);
-  const firstResumed = spawn.resume !== null && requestsSoFar === 0;
+  const own = expected(prompts, requestsSoFar + 1);
+  const want = helper ? sum([own, helperTokens()]) : own;
+  const requestCount = prompts.length + (helper ? 2 : 0);
   requestsSoFar += prompts.length;
   const got = records(turnId);
   const entry: TurnReport = {
     name,
+    modelRequests: null,
     turnId,
     process: processes,
     resumed: spawn.resume !== null,
     recorded: sum(got.map((record) => record.tokens)),
     expected: want,
     cost: got[0]?.cost ?? null,
-    expectedCost: firstResumed
-      ? estimateUsageCost("claude", USAGE_MODEL, want, null).cost
-      : REQUEST_COST * prompts.length,
+    expectedCost: estimated ? estimateUsageCost("claude", USAGE_MODEL, want, null).cost : REQUEST_COST * requestCount,
     passed: false,
   };
   report.turns.push(entry);
@@ -353,6 +421,24 @@ async function runTurn(agentId: string, name: string, prompts: number[], send: b
   assert.deepEqual(entry.recorded, want, `${name}: the turn books only its own requests`);
   assert.ok(entry.expectedCost !== null, `${name}: ${CLAUDE_MODEL} has a list price`);
   assert.ok(entry.cost !== null && Math.abs(entry.cost - entry.expectedCost) < 1e-9, `${name}: the turn's own cost`);
+  assert.equal(lines.length, report.turns.length);
+  const metric = readTurnMetric(lines.at(-1) ?? "");
+  assert.equal(metric?.provider, "claude");
+  entry.modelRequests = metric.modelRequests;
+  assert.equal(metric.modelRequests, prompts.length + (helper ? 1 : 0));
+  assert.equal(metric.costSource, estimated ? "estimate" : "provider-rate");
+  const sideRecords = side ? records(turnId, SIDE_MODEL) : [];
+  if (side) {
+    const sideWant: UsageTokens = { uncachedInput: UNCACHED, cachedInput: side, cacheCreation: 0, output: OUTPUT };
+    assert.deepEqual(
+      sideRecords.map((record) => record.tokens),
+      [sideWant],
+      `${name}: the second model books its own requests`,
+    );
+    sideTurns.push(sideWant);
+  }
+  const turnCost = (entry.cost ?? 0) + sideRecords.reduce((total, record) => total + (record.cost ?? 0), 0);
+  assert.ok(Math.abs((metric.costUsd ?? 0) - turnCost) < 1e-9, `${name}: the turn metric has the cost of each model`);
   entry.passed = true;
 }
 
@@ -369,14 +455,14 @@ try {
       model: CLAUDE_MODEL,
     }),
   );
-  await runTurn(agent.id, "first turn in a new session", [1000, 2000], false);
-  await runTurn(agent.id, "second turn in the same process", [3000], true);
+  await runTurn(agent.id, "first turn in a new session", [1000, 2000], { send: false });
+  await runTurn(agent.id, "second turn in the same process, with a second model", [3000], { side: 5000 });
 
   const before = spawns().length;
   const standIn = claudeClients.at(-1);
   assert.ok(standIn, "The service made no Claude client.");
   await runCauseEffect(standIn.releaseIdleThreads());
-  await runTurn(agent.id, "first turn after the resume", [4000, 5000], true);
+  await runTurn(agent.id, "first turn after the resume, with a helper", [4000, 5000], { helper: true });
   const resumed = spawns().slice(before);
   assert.equal(resumed.length, 1, "The idle release ends the process, and the next turn starts one.");
   assert.ok(resumed[0]?.resume, "The next process resumes the saved session.");
@@ -387,12 +473,39 @@ try {
     cacheCreation: saved.cacheCreationInputTokens,
     output: saved.outputTokens,
   };
-  await runTurn(agent.id, "second turn after the resume", [6000], true);
+  await runTurn(agent.id, "second turn after the resume", [6000]);
+  await runTurn(agent.id, "turn after the totals drop in a running process", [6500], { reset: true });
+  await runTurn(agent.id, "second model reports first after the drop, above its saved total", [6550], { side: 9000 });
+
+  const resumeAgain = async () => {
+    const before = spawns().length;
+    const latest = claudeClients.at(-1);
+    assert.ok(latest, "The service made no Claude client.");
+    await runCauseEffect(latest.releaseIdleThreads());
+    return () =>
+      assert.equal(spawns().length, before + 1, "The idle release ends the process, and the next turn starts one.");
+  };
+  const afterDrop = await resumeAgain();
+  await runTurn(agent.id, "first turn after a resume that follows the drop", [6600]);
+  afterDrop();
+
+  writeFileSync(forgetTotals, "");
+  const afterForget = await resumeAgain();
+  await runTurn(
+    agent.id,
+    "first turn after a resume that starts the totals at zero, larger than all earlier usage",
+    Array.from({ length: 45 }, () => 1000),
+    { estimated: true },
+  );
+  afterForget();
+  await runTurn(agent.id, "second turn after the totals start at zero, with the second model", [8000], {
+    side: 2000,
+  });
 
   const today = new Date().toISOString().slice(0, 10);
   const analytics = agents.getAnalytics({ agentId: agent.id, startDate: today, endDate: today, timeZone: "UTC" });
-  const all = sum(report.turns.map((turn) => turn.expected));
-  assert.equal(analytics.totals.turns, 4, "Analytics count four turns.");
+  const all = sum([...report.turns.map((turn) => turn.expected), ...sideTurns]);
+  assert.equal(analytics.totals.turns, 9, "Analytics count nine turns.");
   assert.equal(
     analytics.totals.processedTokens,
     (all.uncachedInput ?? 0) + (all.cachedInput ?? 0) + (all.cacheCreation ?? 0) + (all.output ?? 0),
@@ -403,6 +516,7 @@ try {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
   process.exitCode = 1;
 } finally {
+  stopCapture();
   await runCauseEffect(agents.stop()).catch(() => {});
   closeReader();
   database.close();

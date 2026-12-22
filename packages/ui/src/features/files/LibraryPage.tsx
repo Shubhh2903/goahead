@@ -75,6 +75,7 @@ import {
 } from "./library-folders-view";
 import { createLibraryMosaic } from "./library-mosaic";
 import { createLibraryPictureLoader } from "./library-picture-loader";
+import { createLibraryTileBatches } from "./library-tile-batches";
 import { createMarqueeSelection } from "./marquee-selection";
 
 export type { LibraryLocation } from "./library-folders-view";
@@ -93,6 +94,7 @@ export interface LibraryPageProps {
   onDeleteFiles?: BatchFileAction | undefined;
   onSaveFiles?: BatchFileAction | undefined;
   folders?: LibraryFoldersSnapshot | null | undefined;
+  foldersLoading?: boolean | undefined;
   onFolderAction?: ((action: LibraryFolderAction) => void) | undefined;
   canOrganize?: ((agentId: string) => boolean) | undefined;
   initialLocation?: LibraryLocation | undefined;
@@ -161,6 +163,8 @@ export function LibraryPage(props: LibraryPageProps) {
 
   const snapshot = createMemo(() => (props.onFolderAction ? (props.folders ?? null) : null));
   const folderMode = () => snapshot() !== null;
+  const foldersLoading = () => !folderMode() && props.foldersLoading === true && props.onFolderAction !== undefined;
+  const folderShell = () => folderMode() || foldersLoading();
   const folderList = () => snapshot()?.folders ?? NO_FOLDERS;
   const folderById = createMemo(() => new Map(folderList().map((folder) => [folder.id, folder])));
   const canCreateFolder = () => folderList().length < LIBRARY_FOLDER_LIMITS.folders;
@@ -168,6 +172,8 @@ export function LibraryPage(props: LibraryPageProps) {
     agentId !== null && agentOf(agentId) !== undefined && (props.canOrganize?.(agentId) ?? true);
   const removedFilesExist = createMemo(() => files().some(fromRemovedAgent));
   const isWorkflowFile = (file: StoredFileRow) => file.agentId === null && file.workflow !== undefined;
+  const isOtherFile = (file: StoredFileRow) => file.agentId === null && file.workflow === undefined;
+  const otherFilesExist = createMemo(() => files().some(isOtherFile));
   function folderOf(file: StoredFileRow): LibraryFolder | undefined {
     const folderId = file.agentId === null && !isWorkflowFile(file) ? undefined : snapshot()?.placement[file.id];
     const folder = folderId === undefined ? undefined : folderById().get(folderId);
@@ -193,6 +199,7 @@ export function LibraryPage(props: LibraryPageProps) {
     if (!folderMode() || at.kind === "all") return ALL_FILES;
     if (at.kind === "recent" || at.kind === "unsorted") return at;
     if (at.kind === "removed") return removedFilesExist() ? at : ALL_FILES;
+    if (at.kind === "other") return otherFilesExist() ? at : ALL_FILES;
     if (isWorkflowLocation(at)) return workflowPlace(at);
     if (!agentOf(at.agentId)) return ALL_FILES;
     if (at.kind === "agent") return at;
@@ -261,8 +268,10 @@ export function LibraryPage(props: LibraryPageProps) {
     let recent = 0;
     let unsorted = 0;
     let removed = 0;
+    let other = 0;
     for (const file of files()) {
       if (fromRemovedAgent(file)) removed += 1;
+      if (isOtherFile(file)) other += 1;
       const holder = holderOf(file);
       if (!agentOf(holder) || holder === null) continue;
       agent.set(holder, (agent.get(holder) ?? 0) + 1);
@@ -274,7 +283,7 @@ export function LibraryPage(props: LibraryPageProps) {
         at = at.parentId === undefined ? undefined : byId.get(at.parentId);
       }
     }
-    return { all: files().length, recent, unsorted, removed, agent, folder };
+    return { all: files().length, recent, unsorted, removed, other, agent, folder };
   });
   const childCounts = createMemo(() => {
     const count = new Map<string, number>();
@@ -306,6 +315,7 @@ export function LibraryPage(props: LibraryPageProps) {
     const at = place();
     if (at.kind === "all") return files();
     if (at.kind === "removed") return files().filter(fromRemovedAgent);
+    if (at.kind === "other") return files().filter(isOtherFile);
     if (at.kind === "recent") {
       const now = props.now ?? new Date();
       return files().filter((file) => agentOf(holderOf(file)) !== undefined && isRecentFile(file.createdAt, now));
@@ -325,6 +335,11 @@ export function LibraryPage(props: LibraryPageProps) {
   const searched = createMemo(() => queryFiles(scope(), { search: search(), type: "all", sort: "newest" }));
   const shown = createMemo(() => queryFiles(scope(), { search: search(), type: type(), sort: "newest" }));
   const typeCounts = createMemo(() => fileTypeCounts(searched()));
+  const tileLimit = createLibraryTileBatches(
+    () => shown().length,
+    () => [place(), search(), type(), view()],
+  );
+  const tiles = createMemo(() => shown().slice(0, tileLimit()));
   const filtered = () => search().trim() !== "" || type() !== "all";
   const emptyHere = () => folderMode() && !filtered() && scope().length === 0;
   const [selection, setSelection] = createSignal<LibrarySelection | null>(null);
@@ -401,6 +416,7 @@ export function LibraryPage(props: LibraryPageProps) {
     const at = place();
     if (at.kind === "all") return t("files.library.allFiles");
     if (at.kind === "removed") return t("files.library.removedAgents");
+    if (at.kind === "other") return t("files.library.otherFiles");
     if (at.kind === "recent") return t("files.library.recent");
     if (at.kind === "unsorted") return t("files.library.unsorted");
     if (at.kind === "folder") return folderById().get(at.folderId)?.name ?? "";
@@ -426,7 +442,7 @@ export function LibraryPage(props: LibraryPageProps) {
   });
   const searchLabel = () =>
     place().kind === "all" ? t("files.library.search") : t("files.library.searchIn", { name: title() });
-  const listLabel = () => (folderMode() ? title() : t("files.library.title"));
+  const listLabel = () => (folderShell() ? title() : t("files.library.title"));
 
   function send(action: LibraryFolderAction): void {
     props.onFolderAction?.(action);
@@ -764,7 +780,7 @@ export function LibraryPage(props: LibraryPageProps) {
     if (item?.kind !== "files" || item.anyAgent || item.agentId === null) return null;
     if (!canCreateFolder() || !organizes(item.agentId)) return null;
     const at = place();
-    if (at.kind === "removed" || isWorkflowLocation(at)) return null;
+    if (at.kind === "removed" || at.kind === "other" || isWorkflowLocation(at)) return null;
     if (at.kind === "folder") {
       return at.agentId === item.agentId && canHoldFolder(folderList(), at.folderId)
         ? { agentId: item.agentId, parentId: at.folderId }
@@ -775,8 +791,8 @@ export function LibraryPage(props: LibraryPageProps) {
   });
   const newFolderPlace = () => {
     const at = place();
-    if (!canCreateFolder() || selecting()) return null;
-    if (at.kind === "removed" || isWorkflowLocation(at)) return null;
+    if (!folderMode() || !canCreateFolder() || selecting()) return null;
+    if (at.kind === "removed" || at.kind === "other" || isWorkflowLocation(at)) return null;
     if (at.kind === "agent" || at.kind === "folder") {
       const parentId = at.kind === "folder" ? at.folderId : undefined;
       return organizes(at.agentId) && canHoldFolder(folderList(), parentId) ? "here" : null;
@@ -1068,7 +1084,7 @@ export function LibraryPage(props: LibraryPageProps) {
           pictures.attach(element);
         }}
       >
-        <Show when={!folderMode()}>
+        <Show when={!folderShell()}>
           <header class="library-head">
             <h2 class="library-title">{t("files.library.title")}</h2>
             <div class="library-tools">
@@ -1154,9 +1170,11 @@ export function LibraryPage(props: LibraryPageProps) {
               }
             >
               <ul ref={mosaic.attach} class="library-grid" data-layout={view()}>
-                <For each={shown()} keyed={(file) => file.id}>
+                <For each={tiles()} keyed={(file) => file.id}>
                   {(file) => {
                     const id = untrack(() => file().id);
+                    const [menuShown, setMenuShown] = createSignal(false);
+                    const showMenu = () => setMenuShown(true);
                     onCleanup(() => thumbnails.delete(id));
                     return (
                       <li
@@ -1165,6 +1183,8 @@ export function LibraryPage(props: LibraryPageProps) {
                         data-selected={isSelected(file()) ? "true" : undefined}
                         data-file-id={id}
                         data-dragging={drag.draggedFile(id)}
+                        onPointerEnter={showMenu}
+                        onFocusIn={showMenu}
                       >
                         <Show
                           when={view() === "grid"}
@@ -1252,15 +1272,17 @@ export function LibraryPage(props: LibraryPageProps) {
                         <Show
                           when={selecting()}
                           fallback={
-                            <FileRowMenu
-                              file={file()}
-                              canDelete={props.canDelete === true && file().deletable}
-                              opensFiles={props.opensFiles}
-                              class="library-tile-menu"
-                              onAction={(action) => act(file(), action)}
-                            >
-                              {moveSubmenu(file)}
-                            </FileRowMenu>
+                            <Show when={menuShown()}>
+                              <FileRowMenu
+                                file={file()}
+                                canDelete={props.canDelete === true && file().deletable}
+                                opensFiles={props.opensFiles}
+                                class="library-tile-menu"
+                                onAction={(action) => act(file(), action)}
+                              >
+                                {moveSubmenu(file)}
+                              </FileRowMenu>
+                            </Show>
                           }
                         >
                           <Show when={canSelect(file())}>
@@ -1325,7 +1347,7 @@ export function LibraryPage(props: LibraryPageProps) {
   );
 
   return (
-    <Show when={folderMode()} fallback={frame()}>
+    <Show when={folderShell()} fallback={frame()}>
       <div class="library-shell" ref={setShell}>
         <LibraryPathHead
           place={place()}
@@ -1362,6 +1384,7 @@ export function LibraryPage(props: LibraryPageProps) {
           {selectButtons()}
         </LibraryPathHead>
         <LibraryFolderTree
+          loading={foldersLoading()}
           agents={agents()}
           activeAgents={activeAgents()}
           folders={folderList()}
@@ -1383,6 +1406,7 @@ export function LibraryPage(props: LibraryPageProps) {
           canCreate={canCreateFolder()}
           canOrganize={organizes}
           removedFiles={removedFilesExist()}
+          otherFiles={otherFilesExist()}
           workflows={workflowTree()}
           onSearch={setSearch}
           onGo={go}

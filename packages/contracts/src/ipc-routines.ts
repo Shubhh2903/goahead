@@ -159,12 +159,39 @@ export function isRoutineRunCondition(value: unknown): value is RoutineRunCondit
 export const ROUTINE_RUN_PLACES = ["chat", "thread"] as const;
 export type RoutineRunPlace = (typeof ROUTINE_RUN_PLACES)[number];
 
+export const ROUTINE_CHECK_SCRIPT_NAME_LIMIT = 128;
+
+export function isRoutineCheckScriptName(value: unknown): value is string {
+  return (
+    isString(value) &&
+    value.length <= ROUTINE_CHECK_SCRIPT_NAME_LIMIT &&
+    /^[A-Za-z0-9_][A-Za-z0-9._-]*$/u.test(value) &&
+    !value.includes("..")
+  );
+}
+
 export interface RoutinePausedByRun {
   scheduledFor: string;
 }
 
 export function isRoutinePausedByRun(value: unknown): value is RoutinePausedByRun {
   return isDynamicRecord(value) && isString(value.scheduledFor) && !Number.isNaN(Date.parse(value.scheduledFor));
+}
+
+export const ROUTINE_END_REASONS = ["done", "cutoff"] as const;
+export type RoutineEndReason = (typeof ROUTINE_END_REASONS)[number];
+
+export interface RoutineEnded {
+  at: string;
+  reason: RoutineEndReason;
+}
+
+export function isRoutineEndTime(value: unknown): value is string {
+  return isString(value) && value.length <= 64 && !Number.isNaN(Date.parse(value));
+}
+
+export function isRoutineEnded(value: unknown): value is RoutineEnded {
+  return isDynamicRecord(value) && isRoutineEndTime(value.at) && isOneOf(ROUTINE_END_REASONS, value.reason);
 }
 
 export interface RoutineFields {
@@ -179,7 +206,10 @@ export interface RoutineFields {
   /** Absent when every scheduled run starts the agent. Only the local host stores and shows it. */
   runCondition?: RoutineRunCondition;
   runIn?: RoutineRunPlace;
+  checkScript?: string;
   pausedByRun?: RoutinePausedByRun;
+  endsAt?: string;
+  ended?: RoutineEnded;
   createdAt: string;
   updatedAt: string;
 }
@@ -201,7 +231,10 @@ export function isRoutineFields(value: unknown): value is RoutineFields {
     (value.missedPolicy === undefined || isOneOf(ROUTINE_MISSED_POLICIES, value.missedPolicy)) &&
     (value.runCondition === undefined || isRoutineRunCondition(value.runCondition)) &&
     (value.runIn === undefined || isOneOf(ROUTINE_RUN_PLACES, value.runIn)) &&
+    (value.checkScript === undefined || isRoutineCheckScriptName(value.checkScript)) &&
     (value.pausedByRun === undefined || isRoutinePausedByRun(value.pausedByRun)) &&
+    (value.endsAt === undefined || isRoutineEndTime(value.endsAt)) &&
+    (value.ended === undefined || isRoutineEnded(value.ended)) &&
     isString(value.createdAt) &&
     isString(value.updatedAt)
   );
@@ -303,6 +336,8 @@ export interface CreateRoutineInput {
   /** No condition when absent. */
   runCondition?: RoutineRunCondition;
   runIn?: RoutineRunPlace;
+  checkScript?: string;
+  endsAt?: string;
 }
 
 export interface UpdateRoutineInput {
@@ -317,6 +352,8 @@ export interface UpdateRoutineInput {
   /** Kept when absent; `null` removes the condition. */
   runCondition?: RoutineRunCondition | null;
   runIn?: RoutineRunPlace;
+  checkScript?: string | null;
+  endsAt?: string | null;
 }
 
 export interface DeleteRoutineInput {
@@ -327,6 +364,10 @@ export interface DeleteRoutineInput {
 export interface TestRoutineInput {
   agentId: string;
   routineId: string;
+}
+
+export interface StopRoutineRunInput extends TestRoutineInput {
+  runId: string;
 }
 
 export interface ListRoutineRunsInput {
@@ -358,6 +399,15 @@ export interface RoutineCalendarRun {
   routineId: string;
   at: string;
   status: RoutineCalendarRunStatus;
+}
+
+export interface RoutineCalendarWorkflow {
+  workflowId: string;
+  nodeId: string;
+  name: string;
+  timezone: string;
+  schedule: RoutineSchedule;
+  runs: string[];
 }
 
 export interface RoutineCalendar {
@@ -402,6 +452,19 @@ function isRoutineCalendarRun(value: unknown): value is RoutineCalendarRun {
     isString(value.at) &&
     !Number.isNaN(Date.parse(value.at)) &&
     isOneOf(ROUTINE_CALENDAR_RUN_STATUSES, value.status)
+  );
+}
+
+export function isRoutineCalendarWorkflow(value: unknown): value is RoutineCalendarWorkflow {
+  return (
+    isDynamicRecord(value) &&
+    isString(value.workflowId) &&
+    isString(value.nodeId) &&
+    isString(value.name) &&
+    isString(value.timezone) &&
+    isRoutineSchedule(value.schedule) &&
+    Array.isArray(value.runs) &&
+    value.runs.every((at) => isString(at) && !Number.isNaN(Date.parse(at)))
   );
 }
 

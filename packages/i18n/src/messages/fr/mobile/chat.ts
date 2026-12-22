@@ -22,7 +22,6 @@ export const messages = {
   "mobile.chat.dictation.elevenLabsBusy": "ElevenLabs est occupé. Réessayez dans un instant.",
   "mobile.chat.dictation.elevenLabsTerms":
     "Acceptez les conditions Speech to Text sur le site d’ElevenLabs, puis réessayez.",
-  "mobile.chat.dictation.openSettings": "Ouvrir Réglages",
   "mobile.chat.routine.invoked": "Routine lancée",
   "mobile.chat.routine.running": "Routine en cours",
   "mobile.chat.routine.needsAttention": "La routine requiert votre attention",
@@ -148,8 +147,6 @@ export const messages = {
   "mobile.chat.attachment.unavailable": "La pièce jointe n’est pas disponible. Réessayez.",
   "mobile.chat.attachment.openFailed": "Impossible d’ouvrir la pièce jointe",
   "mobile.chat.attachment.photosNeedUpdate": "L’enregistrement de photos nécessite la dernière version de l’app.",
-  "mobile.chat.attachment.photosPermission":
-    "Autorisez GoAhead à ajouter des photos dans Réglages pour enregistrer cette image.",
   "mobile.chat.attachment.imageUnavailable": "L’image n’est pas disponible. Réessayez.",
   "mobile.chat.attachment.saveImageFailed": "Impossible d’enregistrer l’image",
   "mobile.chat.attachment.copyImageFailed": "Impossible de copier l’image",
@@ -362,8 +359,6 @@ export const messages = {
   "mobile.chat.imageGallery.saveAll": "Tout enregistrer",
   "mobile.chat.imageGallery.saved": "Enregistrées dans Photos",
   "mobile.chat.imageGallery.shareAll": "Tout partager",
-  "mobile.chat.imageGallery.photosPermission":
-    "Autorisez GoAhead à ajouter des photos dans Réglages pour enregistrer ces images.",
   "mobile.chat.imageGallery.saveFailed": "Impossible d’enregistrer les images",
   "mobile.chat.imageGallery.shareFailed": "Impossible de partager les images",
   "mobile.chat.imageGallery.shareNeedsUpdate": "Le partage de plusieurs images nécessite la dernière version de l’app.",
@@ -373,8 +368,6 @@ export const messages = {
   "mobile.chat.video.loading": "Chargement de {name}",
   "mobile.chat.video.share": "Partager {name}",
   "mobile.chat.video.save": "Enregistrer {name} dans Photos",
-  "mobile.chat.video.photosPermission":
-    "Autorisez GoAhead à ajouter des photos dans Réglages pour enregistrer cette vidéo.",
   "mobile.chat.video.saveFailed": "Impossible d’enregistrer la vidéo",
   "mobile.chat.audio.play": "Lire {name}",
   "mobile.chat.audio.pause": "Mettre en pause {name}",
@@ -447,7 +440,6 @@ export const messages = {
   "mobile.chat.outbox.sendsWhenOnline": "Sera envoyé quand le serveur sera en ligne",
   "mobile.chat.outbox.waiting": "En attente d’envoi",
   "mobile.chat.outbox.failed": "Non envoyé",
-  "mobile.chat.outbox.failedHold": "Non envoyé. Maintenez le message appuyé pour réessayer.",
   "mobile.chat.outbox.cancelSend": "Ne pas envoyer",
   "mobile.chat.outbox.menuHint": "Affiche les options de ce message.",
   "mobile.chat.outbox.unconfirmed": "Non confirmé. Vérifiez la discussion avant de l’envoyer de nouveau.",
@@ -511,7 +503,6 @@ export const messages = {
   "mobile.chat.thinking.empty": "Aucune réflexion à afficher pour ce tour.",
   "mobile.chat.thinking.latest": "Récent",
   "mobile.chat.history.loadingOlder": "Chargement des messages plus anciens…",
-  "mobile.chat.history.retryOlder": "Réessayer de charger les messages plus anciens",
   "mobile.chat.history.connecting": "Connexion au serveur",
   "mobile.chat.history.loading": "Chargement de l’historique de la discussion",
   "mobile.chat.history.waiting": "En attente de connexion",
@@ -542,7 +533,6 @@ export const messages = {
   "mobile.chat.queue.signIn": "En attente de connexion à {provider}",
   "mobile.chat.providerSignIn.title": "{provider} n’est pas connecté",
   "mobile.chat.providerSignIn.action": "Se connecter",
-  "mobile.chat.providerSignIn.open": "{label}. Ouvrir les réglages du fournisseur",
   "mobile.chat.queue.replyState.asked": "Demandé",
   "mobile.chat.queue.replyState.working": "En cours",
   "mobile.chat.queue.replyState.replied": "A répondu",
@@ -680,7 +670,5 @@ export const messages = {
   "mobile.chat.locationRequest.shared": "Position partagée",
   "mobile.chat.locationRequest.declined": "Non partagée",
   "mobile.chat.locationRequest.unavailable": "Votre téléphone n’a pas trouvé votre position. Réessayez.",
-  "mobile.chat.locationRequest.deniedTitle": "L’accès à la position est désactivé",
   "mobile.chat.locationRequest.denied": "Pour partager votre position, autorisez GoAhead à l’utiliser dans Réglages.",
-  "mobile.chat.locationRequest.openSettings": "Ouvrir Réglages",
 } as const satisfies PartialTranslation<typeof source>;

@@ -21,7 +21,12 @@ import {
   type RoutineRunPlace,
   type RoutineSchedule,
 } from "@openbot/contracts/ipc";
-import type { RoutineWebhookTriggerInput, WebhookTestResult } from "@openbot/contracts/ipc-events";
+import type {
+  EventStatus,
+  RoutineWebhookTriggerInput,
+  WebhookSecret,
+  WebhookTestResult,
+} from "@openbot/contracts/ipc-events";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Button,
@@ -46,20 +51,24 @@ import {
 } from "@openbot/ui";
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import { SettingsBackIcon, SettingsForwardIcon } from "@openbot/ui/components/SettingsPanel";
+import { RoutineDateField } from "@openbot/ui/features/conversation/RoutineDateField";
 import {
   type RoutineResultChoice,
   RoutineResultDestinationField,
 } from "@openbot/ui/features/conversation/RoutineResultDestinationField";
 import { RoutineRunHistory } from "@openbot/ui/features/conversation/RoutineRunHistory";
 import { RoutineSchedulePicker } from "@openbot/ui/features/conversation/RoutineSchedulePicker";
+import { RoutineTimeField } from "@openbot/ui/features/conversation/RoutineTimeField";
 import { RoutineTriggerMenu } from "@openbot/ui/features/conversation/RoutineTriggerMenu";
 import {
   RoutineWebhookTrigger,
   type RoutineWebhookTriggerProps,
 } from "@openbot/ui/features/conversation/RoutineWebhookTrigger";
 import {
+  parseRoutineDateKey,
   ROUTINE_EVERY_DAY,
   type RoutineScheduleDraft,
+  routineDateKey,
   switchDraftKind,
 } from "@openbot/ui/features/conversation/routine-schedule-draft";
 import {
@@ -79,13 +88,22 @@ import { desktopAnalytics } from "../../analytics";
 import { writeClipboardText } from "../../clipboard";
 import { HostedUpsellRoutinesNotice, hostedUpsellRoutineCreated } from "../servers/hosted-server-upsell-controller";
 import { trackRoutineAction } from "./routine-analytics";
-import { isEventRoutine, routineListSummary, routinePausedByRunLabel, routineScheduleOf } from "./routine-summary";
+import {
+  isEventRoutine,
+  routineActiveSaveInput,
+  routineEndLabel,
+  routineEndTimePassed,
+  routineListSummary,
+  routinePausedByRunLabel,
+  routineScheduleOf,
+} from "./routine-summary";
 import type { RoutineEditorRecord, RoutinesPort } from "./routines-port";
 import {
   fillRunConditionTemplate,
   RUN_CONDITION_TEMPLATES,
   type RunConditionTemplate,
 } from "./run-condition-templates";
+import { createWebhookStatusRetry } from "./webhook-status-retry";
 
 export interface RoutineSelectionRequest {
   routineId: string | null;
@@ -120,11 +138,13 @@ interface RoutineDraft {
   eventType: string;
   eventFilters: EventFilterDraft[];
   destination: RoutineResultChoice | null | undefined;
+  endsAt: string | null;
 }
 
 interface WebhookEditorState {
-  secret: string | null;
+  secret: WebhookSecret | null;
   connected: boolean | null;
+  removed: boolean;
 }
 
 const LIMIT_POLICY_LABELS = {
@@ -166,6 +186,53 @@ function codeUnitOrder(a: string, b: string): number {
   return a < b ? -1 : 1;
 }
 
+function RoutineInstruction(props: {
+  channel: boolean;
+  instruction: string;
+  validate: boolean;
+  change: (instruction: string) => void;
+}) {
+  const { t } = useText();
+  const label = "agent-routine-instruction-label";
+  const error = "agent-routine-instruction-error";
+  const hint = "agent-routine-no-update-hint";
+  const missing = () => props.validate && props.instruction.trim().length === 0;
+  const description = () => {
+    const ids: string[] = [];
+    if (missing()) ids.push(error);
+    if (!props.channel) ids.push(hint);
+    return ids.length ? ids.join(" ") : undefined;
+  };
+  const placeholder = () =>
+    props.channel
+      ? t("routine.settings.instructionPlaceholderChannel")
+      : t("routine.settings.instructionPlaceholderAgent");
+  return (
+    <div class="settings-field agent-routine-instruction-field">
+      <span id={label}>{t("routine.settings.instruction")}</span>
+      <Textarea
+        value={props.instruction}
+        onValueChange={props.change}
+        maxlength={INPUT_LIMITS.routineInstruction}
+        placeholder={placeholder()}
+        invalid={missing()}
+        aria-labelledby={label}
+        aria-describedby={description()}
+      />
+      <Show when={missing()}>
+        <Text as="p" variant="caption" tone="danger" class="agent-routine-field-error" id={error}>
+          {t("routine.settings.instructionRequired")}
+        </Text>
+      </Show>
+      <Show when={!props.channel}>
+        <Text tone="muted" variant="caption" id={hint}>
+          {t("routine.settings.instructionNoUpdateHint")}
+        </Text>
+      </Show>
+    </div>
+  );
+}
+
 export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   const text = useText();
   const { t, errorMessage } = text;
@@ -181,6 +248,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   const [webhook, setWebhook] = createStore<WebhookEditorState>({
     secret: null,
     connected: null,
+    removed: false,
   });
   const [loading, setLoading] = createSignal(true);
   const [routinesLoaded, setRoutinesLoaded] = createSignal(false);
@@ -191,9 +259,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   const [showErrors, setShowErrors] = createSignal(false);
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [deleting, setDeleting] = createSignal(false);
-  const [togglingIds, setTogglingIds] = createSignal<ReadonlySet<string>>(new Set());
   const [pendingTemplate, setPendingTemplate] = createSignal<RunConditionTemplate | null>(null);
   const [templateValue, setTemplateValue] = createSignal("");
+  const [removingCheckScript, setRemovingCheckScript] = createSignal(false);
   const [pendingExit, setPendingExit] = createSignal<PendingRoutineExit | null>(null);
   const scrollFades = createScrollFades();
   const applyTemplate = (template: RunConditionTemplate, value?: string) => {
@@ -216,12 +284,31 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   onCleanup(scrollFades.stop);
 
   let listRequest = 0;
+  const wantedActive = new Map<string, boolean>();
+  const savingActive = new Set<string>();
+  const savedDuringList = new Map<string, number>();
+  let togglesRunning = 0;
+  let togglesSaved = 0;
+  let heldReloads = 0;
+
+  function withLocalToggles(listed: RoutineEditorRecord[], request: number): RoutineEditorRecord[] {
+    if (wantedActive.size === 0 && savedDuringList.size === 0) return listed;
+    const shown = new Map(routines().map((routine) => [routine.id, routine]));
+    const next = listed.map((routine) => {
+      const kept = (savedDuringList.get(routine.id) ?? 0) >= request ? (shown.get(routine.id) ?? routine) : routine;
+      const wanted = wantedActive.get(routine.id);
+      return wanted === undefined || wanted === kept.active ? kept : { ...kept, active: wanted };
+    });
+    for (const [id, savedAt] of savedDuringList) if (savedAt < request) savedDuringList.delete(id);
+    return next;
+  }
 
   async function loadRoutines(): Promise<void> {
     const request = ++listRequest;
     try {
-      const next = await props.port.list();
+      const listed = await props.port.list();
       if (request !== listRequest) return;
+      const next = withLocalToggles(listed, request);
       setRoutines(next);
       setRoutinesLoaded(true);
       props.onCountChange(next.length);
@@ -277,17 +364,30 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     setDeliveries([]);
   }
 
+  function reloadRoutines(): void {
+    void loadRoutines();
+    const routineId = draft()?.id;
+    if (routineId) {
+      void loadRuns(routineId);
+      void loadResults(routineId);
+    }
+  }
+
+  function routinesChanged(): void {
+    if (togglesRunning > 0) heldReloads += 1;
+    else reloadRoutines();
+  }
+
+  function togglesSettled(): void {
+    const reload = heldReloads > togglesSaved;
+    heldReloads = 0;
+    togglesSaved = 0;
+    if (reload) reloadRoutines();
+  }
+
   createEffect(
     () => props.port,
-    (port) =>
-      port.subscribe(() => {
-        void loadRoutines();
-        const routineId = draft()?.id;
-        if (routineId) {
-          void loadRuns(routineId);
-          void loadResults(routineId);
-        }
-      }),
+    (port) => port.subscribe(routinesChanged),
   );
 
   const ownerId = createMemo(() => props.port.ownerId);
@@ -302,15 +402,11 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     () => (draft()?.triggerKind === "webhook" ? props.port.events?.api : undefined),
     (api) => {
       if (!api) return;
-      void api.getStatus().then(
-        (status) =>
-          setWebhook((state) => {
-            state.connected = status.connected;
-          }),
-        () =>
-          setWebhook((state) => {
-            state.connected = null;
-          }),
+      void api.getStatus().then(showWebhookStatus, () =>
+        setWebhook((state) => {
+          state.connected = null;
+          state.removed = false;
+        }),
       );
     },
   );
@@ -399,6 +495,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
             ? (routineRunCondition(routine)?.when ?? "output-changes")
             : current.conditionWhen,
         runIn: current.runIn === (base.runIn ?? "chat") ? (routine.runIn ?? "chat") : current.runIn,
+        endsAt: current.endsAt === (base.endsAt ?? null) ? (routine.endsAt ?? null) : current.endsAt,
         ...(triggerEdited || scheduleEdited || webhookEdited ? {} : triggerDraftOf(routine)),
       };
     });
@@ -422,6 +519,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       runIn: routine.runIn ?? "chat",
       ...triggerDraftOf(routine),
       destination: undefined,
+      endsAt: routine.endsAt ?? null,
     });
     resetWebhookState();
     setShowErrors(false);
@@ -454,11 +552,29 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       eventType: "",
       eventFilters: [],
       destination: undefined,
+      endsAt: null,
     });
     resetWebhookState();
     setShowErrors(false);
     resetResults();
     void loadResultOptions();
+  }
+
+  function showWebhookStatus(status: EventStatus): void {
+    setWebhook((state) => {
+      state.connected = status.connected;
+      state.removed = status.removed === true;
+    });
+  }
+
+  function connectAgain(): (() => Promise<void>) | undefined {
+    const api = props.port.events?.api;
+    const connect = api?.connectAgain;
+    if (!api || !connect) return undefined;
+    return async () => {
+      await connect();
+      showWebhookStatus(await api.getStatus());
+    };
   }
 
   function resetWebhookState(): void {
@@ -565,11 +681,21 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     setDirty(true);
   }
 
+  function changeEndTime(endsAt: string | null): void {
+    const resumes = draftBase?.ended !== undefined;
+    changeDraft((value) => ({ ...value, endsAt, ...(resumes ? { active: true } : {}) }));
+  }
+
   async function saveDraft(): Promise<void> {
     const current = draft();
     if (!current || !dirty() || saving()) return;
     if (!validDraft(current)) {
       setShowErrors(true);
+      return;
+    }
+    const endTime = endTimeChange(current);
+    if (endTime?.endsAt && Date.parse(endTime.endsAt) <= Date.now()) {
+      setError(t("error.backend.routineEndTimePassed"));
       return;
     }
     const savingRevision = draftRevision;
@@ -578,7 +704,12 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     const startedAt = performance.now();
     const action = current.id ? "update" : "create";
     const analytics = desktopAnalytics.scope();
+    const endTimeInSave = props.port.endTimeInSave === true;
+    const endTimeAfterSave =
+      draftBase !== null &&
+      (routineTriggerKind(draftBase) === "webhook" || routineScheduleOf(draftBase).kind === "once");
     try {
+      if (current.id && endTime && !endTimeInSave && !endTimeAfterSave) await endTime.set(current.id);
       const result = await props.port.save({
         routineId: current.id,
         name: current.name.trim(),
@@ -600,11 +731,18 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         ...(props.port.runIn && current.runIn !== ((current.id ? draftBase?.runIn : undefined) ?? "chat")
           ? { runIn: current.runIn }
           : {}),
+        ...(endTime && endTimeInSave ? { endsAt: endTime.endsAt } : {}),
       });
-      const saved =
+      const placed =
         props.port.runIn && result.routine.runIn === undefined
           ? { ...result.routine, runIn: current.runIn }
           : result.routine;
+      const kept = withKeptCheckScript(placed, current.id ? draftBase : null);
+      if (endTime && !endTimeInSave && current.id === null) await saveNewEndTime(kept.id, endTime.set);
+      if (endTime && !endTimeInSave && current.id && endTimeAfterSave) await endTime.set(current.id);
+      const saved = endTime
+        ? withEndTime(kept, endTime.endsAt)
+        : withKeptEndTime(kept, current.id ? draftBase : null, keepsEndTime(current));
       setRoutines((items) => {
         const next = items.some((routine) => routine.id === saved.id)
           ? items.map((routine) => (routine.id === saved.id ? saved : routine))
@@ -620,7 +758,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       if (draftRevision === savingRevision && destinationSaved && placeSaved) setDirty(false);
       if (!current.id) void loadRuns(saved.id);
       if (result.secret && draft()?.id === saved.id) {
-        const secret = result.secret;
+        const secret: WebhookSecret = {
+          secret: result.secret,
+          ...(result.urlToken === undefined ? {} : { urlToken: result.urlToken }),
+        };
         setWebhook((state) => {
           state.secret = secret;
         });
@@ -634,6 +775,26 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       setError(errorMessage(caught, t("routine.settings.saveFailed")));
     } finally {
       setSaving(false);
+    }
+  }
+
+  function endTimeChange(
+    current: RoutineDraft,
+  ): { endsAt: string | null; set: (routineId: string) => Promise<void> } | null {
+    const setEndTime = props.port.setEndTime;
+    if (!setEndTime || current.triggerKind !== "schedule" || current.scheduleDraft.kind === "once") return null;
+    const savedEndsAt = (current.id ? draftBase?.endsAt : undefined) ?? null;
+    if (current.endsAt === savedEndsAt) return null;
+    const endsAt = current.endsAt;
+    return { endsAt, set: (routineId) => setEndTime(routineId, endsAt) };
+  }
+
+  async function saveNewEndTime(routineId: string, set: (routineId: string) => Promise<void>): Promise<void> {
+    try {
+      await set(routineId);
+    } catch (caught) {
+      await props.port.remove(routineId).catch(() => undefined);
+      throw caught;
     }
   }
 
@@ -698,37 +859,63 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     }
   }
 
-  async function setRoutineActive(routine: RoutineEditorRecord, active: boolean): Promise<void> {
-    if (togglingIds().has(routine.id)) return;
-    setTogglingIds((current) => new Set(current).add(routine.id));
-    const schedule = routineScheduleOf(routine);
-    const tracked = { triggerKind: routineTriggerKind(routine), schedule };
+  function showRoutine(routine: RoutineEditorRecord, active: boolean): void {
+    setRoutines((items) =>
+      items.map((item) =>
+        item.id === routine.id ? (routine.active === active ? routine : { ...routine, active }) : item,
+      ),
+    );
+    if (draft()?.id === routine.id) refreshDraft(routine);
+  }
+
+  async function saveRoutineActive(routine: RoutineEditorRecord, active: boolean): Promise<RoutineEditorRecord> {
+    const tracked = { triggerKind: routineTriggerKind(routine), schedule: routineScheduleOf(routine) };
     const startedAt = performance.now();
     const analytics = desktopAnalytics.scope();
     try {
-      const { routine: saved } = await props.port.save({
-        routineId: routine.id,
-        name: routine.name,
-        instruction: routine.instruction,
-        active,
-        timezone: routine.timezone,
-        schedule,
-        trigger: webhookTriggerOf(routine) ?? { kind: "schedule", schedule },
-        ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
-        ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
-      });
-      setRoutines((items) => items.map((item) => (item.id === saved.id ? saved : item)));
+      const { routine: saved } = await props.port.save(routineActiveSaveInput(routine, active));
       trackRoutineAction(analytics, "update", tracked, startedAt, "succeeded");
+      const placed =
+        saved.runIn === undefined && routine.runIn !== undefined ? { ...saved, runIn: routine.runIn } : saved;
+      return withKeptEndTime(
+        withKeptCheckScript(placed, routine),
+        routine,
+        tracked.triggerKind === "schedule" && tracked.schedule.kind !== "once",
+      );
     } catch (caught) {
       trackRoutineAction(analytics, "update", tracked, startedAt, "failed", caught);
-      const fallback = active ? t("routine.settings.resumeFailed") : t("routine.settings.pauseFailed");
+      throw caught;
+    }
+  }
+
+  async function setRoutineActive(routine: RoutineEditorRecord, active: boolean): Promise<void> {
+    const id = routine.id;
+    showRoutine(routine, active);
+    wantedActive.set(id, active);
+    if (savingActive.has(id)) return;
+    savingActive.add(id);
+    togglesRunning += 1;
+    let confirmed = routine;
+    let wanted = active;
+    try {
+      while (wanted !== confirmed.active) {
+        const saved = await saveRoutineActive(confirmed, wanted);
+        confirmed = saved;
+        savedDuringList.set(id, listRequest);
+        togglesSaved += 1;
+        if (saved.active !== wanted) wantedActive.delete(id);
+        wanted = wantedActive.get(id) ?? saved.active;
+        showRoutine(saved, wanted);
+      }
+    } catch (caught) {
+      showRoutine(confirmed, confirmed.active);
+      const fallback = wanted ? t("routine.settings.resumeFailed") : t("routine.settings.pauseFailed");
       actionToast.error(errorMessage(caught, fallback));
     } finally {
-      setTogglingIds((current) => {
-        const next = new Set(current);
-        next.delete(routine.id);
-        return next;
-      });
+      wantedActive.delete(id);
+      savingActive.delete(id);
+      togglesRunning -= 1;
+      if (togglesRunning === 0) togglesSettled();
     }
   }
 
@@ -743,7 +930,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       await props.port.test(current.id);
       trackRoutineAction(analytics, "test", current, startedAt, "succeeded");
       await loadRuns(current.id);
-      if (props.onOpenThread && draftBase?.runIn === "thread")
+      if (!props.port.routineCards && props.onOpenThread && draftBase?.runIn === "thread")
         requestExit({ kind: "routine-thread", routineId: current.id });
     } catch (caught) {
       trackRoutineAction(analytics, "test", current, startedAt, "failed");
@@ -789,7 +976,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     const events = props.port.events;
     const id = draft()?.id;
     if (!events || !id) return;
-    const { secret } = await events.api.rotateSecret({ id, owner: events.owner });
+    const secret = await events.api.rotateSecret({ id, owner: events.owner });
     if (draft()?.id !== id) return;
     setWebhook((state) => {
       state.secret = secret;
@@ -830,6 +1017,48 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     };
   }
 
+  const [domainValue, setDomainValue] = createSignal<string | null | undefined>(undefined);
+  createEffect(
+    () => (draft()?.triggerKind === "webhook" ? props.port.events?.api.webhookDomain : undefined),
+    (api) => {
+      setDomainValue(undefined);
+      if (!api) return;
+      let current = true;
+      void api.get().then(
+        (settings) => {
+          if (current) setDomainValue(settings.domain);
+        },
+        () => {
+          if (current) setDomainValue(undefined);
+        },
+      );
+      return () => {
+        current = false;
+      };
+    },
+  );
+
+  function webhookDomain(): RoutineWebhookTriggerProps["domain"] {
+    const api = props.port.events?.api.webhookDomain;
+    const value = domainValue();
+    if (!api || value === undefined) return undefined;
+    return {
+      value,
+      save: async (domain) => {
+        const saved = await api.set({ domain }).catch(async (error: unknown) => {
+          await api.get().then(
+            (settings) => setDomainValue(settings.domain),
+            () => undefined,
+          );
+          reloadRoutines();
+          throw error;
+        });
+        setDomainValue(saved.domain);
+        reloadRoutines();
+      },
+    };
+  }
+
   const savedRoutine = () => {
     const id = draft()?.id;
     return id ? routines().find((routine) => routine.id === id) : undefined;
@@ -843,6 +1072,50 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     const id = draft()?.id;
     return events && id && savedWebhook() ? { api: events.api, routine: { id, owner: events.owner } } : undefined;
   };
+  createWebhookStatusRetry(
+    () =>
+      draft()?.triggerKind === "webhook" && savedWebhook()?.url && webhook.connected === false
+        ? props.port.events?.api
+        : undefined,
+    showWebhookStatus,
+  );
+
+  const endTimeShown = () => {
+    const current = draft();
+    return Boolean(
+      props.port.endTimes &&
+        props.port.setEndTime &&
+        current?.triggerKind === "schedule" &&
+        current.scheduleDraft.kind !== "once",
+    );
+  };
+  const endedRoutine = () => {
+    const routine = savedRoutine();
+    if (!routine || draft()?.active) return undefined;
+    return routine.ended || routineEndTimePassed(routine) ? routine : undefined;
+  };
+
+  const savedCheckScript = () =>
+    props.port.checkScripts && props.port.removeCheckScript ? savedRoutine()?.checkScript : undefined;
+
+  async function removeCheckScript(): Promise<void> {
+    const routineId = draft()?.id;
+    const remove = props.port.removeCheckScript;
+    if (!routineId || !remove || removingCheckScript()) return;
+    setRemovingCheckScript(true);
+    setError(null);
+    try {
+      await remove(routineId);
+      setRoutines((items) =>
+        items.map((routine) => (routine.id === routineId ? withoutCheckScript(routine) : routine)),
+      );
+      if (draftBase?.id === routineId) draftBase = withoutCheckScript(draftBase);
+    } catch (caught) {
+      if (draft()?.id === routineId) setError(errorMessage(caught, t("routine.settings.checkScript.removeFailed")));
+    } finally {
+      setRemovingCheckScript(false);
+    }
+  }
 
   async function copyRunCommand(): Promise<void> {
     const routineId = draft()?.id;
@@ -946,12 +1219,18 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                                 <Show when={routinePausedByRunLabel(routine(), text)}>
                                   {(reason) => <small>{reason()}</small>}
                                 </Show>
+                                <Show when={routineEndLabel(routine(), text)}>
+                                  {(ending) => <small>{ending()}</small>}
+                                </Show>
+                                <Show when={routineEndTimePassed(routine())}>
+                                  <small>{t("routine.settings.endTime.resumeHint")}</small>
+                                </Show>
                               </span>
                             </Button>
                             <Switch
                               aria-label={routine().name}
                               checked={routine().active}
-                              disabled={routineCompleted(routine()) || togglingIds().has(routine().id)}
+                              disabled={routineCompleted(routine()) || routineEndTimePassed(routine())}
                               onChange={(active) => void setRoutineActive(routine(), active)}
                             />
                           </div>
@@ -971,6 +1250,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                   class="agent-routine-active-toggle"
                   label={current().active ? t("routine.settings.active") : t("routine.settings.paused")}
                   checked={current().active}
+                  disabled={endTimeShown() && routineEndTimePassed(current())}
                   onChange={(active) => changeDraft((value) => ({ ...value, active }))}
                 />
                 <div class="agent-routine-action-buttons">
@@ -1102,15 +1382,19 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                       url={savedWebhook()?.url ?? null}
                       saved={savedWebhook() !== null}
                       connected={webhook.connected}
+                      removed={webhook.removed}
+                      onConnectAgain={connectAgain()}
                       eventType={current().eventType}
                       filters={current().eventFilters}
                       onEventTypeChange={(eventType) => changeDraft((value) => ({ ...value, eventType }))}
                       onFiltersChange={(eventFilters) => changeDraft((value) => ({ ...value, eventFilters }))}
-                      secret={webhook.secret}
+                      secret={webhook.secret?.secret ?? null}
+                      urlToken={webhook.secret?.urlToken}
                       onSecretDismiss={resetWebhookState}
                       onRegenerateSecret={regenerateSecret}
                       onUseSenderSecret={senderSecret()}
                       agentSecret={agentSecret()}
+                      domain={webhookDomain()}
                       onSave={() => void saveDraft()}
                       saving={saving()}
                       onSendTest={sendTestEvent()}
@@ -1125,45 +1409,12 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                   />
                 </Show>
               </section>
-              <div class="settings-field agent-routine-instruction-field">
-                <span id="agent-routine-instruction-label">{t("routine.settings.instruction")}</span>
-                <Textarea
-                  aria-labelledby="agent-routine-instruction-label"
-                  invalid={showErrors() && !current().instruction.trim()}
-                  value={current().instruction}
-                  placeholder={
-                    props.port.ownerNoun === "channel"
-                      ? t("routine.settings.instructionPlaceholderChannel")
-                      : t("routine.settings.instructionPlaceholderAgent")
-                  }
-                  maxlength={INPUT_LIMITS.routineInstruction}
-                  aria-describedby={
-                    [
-                      showErrors() && !current().instruction.trim() ? "agent-routine-instruction-error" : "",
-                      props.port.ownerNoun === "channel" ? "" : "agent-routine-no-update-hint",
-                    ]
-                      .filter(Boolean)
-                      .join(" ") || undefined
-                  }
-                  onValueChange={(instruction) => changeDraft((value) => ({ ...value, instruction }))}
-                />
-                <Show when={showErrors() && !current().instruction.trim()}>
-                  <Text
-                    as="p"
-                    id="agent-routine-instruction-error"
-                    variant="caption"
-                    tone="danger"
-                    class="agent-routine-field-error"
-                  >
-                    {t("routine.settings.instructionRequired")}
-                  </Text>
-                </Show>
-                <Show when={props.port.ownerNoun !== "channel"}>
-                  <Text id="agent-routine-no-update-hint" variant="caption" tone="muted">
-                    {t("routine.settings.instructionNoUpdateHint")}
-                  </Text>
-                </Show>
-              </div>
+              <RoutineInstruction
+                channel={props.port.ownerNoun === "channel"}
+                instruction={current().instruction}
+                validate={showErrors()}
+                change={(instruction) => changeDraft((value) => ({ ...value, instruction }))}
+              />
               <Show
                 when={
                   props.port.limitPolicy &&
@@ -1303,11 +1554,92 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
               <Show when={props.port.runIn}>
                 <div class="settings-field agent-routine-run-in">
                   <SwitchField
-                    label={t("routine.settings.runInThread")}
+                    label={t(
+                      props.port.routineCards ? "routine.settings.keepReportsInThread" : "routine.settings.runInThread",
+                    )}
                     checked={current().runIn === "thread"}
                     onChange={(thread) => changeDraft((value) => ({ ...value, runIn: thread ? "thread" : "chat" }))}
                   />
                 </div>
+              </Show>
+
+              <Show when={endTimeShown()}>
+                <div class="settings-field agent-routine-end-time">
+                  <span id="agent-routine-end-time-label">{t("routine.settings.endTime.label")}</span>
+                  <Show
+                    when={current().endsAt}
+                    fallback={
+                      <div class="agent-routine-end-time-row">
+                        <Button
+                          variant="secondary"
+                          type="button"
+                          size="sm"
+                          aria-describedby="agent-routine-end-time-label"
+                          onClick={() => changeEndTime(defaultEndTime(new Date()))}
+                        >
+                          {t("routine.settings.endTime.add")}
+                        </Button>
+                      </div>
+                    }
+                  >
+                    {(endsAt) => (
+                      <div class="agent-routine-end-time-row">
+                        <RoutineDateField
+                          value={routineDateKey(new Date(endsAt()))}
+                          today={new Date()}
+                          onChange={(day) => changeEndTime(endTimeWithDay(endsAt(), day))}
+                        />
+                        <RoutineTimeField
+                          label={t("routine.picker.time")}
+                          value={clockOf(new Date(endsAt()))}
+                          onChange={(clock) => changeEndTime(endTimeWithClock(endsAt(), clock))}
+                        />
+                        <Button variant="secondary" type="button" size="sm" onClick={() => changeEndTime(null)}>
+                          {t("routine.settings.endTime.remove")}
+                        </Button>
+                      </div>
+                    )}
+                  </Show>
+                  <Text variant="caption" tone="muted">
+                    {t("routine.settings.endTime.help")}
+                  </Text>
+                  <Show when={endedRoutine()}>
+                    {(routine) => (
+                      <Text variant="caption" tone="muted">
+                        {[
+                          routineEndLabel(routine(), text),
+                          routineEndTimePassed(routine()) ? t("routine.settings.endTime.resumeHint") : undefined,
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                      </Text>
+                    )}
+                  </Show>
+                </div>
+              </Show>
+
+              <Show when={savedCheckScript()}>
+                {(script) => (
+                  <div class="settings-field agent-routine-check-script">
+                    <span>{t("routine.settings.checkScript.label")}</span>
+                    <div class="agent-routine-check-script-row">
+                      <code dir="ltr">{agentScriptPath(script())}</code>
+                      <Button
+                        variant="secondary"
+                        type="button"
+                        size="sm"
+                        loading={removingCheckScript()}
+                        loadingLabel={t("common.removing")}
+                        onClick={() => void removeCheckScript()}
+                      >
+                        {t("routine.settings.checkScript.remove")}
+                      </Button>
+                    </div>
+                    <Text variant="caption" tone="muted">
+                      {t("routine.settings.checkScript.help")}
+                    </Text>
+                  </div>
+                )}
               </Show>
 
               <Show when={props.port.results && (resultOptions().length > 0 || savedDestination())}>
@@ -1363,6 +1695,67 @@ function routineCompleted(routine: RoutineEditorRecord): boolean {
     schedule: routineScheduleOf(routine),
     updatedAt: routine.updatedAt,
   });
+}
+
+function agentScriptPath(name: string): string {
+  return `scripts/${name}`;
+}
+
+function withKeptCheckScript(saved: RoutineEditorRecord, previous: RoutineEditorRecord | null): RoutineEditorRecord {
+  const checkScript = previous?.id === saved.id ? previous.checkScript : undefined;
+  return checkScript && saved.checkScript === undefined ? { ...saved, checkScript } : saved;
+}
+
+function keepsEndTime(draft: RoutineDraft): boolean {
+  return draft.triggerKind === "schedule" && draft.scheduleDraft.kind !== "once";
+}
+
+function withKeptEndTime(
+  saved: RoutineEditorRecord,
+  previous: RoutineEditorRecord | null,
+  keeps: boolean,
+): RoutineEditorRecord {
+  if (!keeps || previous?.id !== saved.id || saved.endsAt !== undefined || saved.ended !== undefined) return saved;
+  return {
+    ...saved,
+    ...(previous.endsAt ? { endsAt: previous.endsAt } : {}),
+    ...(previous.ended && !saved.active ? { ended: previous.ended } : {}),
+  };
+}
+
+function withEndTime(routine: RoutineEditorRecord, endsAt: string | null): RoutineEditorRecord {
+  const { endsAt: _previous, ...rest } = routine;
+  return endsAt ? { ...rest, endsAt } : rest;
+}
+
+function defaultEndTime(now: Date): string {
+  const next = new Date(now);
+  next.setDate(next.getDate() + 1);
+  next.setMinutes(0, 0, 0);
+  return next.toISOString();
+}
+
+function clockOf(date: Date): string {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+function endTimeWithDay(endsAt: string, day: string): string {
+  const current = new Date(endsAt);
+  const next = parseRoutineDateKey(day);
+  next.setHours(current.getHours(), current.getMinutes(), 0, 0);
+  return next.toISOString();
+}
+
+function endTimeWithClock(endsAt: string, clock: string): string {
+  const [hours = 0, minutes = 0] = clock.split(":").map(Number);
+  const next = new Date(endsAt);
+  next.setHours(hours, minutes, 0, 0);
+  return next.toISOString();
+}
+
+function withoutCheckScript(routine: RoutineEditorRecord): RoutineEditorRecord {
+  const { checkScript: _removed, ...rest } = routine;
+  return rest;
 }
 
 function withSchedule(value: RoutineDraft, scheduleDraft: RoutineScheduleDraft): RoutineDraft {

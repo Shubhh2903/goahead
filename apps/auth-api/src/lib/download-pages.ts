@@ -70,12 +70,13 @@ const COMPUTER_STEP: DownloadStep = {
   text: "Install GoAhead on the Mac, Windows or Linux computer that runs your agents, and sign in to your GoAhead account.",
 };
 const GENERATE_CODE_STEP: DownloadStep = {
-  text: "On the computer, open Settings, then Mobile Connect, and select Generate QR code. The code expires after two minutes and works for one sign-in.",
+  text: "On the computer, open Settings, then Mobile Connect, and select Add phone, then Yes, sign in. The code expires after two minutes and works for one sign-in.",
 };
 const PHONE_NOTES = [
   "Your chats and files stay on the computer that runs your agents. The phone connects to it over an encrypted connection, directly between your devices when it can, and no cloud stores your chats or files.",
   "You set up no VPN or tunnel. Remote access needs a GoAhead account.",
   "The computer must be on and running GoAhead for the phone to reach your agents.",
+  "If you use GoAhead in a browser or on a server, choose Continue with email in the phone app and use the email of your GoAhead account. The phone then shows the servers of your account.",
   "To remove a phone, open Settings, then Mobile Connect, on the computer and disconnect it. Its access stops at once.",
 ];
 const PHONE_COMPUTER_QUESTION: LandingQuestion = {

@@ -1,10 +1,13 @@
 import {
   type AddMessagingOrchestratorResult,
   type AskOrchestratorAboutInboxResult,
+  type ConnectWhatsAppAgentResult,
   type DiscordAccess,
   type DiscordRoleList,
+  decodeMessagingStatusSettings,
   isAddMessagingOrchestratorResult,
   isAskOrchestratorAboutInboxResult,
+  isConnectWhatsAppAgentResult,
   isDiscordAccess,
   isDiscordRoleList,
   isMessagingDrafts,
@@ -17,6 +20,7 @@ import {
   isSlackChannelList,
   isSlackRoutingStatus,
   isTelegramOverview,
+  isWhatsAppAgentOverview,
   isWhatsAppGroupList,
   isWhatsAppLinkState,
   isWhatsAppOverview,
@@ -30,6 +34,7 @@ import {
   type SlackChannelList,
   type SlackRoutingStatus,
   type TelegramOverview,
+  type WhatsAppAgentOverview,
   type WhatsAppGroupList,
   type WhatsAppLinkState,
   type WhatsAppOverview,
@@ -38,6 +43,10 @@ import {
 export function decodeAddOrchestratorReply(value: unknown): AddMessagingOrchestratorResult {
   if (!isAddMessagingOrchestratorResult(value)) throw new Error("Invalid messaging orchestrator response.");
   return value;
+}
+
+export function decodeHostStatusMessagesReply(value: unknown) {
+  return value === null ? null : decodeMessagingStatusSettings(value);
 }
 
 export function decodeMessagingOverviewReply(value: unknown): MessagingOverview {
@@ -115,5 +124,15 @@ export function decodeMessagingInboxChanged(value: unknown): MessagingInboxChang
 
 export function decodeSlackRoutingStatusReply(value: unknown): SlackRoutingStatus {
   if (!isSlackRoutingStatus(value)) throw new Error("Invalid Slack routing response.");
+  return value;
+}
+
+export function decodeWhatsAppAgentOverviewReply(value: unknown): WhatsAppAgentOverview {
+  if (!isWhatsAppAgentOverview(value)) throw new Error("Invalid WhatsApp overview response.");
+  return value;
+}
+
+export function decodeConnectWhatsAppAgentReply(value: unknown): ConnectWhatsAppAgentResult {
+  if (!isConnectWhatsAppAgentResult(value)) throw new Error("Invalid WhatsApp response.");
   return value;
 }

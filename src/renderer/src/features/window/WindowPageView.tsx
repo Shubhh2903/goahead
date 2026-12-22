@@ -1,7 +1,8 @@
 import { useText } from "@openbot/ui/text";
 import { Loading, Match, Show, Switch } from "solid-js";
-import { AgentUsagePanel, CrmPage, LibraryPanel, WorkflowsPage } from "../../lazy-views";
+import { AgentUsagePanel, CrmPage, DashboardPage, EmailPage, LibraryPanel, WorkflowsPage } from "../../lazy-views";
 import { SkillsMarketplace } from "../../WorkspaceOverlays";
+import type { FollowUpSearch } from "../follow-ups/FollowUps";
 import { SchedulePanel } from "../schedule/SchedulePanel";
 import { useServers } from "../servers/servers-context";
 import { UsageMachine } from "../usage/UsageMachine";
@@ -10,7 +11,7 @@ import { CreditsPage } from "./CreditsPage";
 import { SettingsPage } from "./SettingsPage";
 import { type SettingsKind, useWindowPage } from "./window-page-context";
 
-export function WindowPageView() {
+export function WindowPageView(props: { followUps: FollowUpSearch | undefined }) {
   const { t } = useText();
   const windowPage = useWindowPage();
   const usage = useUsage();
@@ -32,7 +33,7 @@ export function WindowPageView() {
           when={settingsKind() ? null : usage.state.serverId}
           fallback={
             <Show when={settingsKind()} keyed fallback={<SkillsMarketplace />}>
-              {(kind) => <SettingsPage kind={kind} />}
+              {(kind) => <SettingsPage kind={kind} followUps={props.followUps} />}
             </Show>
           }
         >
@@ -66,6 +67,16 @@ export function WindowPageView() {
               <Match when={usage.state.view === "crm"}>
                 <Loading>
                   <CrmPage serverId={serverId()} />
+                </Loading>
+              </Match>
+              <Match when={usage.state.view === "dashboard"}>
+                <Loading>
+                  <DashboardPage serverId={serverId()} />
+                </Loading>
+              </Match>
+              <Match when={usage.state.view === "email"}>
+                <Loading>
+                  <EmailPage serverId={serverId()} />
                 </Loading>
               </Match>
             </Switch>

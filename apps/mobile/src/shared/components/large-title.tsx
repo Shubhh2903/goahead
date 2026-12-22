@@ -25,6 +25,10 @@ import { typeScale } from "@/shared/lib/type-scale";
 import { useDuoWindow, useVerticalBarShown } from "@/shared/lib/vertical-bar";
 
 const TITLE_EASE = cubicBezier(0.23, 1, 0.32, 1);
+export const SUBTITLE_TRANSITION = {
+  transitionDuration: 260,
+  transitionTimingFunction: cubicBezier(0.35, 0, 0.2, 1),
+} as const;
 const TITLE_BOTTOM_PADDING = isAndroid ? 16 : 10;
 const TITLE_FADE = 24;
 const IOS_BAR_HEIGHT = 44;
@@ -35,6 +39,7 @@ const ANDROID_BAR_TITLE_INSET = 72;
 const IOS_BAR_BUTTON_WIDTH = 46;
 const ANDROID_BAR_BUTTON_WIDTH = 48;
 const ANDROID_FADE = 32;
+const IOS_FADE = 48;
 
 export interface LargeTitleScroll {
   onScroll: ReturnType<typeof useAnimatedScrollHandler>;
@@ -61,7 +66,17 @@ export function useLargeTitleScroll(customBar?: { headerHeight: number }): Large
   return { onScroll, scrolled, titleHeight, headerHeight, barTop, ownsInset, nativeBar: customBar === undefined };
 }
 
-export function LargeTitle({ scroll, title, caption }: { scroll: LargeTitleScroll; title: string; caption?: string }) {
+export function LargeTitle({
+  scroll,
+  title,
+  caption,
+  leading,
+}: {
+  scroll: LargeTitleScroll;
+  title: string;
+  caption?: string;
+  leading?: ReactNode;
+}) {
   const reduced = useReducedMotion();
   const { scrolled, titleHeight } = scroll;
   const titleStyle = useAnimatedStyle(() => {
@@ -93,9 +108,13 @@ export function LargeTitle({ scroll, title, caption }: { scroll: LargeTitleScrol
         </Typography.Paragraph>
       ) : null}
       <View accessible accessibilityRole="header">
-        <Animated.View style={[{ transformOrigin: "left center" }, titleStyle]}>
+        <Animated.View
+          className={leading ? "flex-row items-center gap-3" : undefined}
+          style={[{ transformOrigin: "left center" }, titleStyle]}
+        >
+          {leading}
           <Typography.Heading
-            className="font-bold"
+            className={leading ? "min-w-0 flex-1 font-bold" : "font-bold"}
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.82}
@@ -112,6 +131,8 @@ export function LargeTitle({ scroll, title, caption }: { scroll: LargeTitleScrol
 export function LargeTitleBar({
   scroll,
   title,
+  subtitleHeight,
+  surfaceOnScroll = false,
   insetLeft = isAndroid ? ANDROID_BAR_TITLE_INSET : BAR_TITLE_INSET,
   insetRight = isAndroid ? ANDROID_BAR_TITLE_INSET : BAR_TITLE_INSET,
   surface = "canvas",
@@ -121,6 +142,8 @@ export function LargeTitleBar({
 }: PropsWithChildren<{
   scroll: LargeTitleScroll;
   title?: string;
+  subtitleHeight?: number;
+  surfaceOnScroll?: boolean;
   insetLeft?: number;
   insetRight?: number;
   surface?: "canvas" | "sheet";
@@ -144,9 +167,15 @@ export function LargeTitleBar({
     opacity: interpolate(scrolled.get(), [0, ANDROID_FADE], [0, 1], Extrapolation.CLAMP),
   }));
   const surfaceProgress = useDerivedValue(() =>
-    androidSurfaceOnScroll ? interpolate(scrolled.get(), [0, TITLE_FADE], [0, 1], Extrapolation.CLAMP) : 1,
+    surfaceOnScroll || androidSurfaceOnScroll
+      ? interpolate(scrolled.get(), [0, TITLE_FADE], [0, 1], Extrapolation.CLAMP)
+      : 1,
   );
-  const solidBarStyle = useAnimatedStyle(() => ({ opacity: surfaceProgress.get() }));
+  const surfaceStyle = useAnimatedStyle(() =>
+    isIOS
+      ? { transform: [{ translateY: (surfaceProgress.get() - 1) * IOS_FADE }] }
+      : { opacity: surfaceProgress.get() },
+  );
   useAnimatedReaction(
     () => {
       const height = titleHeight.get();
@@ -171,7 +200,7 @@ export function LargeTitleBar({
           pointerEvents="none"
           style={[
             { position: "absolute", top: 0, left: 0, right: 0, height: scroll.headerHeight + ANDROID_FADE },
-            solidBarStyle,
+            surfaceStyle,
           ]}
         >
           <View
@@ -189,6 +218,16 @@ export function LargeTitleBar({
             <SheetScrollEdgeEffect surface={surface} style={{ flex: 1 }} />
           </Animated.View>
         </Animated.View>
+      ) : surfaceOnScroll ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            { position: "absolute", top: 0, left: 0, right: 0, height: scroll.headerHeight + IOS_FADE },
+            surfaceStyle,
+          ]}
+        >
+          <SheetScrollEdgeEffect surface={surface} fadeStart={scroll.barTop} style={{ flex: 1 }} />
+        </Animated.View>
       ) : (
         <SheetScrollEdgeEffect
           surface={surface}
@@ -197,7 +236,7 @@ export function LargeTitleBar({
             top: 0,
             left: 0,
             right: 0,
-            height: scroll.headerHeight + 48,
+            height: scroll.headerHeight + IOS_FADE,
           }}
         />
       )}
@@ -216,10 +255,11 @@ export function LargeTitleBar({
               right: insets.right + titleInsetRight,
               justifyContent: "center",
               opacity: collapsed ? 1 : 0,
-              transform: [{ translateY: collapsed || reduced ? 0 : 4 }],
-              transitionProperty: ["opacity", "transform"],
-              transitionDuration: reduced ? 150 : 200,
-              transitionTimingFunction: TITLE_EASE,
+              transform: [{ translateY: collapsed ? -(subtitleHeight ?? 0) / 2 : reduced ? 0 : 4 }],
+              transitionProperty: reduced ? ["opacity"] : ["opacity", "transform"],
+              ...(subtitleHeight !== undefined && !reduced
+                ? SUBTITLE_TRANSITION
+                : { transitionDuration: reduced ? 150 : 200, transitionTimingFunction: TITLE_EASE }),
             },
           ]}
         >
@@ -252,6 +292,7 @@ export interface LargeTitleScrollProps {
 export function LargeTitleScrollView({
   title,
   caption,
+  leading,
   contentContainerClassName,
   barButtonsRight = 1,
   renderScroll,
@@ -259,6 +300,7 @@ export function LargeTitleScrollView({
 }: PropsWithChildren<{
   title: string;
   caption?: string;
+  leading?: ReactNode;
   contentContainerClassName?: string;
   barButtonsRight?: number;
   renderScroll?: (scrollProps: LargeTitleScrollProps, largeTitle: ReactNode) => ReactNode;
@@ -278,7 +320,7 @@ export function LargeTitleScrollView({
     showsVerticalScrollIndicator: false,
     onScroll: scroll.onScroll,
   };
-  const largeTitle = <LargeTitle scroll={scroll} title={title} caption={caption} />;
+  const largeTitle = <LargeTitle scroll={scroll} title={title} caption={caption} leading={leading} />;
   return (
     <View className="flex-1 bg-sheet">
       <AndroidBlurTarget target={blurTarget} surface="sheet">

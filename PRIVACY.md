@@ -10,6 +10,14 @@ product analytics answer. An ownership transfer keeps the server, the email that
 and the two accounts, also after it ends, so that a server plan of the earlier owner still counts
 for the server.
 
+When you delete the default local server, GoAhead keeps its database, chats, messaging credentials,
+provider history and managed agent folders on this computer for 30 days. In **Your settings → General**,
+the owner can restore the server or move the files to the system Trash sooner. Otherwise GoAhead
+moves the files to the system Trash on the first start after 30 days. GoAhead pauses this step
+if a file conflict prevents recovery. If you start a restore, GoAhead keeps the files until you
+finish the restore or move them to the Trash. The system controls when
+it empties the Trash.
+
 The optional browser client at `/app` connects to the computer that runs GoAhead. Conversation
 and attachment data travel through the existing encrypted host connection, not through the
 account Worker. The browser keeps chat pages, drafts, search results, and file previews in memory;
@@ -23,6 +31,32 @@ connection. A hosted site belongs to the server that published it. When the comp
 GoAhead is a registered server, its site requests to the account Worker also send that server's id and
 machine token. The account Worker already holds both, and uses them only to find the server and its
 plan's site limit.
+
+When you refresh a Dashboard card, the app sends only the card ID to the host. The host returns
+the saved card or runs its automatic update command. The command can contact the services it uses.
+The refresh button does not send a message to the agent.
+
+A Dashboard page stays on the host. Members with access to the agent can read it. An owner or
+admin can publish a copy or ask the agent to publish its own page in a direct GoAhead chat. The
+host removes known secret formats and uploads one HTML file to the account Worker. Anyone with
+the public link or the site address can open an unprotected copy. The `goahead.multicodegenius.com/artifacts/`
+link redirects visitors to the report on its own `openbot.site` address. The redirect asks search
+engines to exclude it. A visitor's browser can contact other sites to load images
+or scripts that the report uses.
+
+Edits stay private until an owner or admin updates the public copy. Changing or removing a password
+also uploads the current page. A site expires 30 days after its last upload. When a member stops
+publication or removes the page, the host deletes the site first. If you remove an agent while the
+host is offline, its public sites can stay online. The host keeps their site IDs and tries to
+delete the sites again at startup or sign-in.
+
+For a password-protected page, the host derives a key from the password with PBKDF2-SHA256. It
+encrypts the page with AES-256-GCM and uploads the encrypted content and an unlock page. The site
+title is "Protected page". If you add a password later, the address can still contain words from
+the original title. The visitor's browser decrypts the page. The host keeps the key and salt for
+later updates. The publication form does not send the password to the account Worker. If you give
+the password to an agent in chat, the chat and the model provider also receive it.
+
 A Grok Bot export that a member imports into a joined server, from the desktop app or the browser, goes
 to the computer that runs that server through the same encrypted host connection, not through the
 account Worker. The host keeps the file only until the import ends, is cancelled, or expires.
@@ -33,9 +67,18 @@ of their own computer. That computer then sends the address the page returns to,
 sign-in code, to the host through the same encrypted host connection, not through the account
 Worker. A Slack or Discord install sends its sealed grant to the host on the same path; the user's
 computer cannot open it. Neither computer logs the code, and the host keeps the grant.
+When the sign-in to an MCP server of a joined server starts in the web client or the phone app, and
+the server's authorization service accepts it, the sign-in page returns to a GoAhead page on
+`goahead.multicodegenius.com` (`/mcp-sign-in/web` or `/mcp-sign-in/app`) with the grant and the sign-in's random
+state in its address. The site keeps and logs nothing. The web page gives them to the open GoAhead
+tab in the same browser, which sends them to the host through the encrypted host connection; with
+no such tab, it shows the address for the user to copy into GoAhead. The app address sends the
+phone on at once to the GoAhead app, which sends them to the host the same way. The phone keeps the
+server, the sign-in's random state and its relay ID for at most 10 minutes, until the sign-in ends.
+The grant cannot be used without a code that only the host holds.
 When a member of a joined server selects "Sign in on this computer" in that server's browser, the
 desktop app opens the site in a window on their computer, with a session in memory only. When the
-window finds a completed sign-in, or when the member selects Done, it sends the cookies of that site,
+member selects Done, it sends the cookies of that site,
 and of no other site, to the host through the same encrypted host connection, not through the account
 Worker. The host sets them in the browser session of the tab: the shared session, which every agent
 and member of the server can use, the session of an agent that has a browser session of its own, or
@@ -52,7 +95,7 @@ save, through the encrypted host connection, and do not keep it.
 An owner or admin of a joined server can also share the internet connection of their own computer
 with that server. While their desktop app is open and sharing is on, the pages of the profiles that
 use that computer go through it: the sites see the address of that computer, and the bytes go
-through the encrypted host connection, through a GoAhead TURN relay when no direct path exists.
+through the encrypted host connection. That connection can use a GoAhead TURN or WebSocket relay.
 The computer connects only to public internet addresses, so the server cannot reach its local
 network. Neither computer logs the sites or the bytes. Stop sharing, or a closed app, stops it.
 To show each server's state, the browser also keeps a status connection to each host of the account
@@ -83,19 +126,22 @@ It also sends these events for a license: a Checkout starts, the license starts,
 users goes up or down, its renewal is cancelled or resumed, it ends, or its payment succeeds, fails,
 is refunded or is disputed.
 It also sends an event when your GoAhead credits change: a credits Checkout starts, is paid or
-expires, a refund or a lost dispute takes credits back, you move credits to or from a server, a
-license gives free monthly credits or they expire, or a workflow step that uses GoAhead credits
-starts, is charged or ends with no charge. A credits event has your account ID (for a server step
+expires, a refund or a lost dispute takes credits back, you move credits to or from a server, you
+redeem a credit code, a license gives free monthly credits or they expire, or a workflow step or an agent's image or video
+tool that uses GoAhead credits starts, is charged or ends with no charge. A credits event has your account ID (for a server step
 that no member started, or a server's free credits, the account ID of the server owner), whether
 the credits are personal or a server's, the number of credits, the currency and amount of a
 payment, and for a generation the model, its kind (image or video), the resolution, duration,
-number of results and audio setting that the step asked for, and the outcome. It does not have the
-prompt, the pictures, the result, the job, or the server ID.
+number of results and audio setting that the step asked for, and the outcome. Each try to redeem a
+credit code also sends an event with its result (for example redeemed, wrong code, ended, used, or
+too many tries), the limit that stopped it, whether the code is for one account or for more, and the
+campaign name that GoAhead gave the code. It does not have the prompt, the pictures, the result, the
+job, the credit code, your network address, or the server ID.
 Each event has your account ID and only fixed values: the action, whether it is a server plan or a
 license, the plan, the number of license users, the billing period, the currency, the amount that
 Stripe reports, the place in the app where the plans were opened, the server size, the start reason,
 how long a start took, and an error code. It has
-no email, name, Stripe ID or server ID. The desktop analytics setting does not stop these events,
+no email, name, Stripe ID or server ID, except the payment history event below. The desktop analytics setting does not stop these events,
 because the account service sends them and not your computer.
 When you pay for a plan or a license (it starts, each payment succeeds, it changes, or its renewal
 is cancelled or resumed), or when you buy credits, the account service also sets your normalized account email on the OpenPanel
@@ -104,7 +150,8 @@ off on your devices, so that the paid account is not anonymous in the sales data
 copied into the events.
 
 For each email that the account service sends from its mailbox (a sign-in code, an invitation, an
-ownership transfer, a contact message, a welcome email for a server plan, or a license email), it sends OpenPanel one event with the kind of email and the result of the send. This
+ownership transfer, a contact message, a welcome email for a server plan, a custom server notice,
+or a license email), it sends OpenPanel one event with the kind of email and the result of the send. This
 event has no account ID, email address, name or message content.
 
 Every 5 minutes, each Signal host sends OpenPanel one event with the number of TURN relay allocations
@@ -113,19 +160,89 @@ in those 5 minutes, by HTTP status, and the average time it waited for a host. I
 address, session, route, or message content.
 
 The account service also records a return from Checkout without payment and later payment
-recovery. Verified paid invoices produce a revenue event in USD, with the original amount,
+recovery. Verified paid invoices for servers, licenses and GoAhead credits produce a revenue event in USD, with the original amount,
 currency, and dated exchange rate. Refunds and disputes produce an event with the same USD amount,
 currency, and dated exchange rate. Daily totals contain recurring revenue, overdue recurring
 revenue, paid accounts, paid servers, scheduled cancellations, and license recurring revenue,
 accounts and users. These totals have no account ID.
 The service stores payment facts and a delivery ledger in D1 to prevent duplicate revenue events.
-It does not send Stripe identifiers, server identifiers, or Checkout return tokens to OpenPanel.
+It does not send server identifiers or Checkout return tokens to OpenPanel. It sends Stripe
+identifiers only in the payment history event: for each payment, failed payment, refund, dispute and
+plan change, and once for each plan and license, this event has your account ID, the Stripe
+subscription ID, the Stripe invoice, refund or dispute ID, the plan or the number of license users,
+the billing period, the currency, the amount and its USD amount, the subscription status, the end of
+the paid period, whether the renewal is cancelled, and the reason that a payment failed or a plan
+ended. It has no email, name, card data or server ID.
 An account deletion clears its profile reference and stops pending account event delivery.
+You can delete your account in Settings > Profile when it pays for no plan, license or hosted server
+and owns no server that has other members. The deletion happens 30 days later, and you can cancel it
+until then. Then the account service deletes your name, picture, chat color, sign-ins, server
+memberships and the servers that you own, and replaces your email with a placeholder. It keeps an
+empty account record with its ID, and your billing records and invoices, because the law requires
+them. Data on your computers and servers stays there.
+Once a day, the account service sends OpenPanel the number of accounts that were active on the
+day before, with no account ID. It counts each account once, on all its computers, phones and
+servers. It does not count an account whose analytics answer is off, an account whose computer has
+analytics off, or a member who has not turned analytics on.
+Once a day, a server (a hosted server, a computer in server mode, or a server that you run) sends the
+account service two counts for each closed day: the number of AI tasks that started on it, and the
+number of different members who used it. It also counts, for each kind of app (phone, web, desktop,
+watch, Chrome extension, or other), the members who used it from that app and the messages they sent
+from it. Each app tells the server only its kind, with no device or install ID. The server sends the
+counts with the session of the signed-in owner.
+A plain desktop app does not send them. The account service checks that the account owns the server
+and sends OpenPanel one event under the owner's account ID, with the day, the counts and whether
+the server is hosted or run by the owner. It does not store the counts and sends no server ID, member
+ID or member account. It does not send the event when the owner's analytics answer is off. The server
+keeps the counts of the last 14 days on its disk until they are sent.
 The account service also sends an event when it makes a new account (with the app used to sign in)
 and when it saves the first website visit of an account. A payment event and a revenue event include
 that first visit when the account has one.
 
+## Google Meet
+
+In an agent’s main chat, a Google Meet link by itself starts a guest join request.
+You can also send `/meet` before the link or a short join request in English or Polish before or after it.
+On a joined server, only the owner and administrators can start a call.
+The host opens a private tab without your Google sign-in. Google receives the meeting code, the agent’s display name, and a video of the agent’s avatar.
+Participants can see this name and picture. The picture includes a custom avatar if you set one.
+Other messages with meeting links can go to the chat model. Older hosts without Meet support can also send the invitation to the model.
+The avatar stays in place. Its ring brightens with speech and shows when the agent prepares a reply.
+GoAhead does not use a physical camera or microphone. It keeps incoming audio in memory for transcription.
+By default, Parakeet transcribes speech on the host. The host user, server owner or an administrator can select a different model for new calls or for one live call.
+If they select Groq, ElevenLabs or a configured voice server, GoAhead sends speech segments to that provider for transcription.
+A change during a call applies to new audio. Earlier segments can still go to the previous provider.
+If the selected model fails, GoAhead tries local Parakeet. It does not send audio to another cloud provider.
+The Meet setting is separate from dictation. GoAhead uses the audio indicators on participant tiles to estimate who spoke.
+The transcript, speaker names and agent replies stay in the agent chat. The usual chat access and history rules apply.
+GoAhead reads names and messages visible in Meet chat. It keeps this chat history in memory during the call.
+Participants can say “GoAhead” or the agent’s name before a question. They can also start a Meet message with `@GoAhead` or `@` and the agent’s name.
+While a request is open, GoAhead can use a correction, addition or cancellation from the same display name.
+For 30 seconds after a request or change, this can include speech or chat without the agent’s name.
+GoAhead estimates who spoke. A display name does not prove a participant’s identity.
+GoAhead sends the request and context from this meeting to the agent’s model provider.
+The context can include the transcript, names, shared Meet messages and the agent’s earlier replies. For long meetings, GoAhead selects excerpts.
+GoAhead saves direct requests, changes to those requests, research results, replies and files in the meeting thread.
+At the end of a call with speech or chat, GoAhead sends meeting context to the selected model for a summary, even if nobody asked a question.
+The summary stays in the GoAhead thread. It can include information from Meet chat. GoAhead does not post it in Meet.
+When you send a message in that thread, GoAhead can send the linked transcript and the agent’s earlier replies to the model.
+After you clear the main chat context, GoAhead excludes earlier lines from this transcript lookup. The saved thread and its summary stay available.
+The normal GoAhead chat access rules apply. The meeting session cannot read other GoAhead chats or browse files on the host.
+For public research, GoAhead sends search terms from the current request, including changes, to the Codex web search service.
+A change or cancellation cannot recall data already sent to a provider or to Meet.
+The meeting model receives the results. Participants can see progress, replies and new file names in Meet chat.
+The meeting agent saves generated files in the GoAhead thread. It does not publish those files or send their contents to Meet chat.
+Select Leave or send `/meet leave` to stop. GoAhead also leaves if Meet shows the agent alone for 10 seconds.
+The local user and server administrators can reconnect from a transcript. GoAhead uses the saved invitation to make a new guest request.
+The previous transcript stays in the chat. A live reconnect keeps the discussion and queued requests in memory.
+GoAhead waits for you to select **Retry** before it continues an interrupted request.
+A reconnect after a call ends or GoAhead restarts starts a new reply history.
+
 ## AI conversation context
+
+To check whether an agent finished a request, GoAhead can send the agent's model provider
+the request, recent chat context, work steps, replies and up to 32,000 characters from the
+agent's current instruction file. GoAhead masks known secrets before it sends the file text.
 
 When a provider session is replaced, GoAhead sends a bounded excerpt of the current conversation
 to the selected provider. The agent can request older messages from that same conversation through
@@ -153,9 +270,91 @@ history. The server does not store the location or the typed place in the SQLite
 keeps only that the location was shared or not. The agent's reply, which can name the place, is stored
 like any other message. The phone does not store the location, follow it in the background, or send it
 to the account service or analytics.
+When a request needs the user's Apple Health data, an agent can ask to read it or to save entries in
+it with a card in the chat. Nothing is read or saved until a person answers the card, on the iPhone
+app. An agent cannot ask in a channel or an external chat. The card shows the requested types and
+dates, or each entry with its value and time, and the server stores this request with the card.
+**Share once** asks iOS for read access to the requested types only (the Apple Health permission
+sheet), reads them on the phone, and sends the server the result: a sum, or the average, minimum and
+maximum, for each day, week or month; the latest value of a body or heart measure with its time; the
+minutes asleep, in bed, awake and in each sleep stage for each night; and up to 30 workouts with their
+type, start time, minutes, energy and distance. It sends no single sample, no source, device or
+metadata, and no clinical record. **Save once** asks iOS for write access to the entry types and saves
+the entries in Apple Health on that phone; the server gets only whether each entry was saved. **Always
+allow** does the same and saves on that phone that the agent may read, or save, without a tap while
+the app is in use and the chat is open, when this person's own message started the request, until the
+person taps **Ask every time**. Automatic answers never open the Apple Health permission sheet.
+Sign-out, session expiry and server removal delete these choices. The server gives the answer to the
+agent's provider as the result of the agent's request, so the provider gets the health values and can
+keep them in its session history. The server does not store the read values or a typed answer in the
+SQLite database: the card keeps only that the data was shared or saved. The agent's reply, which can
+name the values, is stored like any other message. The phone does not keep a copy of the values, read
+Apple Health in the background, or send health data to the account service or analytics. GoAhead can
+only read the types that the person allowed in the Apple Health permission sheet, and iOS does not
+tell GoAhead which read types the person turned off.
+A page in the GoAhead browser can ask for the location. The browser asks the person first, and a page
+gets nothing until the person selects **Allow**. On the computer that runs the browser, Allow lets the
+page read the location of that computer. On a joined server, Allow reads the location of the member's
+own device (latitude, longitude and accuracy) one time and sends it to the server, which gives it to
+that tab only. The page can then send it to its site, as in any browser. The answer holds while the
+tab stays on the same site. **Allow always** holds for that site in all agent tabs until GoAhead or the
+server restarts. On a joined server, it holds only in the tabs of the same agent, and the server keeps the
+location that the member sent in memory for that time and gives it to the site again in those tabs. GoAhead does not store the location or the answer in the SQLite database,
+and does not send it to the account service or analytics.
+An owner or admin can write About me and Rules for every agent in Server settings. The server keeps
+them in a file on that computer. While Custom behavior is on, it sends them, with known secrets
+masked, to the provider of each agent on that server as part of the agent instructions. The agents use them in the
+chats of every member of that server, so a member can learn About me through an agent. They are not sent to the account service or
+analytics. An instance transfer copies them to the new server.
 Channel history keeps its existing membership and task checks. Messaging history stays within its
 current link. The full conversation stays in local SQLite storage. No history text is sent to the
 account service or analytics by these tools.
+
+## Incoming MCP connections
+
+The [GoAhead MCP server](docs/openbot-mcp.md) is off by default. The owner or an admin selects the agents,
+actions and resources that each app or peer can use. The agents can be any agents that are not hidden,
+also agents with Full access, Computer Use or added folders. Such an agent can act on this computer
+for the app as it does for you. The listener runs on loopback. If you
+configure [remote access](docs/openbot-mcp-remote.md), the HTTPS proxy can see requests,
+credentials, responses and files. Only use a proxy that you trust. When you accept an invitation,
+the host contacts the address in the link and saves a disabled MCP connection with a bearer token.
+
+The receiving host saves private token and grant files in your GoAhead profile. Apps running as
+your OS user can read them. It keeps up to 200 activity entries with time, client name, action
+and outcome. It keeps request hashes and task receipts to prevent duplicate work. The host sends the API
+key to the owner or admin who creates a connection. Settings can copy the key to
+the clipboard. Anyone who has the key can use its permissions immediately, including
+changes to data. API keys and peer credentials stay valid until the owner or an admin revokes them.
+Later requests for the connection list do not return the key.
+
+The host stores messages and attachments as it does for other agent tasks. The agent's provider
+processes the input. Depending on the grant, an app can get replies, files, chat messages,
+memories, channel history, records, agent settings and member information. It can keep or forward
+what it gets. A grant with delegation can also send work to another host. GoAhead masks known
+secrets in text responses. Only share files that you have checked. A file can contain private
+information that text filters cannot detect.
+
+The MCP listener does not send task content to the account service. Actions use the same services
+as the corresponding GoAhead features, including external providers and the account directory.
+Revocation blocks subsequent calls and queued task starts. It cannot recall data already sent,
+stop active work or undo changes or schedules that the client made.
+
+### Server links
+
+The owner or an admin can link two servers of the same account in Server Settings → MCP access. Each linked
+server gets a grant for the other server, for all of its agents that are not hidden, also agents with
+Full access or Computer Use and agents added later, and for all MCP actions except delegation. Each
+server also saves an MCP connection to the other server for its own agents. A linked server can read
+and change what that grant allows: tasks, files, chats, memories, channels, records, agent settings
+and member information.
+
+To call a linked server, the calling server asks the account service for a short-lived ticket. It
+sends its host ID, its host credential and the ID of the other server. The account service checks
+that one account owns both servers and returns the ticket and the other server's public key. It does
+not get or store the calls. The servers connect through Signal with WebRTC, as other Team API
+clients do, and encrypt the calls end to end. Signal sees the same connection metadata as for
+other connections. Unlinking removes the grants and connections on both servers that are online.
 
 ## Local scripts
 
@@ -167,6 +366,22 @@ completed in GoAhead. GoAhead does not send these API responses to the account s
 A script can send the data elsewhere under its own configuration.
 
 ## Agent and host usage
+
+For the commercial license reminder, the desktop and web apps ask each server you open for
+the number of messages you sent to agents and the date of the first message. The server
+identifies you from your session. The response contains no message text. The app keeps the
+counts, server IDs and first date in local storage for your account. The app waits at least
+14 days after your first message. It uses your email domain on the device to set the minimum
+message count. The app does not send the counts, server IDs or first date to the account service.
+
+Before it shows the reminder, the app asks the account service to set a flag for your account.
+Only the first device that sets the flag can show the reminder. The app then replaces the local
+counts, server IDs and first date with a flag. The account service clears its flag when it
+deletes your account.
+
+Earlier versions saved the flag only on the device that showed the reminder. When you open a
+workspace on that device after the update, the app copies the flag to your account. Until
+then, another device can show the reminder.
 
 The Usage view stores numeric token counts, activity counts, provider and model identifiers,
 internal session and turn identifiers, timestamps, and cost estimates in the host's local SQLite
@@ -205,19 +420,22 @@ It also records the topic and result of a contact form send, and whether a retur
 completed or was cancelled, for a plan, a license or the billing portal. The contact form message,
 name and email are not sent to analytics.
 The production desktop app records application, sign-in, onboarding, agent, message, turn, prompt,
-approval, queue, routine, workflow, team, browser, search, Remote Desktop, update, marketplace, memory,
+approval, queue, routine, workflow, team, server opening time, browser, search, Remote Desktop, update, marketplace, memory,
 provider, voice transcription, voice conversation, spoken reply, voice model download, spoken reply setting,
 reaction, Hosted Site, hosted server offer, hosted server plans, plan and member limits, license,
 contact sales, provider usage limit, agent template, phone connection, connector, Computer Use
 permission, help link, channel, server export and import, Usage view, and confirmed
 application-version-change actions. Plans and license events send the plan, billing interval,
 currency, where the plans were opened, and whether a license user count went up or down; they do
-not send a price, a payment detail or a Stripe ID. Connector events name only the connector type,
+not send a price, a payment detail or a Stripe ID. The app records when it shows the license
+reminder, how you close it, and whether you open or close the purchase dialog, select checkout
+or contact sales from the reminder. These events contain no message counts, message dates or email
+domains. Connector events name only the connector type,
 such as Slack; channel events send no channel name. Message events can send the kinds of the
 attached files (image, document, spreadsheet, ZIP or other), never their names or types. For each
 webhook request that reaches the computer, the app records the kind of owner (agent, channel or
-workflow), the result, the HTTP status, the body size and the times, at most 60 each minute; it
-never sends the URL, a route or delivery ID, the secret, the event type or the body. Event properties are limited to metadata such as counts, result states, timing, provider,
+workflow), the request format (GoAhead, Standard Webhooks or URL token), the result, the HTTP status, the body size and the times, at most 60 each minute; it
+never sends the URL, a route or delivery ID, the secret, the URL token, the event type or the body. Event properties are limited to metadata such as counts, result states, timing, provider,
 model, reasoning effort, application version, operating system, and coarse failure codes. Voice events
 send only lengths, times, counts, the chosen voice (for example `F1`), whether the server is local or
 remote, and whether speech recognition runs on the computer or in the cloud. They never send what
@@ -229,7 +447,7 @@ account** setting in account settings is off, these events and the error reports
 carry only the random install ID that "Install ID" describes, and no name, email or account. When the
 setting is on, they are linked to your account.
 
-The configured production mobile app records app opens and foreground returns, sign-in QR pairing
+The configured production mobile app records app opens and foreground returns, how long a cold start took until the first screen shows, sign-in QR pairing
 and camera-permission outcomes, host connection attempts and losses, conversation-load outcomes,
 message and prompt-answer submissions, attachment operations, agent/routine/memory actions,
 server selection/join/leave, search result counts, pin/unpin, hide/unhide, Usage views and sign-out.
@@ -239,15 +457,32 @@ Live Activity starts and ends, voice conversation and spoken turn outcomes, agen
 installs, and Marketplace installs (agent, skill or app, and the result; no listing name).
 
 The mobile Marketplace reads the public catalog and the plugin app icons from the account service,
-without account credentials. The phone sends no request to a plugin vendor until the user connects
+without account credentials. The desktop app, the web client and each GoAhead host also read the
+public plugin catalog (`/v1/plugins/catalog`) from the account service without account credentials:
+the Marketplace when it opens, and a host at start and then every 30 minutes. The request carries no
+user data. The phone sends no request to a plugin vendor until the user connects
 that vendor's app. A key the user types, or the grant of a browser sign-in, goes only to the user's
-own host over the encrypted Team channel.
+own host over the encrypted Team channel. The desktop and web Marketplace also read the plugin app
+icons from the account service, so a computer sends no request to a plugin vendor to show an icon.
 Mobile properties include app version/build, iOS or Android, result, timing, bounded connection stage,
-connection step times, the kind of connection path (direct or relayed, and UDP, TCP or TLS), whether
+connection step times, the time from the app start to the first connection attempt, the time a
+server takes to show after the user picks it, the connection path (direct, TURN or WebSocket), the transport of a WebRTC path, the stage where a connection failed, whether
 the phone uses a VPN or a proxy app (never its name or an address), counts, coarse attachment size buckets, and provider/model/reasoning metadata where available.
 Mobile does not read the Android install referrer from Google Play. It never sends scanned QR values,
 install-referrer URLs or route identifiers. It does not
 emit host lifecycle events again. Agent/host token and cost reports remain separate local data.
+
+The production Chrome extension records its install and update, side panel opens, sign-in and
+sign-out results, message sends from the side panel (to a chat, a thread or a channel), dictation
+results and lengths, the agents, channels and folders made in it, answers to agent questions, the
+steps of X replies (queued, sent, retried, dropped, notification opened), and shared-tab events
+(a site removed, and the kind of each question and your answer). It labels them
+as extension. It never sends message text, post text, X handles, addresses, sites, tab titles, or
+names. Its **Link analytics to my account** switch (server menu > **Settings**) works as on the web: on, events
+carry your account ID; off, only a random install ID kept in the extension's storage. When your account
+says off, for example after you turn it off on another device, the extension is off too. Else your
+choice in the extension wins; with no choice by your account, it follows your account's answer, and
+with no answer, the same region default as the web app. Development builds of the extension send no analytics.
 
 Analytics events do not contain message or direct-message text, prompts, replies, generated content,
 search queries, embedded-browser URLs, paths or page titles, file names, local paths, commands, raw
@@ -268,7 +503,7 @@ platform name (or unknown), and the referring domain when available. A recognize
 takes precedence over the referring domain for platform classification; unrecognized tags are not
 sent. Attribution excludes referrer paths, query parameters, fragments, credentials, ports, and
 campaign URLs other than the allowlisted tags described above. Website page and article events carry
-the path of a news article, guide or comparison published on openbot.run, together with the collection name, the
+the path of a news article, guide or comparison published on goahead.multicodegenius.com, together with the collection name, the
 reading position reached (start, half, or end), and the section of the page a link was clicked in.
 That path is a published article address and nothing else: it is matched against the site's own list
 of articles, so no other part of a visited URL can be reported through it. Reading position is taken
@@ -286,25 +521,37 @@ for that Checkout page. It is not sent to analytics. When you open an invite lin
 address with `?ref=CODE`), the website saves the code and the time in its `localStorage` for 30 days.
 When you sign in on the web, the web client sends the code to the account service and removes it from
 `localStorage`. On the desktop, on the web and on the phone, you can also type an invite link or code
-on the sign-in screen; the app sends only the code. The account service uses a code only for a new account. It is not sent to analytics. The invite page shows the first name from the profile of the account that made the link to anyone who opens the link. It shows no other name, picture or email. When you choose a language on the website, it saves
+on the sign-in screen; the app sends only the code. The account service uses a code only for a new account. It is not sent to analytics. An email link (an goahead.multicodegenius.com address with `?email=…&emailAccount=…&emailMessage=…`, made by "Copy link" or by an agent) has the ID of the GoAhead server, the ID of the mailbox and the Message-ID of the email, which often has the domain of the sender. It has no subject, sender name or text. When you open the link in a browser, the browser sends the address to goahead.multicodegenius.com, which only gives the web client page and does not store or log it. The web client removes the values from the address and sends the Message-ID only to the GoAhead server, which finds the email. The invite page shows the first name from the profile of the account that made the link to anyone who opens the link. It shows no other name, picture or email. When you choose a language on the website, it saves
 the language code, and nothing else, in the `openbot_lang` cookie for one year, so that the next
 pages open in that language. The browser sends this cookie only to goahead.multicodegenius.com. OpenPanel can also derive
 session, device, browser, operating-system, network, and approximate geographic metadata from a
-request. The analytics service runs on GoAhead's self-hosted infrastructure and receives events
-through `analytics.openbot.run`.
-Desktop and web installs from before the first-run analytics box keep analytics on. On a new desktop
-install, and at web sign-in with no saved choice, the **Help make GoAhead better** box starts ticked
-only when both the region (of the system on desktop, of the browser language on web) and the time
-zone are in the United States and its territories, Mexico, Australia, New Zealand or Japan. The
-check runs on the device and sends nothing. Everywhere else, and when the region is unknown, the box starts
-clear, and only the anonymous events that "Install ID" describes go until the user ticks it. Desktop users can turn it off
+request. Product analytics is off in this GoAhead build
+(`PRODUCT_IDENTITY.analytics`), so the app and the website send none of these events. This section describes
+what the code can send if a GoAhead release turns it on.
+Desktop installs from before the first-run analytics box keep analytics on, and a browser keeps a choice
+that it saved before. On a new desktop
+install, on a new phone install, in the Chrome extension, and at web sign-in, with no saved choice and no
+answer from the account, the default comes from the region. In the European Economic Area, the United
+Kingdom, Switzerland, their territories and the European microstates, the **Help make GoAhead better**
+box shows and starts clear, and only the anonymous events that "Install ID" describes go until the user
+ticks it. A device is in that group when its region (of the system on desktop, of the browser language on
+web and in the extension, of the phone on mobile) is one of these countries, or its time zone is any
+`Europe/` time zone or a time zone of these countries and territories. When the region and the time zone are both unknown or not tied to a place (such as `UTC`), the
+device is not in that group. Everywhere else, the box does not show at setup or at web sign-in, and linking analytics to the account is
+on by default. The check runs on the device and sends nothing. Desktop users can turn it off
 under **Settings → General → Permissions → Link analytics to my account**. The preference is stored
 locally and applies to UI analytics and to lifecycle analytics emitted by the local host: when it is
 off, both send only the anonymous events that "Install ID" describes. Website analytics does not use the desktop preference.
 Mobile has its own phone-wide **Settings → Privacy → Link analytics to my account** preference,
-independent of desktop and host collection. It defaults to enabled in a
-configured production build, is read before collection starts, and remains disabled if the stored
-preference cannot be read.
+independent of desktop and host collection. With no saved choice, it uses the region default above. It is
+read before collection starts, and remains disabled if the stored preference cannot be read.
+A server (a hosted server or server mode) shows no box and starts with analytics off. To give it the region default of its owner, the desktop app, the
+web client and the phone app send the device time zone to the account service once per start, after
+sign-in. The account service uses it and the country of the request (from Cloudflare) to store one on
+or off value with the account, with the same rule as above. It does not store the country, the time
+zone or the address. A server signed in to the account follows the owner's answer, or, with no
+answer, this value. When the region is not known, nothing is stored and the server stays off. Closing
+the account deletes the value.
 When the user signs in, the account service keeps their latest analytics answer: on, off, or no
 answer yet. A box that the user ticks or clears, and a Settings switch that the user changes on
 desktop, web or mobile, sends the answer (one true or false value) and the age of the choice in
@@ -316,7 +563,7 @@ the device was offline or signed out goes to the account at the next sign-in, st
 refresh; the account keeps it only if it has no newer answer from another device. Disabling it
 drops pending mobile events; it does not remove previously received events or retract an in-flight
 request. There is no persistent offline analytics queue.
-When a user turns product analytics off on desktop, web or mobile, the app first sends one event
+When a user turns product analytics off on desktop, web, mobile or the Chrome extension, the app first sends one event
 that says analytics was turned off, with the account. After that, events go with the install ID only.
 Turning it on again sends no separate event.
 Development and preview mobile builds do not collect product analytics. Mobile sign-in uses the
@@ -361,13 +608,22 @@ The local host also records how the agents are used:
   responsiveness, with the number of minutes that had a delay of 1 second or more, and for the
   longest delay whether it came in the first minutes after the start or a wake from sleep, in the
   first hour or later, and whether an agent turn ran; agent database statement times and counts;
+  the times and counts of database commits on the main process;
   counts of processes that stopped unexpectedly, by reason and by process type (such as GPU,
   database, voice or network); the number of tasks over 200 ms in the app windows, and how long the
   windows waited before they handled a key press or a click (the windows count these and send no
   key, target or position); and the computer's memory and processor class, architecture, and whether
-  it is a server. Memory is rounded to 50 MB. Process IDs, program names, command lines and paths
-  are not sent. A day that ends while analytics is off is sent with the install ID, and is not sent
-when there is no install ID.
+  it is a server. The summary includes the 95th percentile and the largest sample of the used
+  JavaScript heap in the main process. The report excludes heap contents. Memory is rounded to 50 MB.
+  Process IDs, program names, command lines and paths are not sent. A day that ends while analytics
+  is off is sent with the install ID, and is not sent when there is no install ID.
+- **Slow windows.** When an app window reports 2 or more tasks over 200 ms in a minute, the host
+  records a CPU profile of that window until its next report, in memory. If that report also has a
+  task over 200 ms, the host sends the five functions of GoAhead's window code that used the most
+  time, with their callers: function names and places in GoAhead's own script files (file name, line
+  and column), the number of long tasks, whether it was the main window, and whether this computer
+  is a server. It holds no URL, directory, argument, value or text of the user. At most one profile
+  starts in 30 minutes, and at most one is sent in 6 hours.
 - **Startup time.** Once per start, the host sends how long the start took, rounded: until the
   window could show, until the services were ready, and until the workspace loaded; the name of the
   slowest startup step from a fixed list, and how long each step of that list took; and whether it was the first start since the computer
@@ -380,14 +636,21 @@ when there is no install ID.
   attempt that fails after a connection also sends the last step that finished. It also sends the short
   name of the GoAhead Signal machine that the connection used, as the connection ticket names it. The server ID, address, session, ticket and keys are not sent.
 - **Turn times.** When a turn completes, the host sends how long the message waited in the queue, how
-  long the provider took to start the turn and, when it had to start, its process, and how long until
-  the first output. These are times only; the messages are not sent.
+  long the provider took to start the turn and, when it had to start, its process, how long until
+  the first output, and how the provider session was ready for the turn (open, reopened, resumed or
+  new, with the reason). These are times and states only; the messages are not sent.
 - **Token counts.** When a turn completes, the host sends the token counts that the provider
   reported for that turn: uncached input, cached input, cache write, output, and their total. These
   come from the same records as the Usage view. When the provider reported no usage, the host sends
   that the usage is unknown, not a count of 0. A count that the provider did not report is not sent.
   The host also sends the same counts for each provider and model that the turn used, with that
   provider and model name. The turn's messages and the provider's raw response are not sent.
+- **Context size and compaction.** When a turn completes, the host sends the size of the agent's
+  context at the end of the turn, the model's context window, and whether the context was compacted
+  during the turn. When a compaction of an agent's context ends, the host sends what started it (the
+  size limit, the provider, the user, or an idle chat before its prompt cache expires), whether it
+  worked, the context sizes before and after, and how long it took. The chat text and the summary are
+  not sent.
 - **Agent source.** Turn events say whether the agent came from a curated listing, a community
   listing, or neither, and name only a curated listing. Marketplace events name only a curated
   skill, agent or catalog plugin.
@@ -423,7 +686,22 @@ network and the browser, on the day that you turn analytics off, OpenPanel can s
 with your account and the first events with the install ID in one session. The install ID is used
 only while analytics is off: with analytics on, events of a signed-out user carry no ID.
 
+The desktop app also has a switch that turns off all telemetry. To show it, hold Option (Alt on
+Windows and Linux) and click **Link analytics to my account** in Settings > General. When you turn
+the switch on, the local host sends one last event, `system_telemetry_disabled`, with your account ID
+when analytics is linked, or else with the install ID. After it, the desktop app, the local host and
+the other servers that the app runs on this computer send no product events and no error reports,
+with or without an account, and GoAhead deletes their install ID files. The **Link analytics to my account** setting
+does not change, but it has no effect while the switch is on. When you turn the switch off again,
+GoAhead makes a new install ID. The switch applies only to this computer: the browser app, the
+mobile app and joined servers do not use it.
+
 ## Data stored by the central account service
+
+When you change Proactivity or its topics, the account service stores the current topics,
+whether checks and alerts are on, your alert hours, your time zone and the revision number.
+It sends a profile change notice to your devices. The notice has no settings or chat text.
+The service does not receive your list, drafts, priorities, source messages or agent selections.
 
 The account service runs on Cloudflare Workers. It uses Cloudflare D1 for structured records and
 Cloudflare R2 for files: account avatars, host logos, published hosted site files, marketplace skill
@@ -447,6 +725,13 @@ The service stores:
   the desktop app is signed in, so the owner's phones and other computers can connect to it. Deleting
   that server removes its record;
 - remote memberships and invitations with roles, states, hashed invitation tokens, and lifecycle times;
+- for each day until its total is sent, the accounts that were active: the account ID and the day. A
+  host with analytics on sends the owner's account when a turn starts there, and the account of each
+  member who uses it; a host with analytics off sends nothing. The service keeps the owner's row unless
+  the owner's analytics answer is off, and a member's row only when the member's own analytics answer
+  is on. Turning analytics off deletes the account's rows. It deletes the rows of a day when analytics
+  accepts the daily total, usually in the first hour of the next day, and after 7 days in all cases.
+  Deleting an account removes its rows;
 - logical remote session records with the account, host, originating account-session hash, start,
   end, and expiration times;
 - the current account avatar file and its content type when the user uploads an avatar.
@@ -482,21 +767,34 @@ The service stores:
   without the ID of the deleted account. For each image or video that GoAhead credits pay for, the
   service keeps a hold record: the job ID, the account or server that pays, the account that started
   it, the model, the credits held and charged, the result (completed, failed, canceled, refused or
-  expired), the media generation processor and its job ID, and the times. It keeps no prompt, picture
-  or result file. Deleting the account removes the hold records of its own balance. For the free
+  expired), whether welcome credits paid for it, the media generation processor and its job ID, and
+  the times. It keeps no prompt, picture or result file. Deleting the account removes the hold records of its own balance.
+  When a server pays credits for Gmail, Google Calendar and Google Drive calls through the GoAhead
+  Google sign-in app, the server sends only the month and a random request ID. The service keeps a
+  hold record of the model `google-apps` with the server, the month, that ID, the credits and the
+  times. The calls, the app of each call and the Google account stay on the server. For the free
   monthly credits of a paid license, it keeps a grant record: the license, the account or server that
   has them, the credits given and left, and the start and end times. Deleting the account removes the
-  grant records of its own balance.
+  grant records of its own balance. The 10 welcome credits of each account have a grant record of the
+  same kind, without a license.
+  For credit codes, it keeps the SHA-256 hash of each code, never the code itself, with the credits,
+  the number of uses, the end date, and a campaign name and a note from GoAhead. For each redemption it
+  keeps the code, the account, the server that got the credits (when one is selected), the grant and
+  the time, and a grant record as for free monthly credits. To stop guessing and abuse, it counts the
+  tries and the wrong codes of each account and of each network address (an IPv6 address to its /64
+  network) in the current hour. With each count it keeps only a SHA-256 hash of the account ID or the
+  network address, never the address, and it deletes the counts when the hour ends. Deleting the
+  account removes its redemptions.
   Settings > Billing shows an account the ledger entries and holds of its own balance and of the
   servers where it is a member. The owner and the admins of a server see all of the server's entries,
   with the names of the accounts that acted. Other members see only the entries that they made. No
   email address is shown.
   The service also keeps a credit audit record for each credit change and each failed credit action:
   checkouts that open or expire, purchases, moves, reversals, free credits, holds, starts, charges and
-  releases, and refused checkouts, moves and generations. A record has the action, the result and the
+  releases, redemptions, and refused checkouts, moves, redemptions and generations. A record has the action, the result and the
   error code, the account or server, the account that acted, the credits, the model, the job, Checkout
   Session or Stripe object ID, and for a generation that the processor refused, the HTTP status and error
-  code of the processor. It keeps no prompt, picture, result file, card data or email address. The
+  code of the processor. It keeps no prompt, picture, result file, credit code, card data or email address. The
   service deletes a record after 400 days. Deleting the account removes the records of its own balance,
   and removes the account from the records of a server.
 - for the EU VAT limit: for each paid invoice of a consumer in an EU country other than Poland, the
@@ -543,18 +841,28 @@ with it while the Keychain cannot encrypt. Secrets that the Keychain keeps stay 
 Keychain works again, it keeps the new secrets. Delete the file only when no secret uses it; a
 secret that it encrypted then cannot be read, and you must sign in again or save it again.
 
-The desktop app also keeps, for each joined server, the ID of its logical remote session and the
-Signal address, so that the next start asks only for a new ticket. The file
-(`openbot-remote-sessions-v1.bin`) is encrypted with the same storage protection and is not written
-when that protection is unavailable. It names only the account that signed in. A session ID gives no
-access without that account's session token. The app removes the file at sign-out or when another
-account signs in, when it starts with no account signed in, and forgets a server's session when it
-disconnects from the server or removes it. When the app quits, the session stays open in the account
-service for the next start; signing out or disconnecting the device's sign-in ends it, as before.
-Settings → General → Fast connection to servers turns this off. Off, the app removes the file at
-once, keeps nothing on disk, and ends each session when it quits. Turned on during a run, it keeps the
-sessions that are open at that time. The setting is on by default and is stored
-in `openbot-remote-session-reuse-preference-v1.json`.
+On Windows, that protection is the Windows data protection of your user account (DPAPI). When it is
+not available when GoAhead starts, GoAhead makes the same random key in
+`%APPDATA%\GoAhead\secret-storage.key` and encrypts new secrets with it while the Windows protection
+is not available. Only the access rights of your user folder protect that file. The same rules as on
+macOS apply when the Windows protection works again and when you delete the file.
+
+By default, the desktop app can reconnect to a joined server after you quit GoAhead. The account
+service keeps the logical session open. At the next start the app requests a new ticket. It saves
+the session ID and Signal address for each joined server in `openbot-remote-sessions-v1.bin`.
+This file belongs to the signed-in account. The app encrypts it with the storage protection
+described above. If that protection is unavailable, the app does not write the file. Access also
+requires the session token of the same account.
+
+The app deletes the file when you sign out, sign in with a different account or start GoAhead
+without a signed-in account. If you disconnect from a server or remove it, the app removes
+the saved session for that server. Signing out or revoking the device sign-in ends the session
+at the account service.
+
+To disable reuse, turn off **Settings → General → Fast connection to servers**. The app
+immediately deletes the file, stops saving sessions to disk and ends each session when you
+quit. If you turn the setting on again, the app saves the sessions that are open at that time.
+The app stores this setting in `openbot-remote-session-reuse-preference-v1.json`.
 
 The desktop app and the web client keep a copy of the agent and channel pictures that they loaded
 from a joined server, so that the agent pictures show while the server is offline, for example during its
@@ -568,9 +876,21 @@ the avatar without an account session.
 
 ## Hosted servers
 
+When you select **Customize server**, your device checks the connection time to eight locations.
+The desktop app sends HTTP header requests to Leaseweb test servers. The website and web app
+use HTTPS requests to regional endpoints at Leaseweb and Vultr. These services see your IP address.
+GoAhead sends no cookies, account details or chats with the checks. The results stay on your device.
+The app does not ask for your GPS location.
+
+When you select **Continue to Stripe**, GoAhead sends the selected location, server size,
+storage, currency and monthly price to Stripe. GoAhead stores the configuration with your
+server order. It does not send the latency results. For a custom order, the GoAhead team prepares
+a Leaseweb server in the selected location after payment.
+
 Each account can buy hosted servers. A hosted server is a Linux
-GoAhead computer. It runs on a virtual server that GoAhead rents from
-[Leaseweb](https://www.leaseweb.com) when one is free at the purchase (see below), and otherwise in a
+GoAhead computer. For a standard order, GoAhead rents a virtual server from
+[Leaseweb](https://www.leaseweb.com) or [Contabo](https://contabo.com) when one is free at the purchase
+(see below), and otherwise in a
 [boat](https://boat.dev) sandbox in the EU (Germany, Finland or
 France). The sandbox holds the server's workspaces, conversations, attachments, browser data and
 team data, the same as your own computer would. The server stops 15 to 30 minutes after its last use and
@@ -604,10 +924,13 @@ boat dashboard: `openbot-`, the plan, your account email with each other charact
 first 8 characters of the server ID, such as `openbot-starter-ada-example-com-1a2b3c4d`. boat keeps
 the name with the sandbox.
 
-A new hosted server of each plan starts on a virtual server that GoAhead rents from
-[Leaseweb](https://www.leaseweb.com) when one is free at the purchase. For a purchase in euros or
-złotys, it is in Amsterdam, the Netherlands. For a purchase in US dollars or Brazilian reais, it is
-near Washington, D.C., in the United States, or in Amsterdam when none is free there. When no
+For a standard order, a new hosted server starts on a virtual server that GoAhead rents from
+[Leaseweb](https://www.leaseweb.com) or [Contabo](https://contabo.com) when one is free at the purchase.
+For a purchase in euros or złotys, it is a Leaseweb server in Amsterdam, the Netherlands, or, when none
+is free in Amsterdam, a Leaseweb server in Frankfurt, Germany, or a Contabo server in its EU region
+(Germany). For a purchase in US dollars or Brazilian reais, it is a Leaseweb server near Washington,
+D.C., in the United States, or, when none is free there, a Leaseweb server in Amsterdam or Frankfurt,
+or a Contabo server in its EU region. When no
 virtual server is free, the server starts in a boat sandbox. An operator can also move a
 server from boat to such a virtual server: the operator copies the server's disk over SSH, and
 deletes the copy after the move. The virtual server holds the server's
@@ -616,8 +939,9 @@ all the time, with no stop after the last use. A server that started on the virt
 boat sandbox. For a moved server, boat keeps the old sandbox until the server is
 deleted. A free virtual server asks the account service each 10 seconds whether it has a server; the
 account service stores a hash of the token of that request and the time of the last request, and
-no customer data. The account service stores the Leaseweb server ID with the server. So that an operator can
-find the server in the Leaseweb portal, the operator gives it a reference in Leaseweb: your account
+no customer data. The account service stores the Leaseweb or Contabo server ID with the server. So that an
+operator can find the server in the Leaseweb or Contabo portal, the operator gives it a reference there (in
+Contabo, its display name): your account
 email and the first 8 characters of the server ID, such as `ada@example.com 1a2b3c4d`. When you
 delete the server, when its plan is cancelled with a refund, when a payment of a plan less than 30 days old is disputed, or 14 days after its plan ends with no renewal, the account service deletes the old
 sandbox when the server has one, and within a day an operator reinstalls the virtual server, which erases its disk, and sets
@@ -637,6 +961,14 @@ after 14 days from the end of the plan, after you delete the server or your acco
 plan is cancelled with a refund. Backblaze deletes each archive by itself 16 days after it was
 made. The account service keeps the other values of the archive with the server record.
 
+When the plan of a server on a virtual server changes to a plan that needs a larger virtual server,
+GoAhead moves the server through the same kind of archive, when no one uses it or when you
+select "Move now". The old virtual server stops GoAhead,
+encrypts and sends the archive to Backblaze B2 in the same way, and is then erased. A virtual server of
+the new plan gets the data back from the archive, and the archive is deleted within a day after that.
+The account service keeps the time when you asked for the move and the time when the move started,
+until the move starts and ends.
+
 ## Central data retention
 
 Cloudflare runs a maintenance task once each day. The task removes:
@@ -647,6 +979,8 @@ Cloudflare runs a maintenance task once each day. The task removes:
 - rate-limit records after their 15-minute window ends.
 - company sign-in flows after their 10-minute life ends, and company sign-in codes after they
   expire or are used.
+- extension sign-in requests one day after they expire, and an extension sign-in snooze when its
+  time ends.
 
 These technical records are normally removed within 24 hours after they become inactive. A failed
 maintenance run can keep them until a later successful run. The task logs only aggregate deletion
@@ -677,7 +1011,8 @@ The mobile app keeps a copy of what it shows for each server: the agent list, th
 the sections, the server's capabilities, the latest page (up to 50 messages) of each chat that it
 loaded, the channel list with the latest 50 messages of each channel that it opened, and the last
 values of the drawer (the member count, the usage cost, the next routine runs,
-the thread and workflow counts, and the name and last run of each pinned workflow), up to 4 MB for
+the thread and workflow counts, the name and last run of each pinned workflow, and the Signal
+servers of the server with their last latency and the chosen one), up to 4 MB for
 each server. It also keeps the last server list that the account service gave: for each server its
 ID, name, logo version, public key and the time of its last key change, membership ID, role, member
 limit, and hosted status. So after a start the app connects and shows them at once, while the
@@ -688,6 +1023,15 @@ server list. The key is in the phone's keychain, and it does not leave this devi
 never sent anywhere. The app replaces it with what the server and the account service send, and
 deletes a server's copy when the account no longer has that server. Sign-out and an expired or
 disconnected session delete all copies and the key. Attachments and files are not in the copy.
+
+The mobile app also keeps the chat and Library files that it downloaded (pictures, the smaller
+picture copies that the server makes, videos, audio and other files), so that it does not download
+them again after a start. They are in the phone's system cache (`Library/Caches` on iOS), in the
+app's private storage, not encrypted by the app, not in a device backup, and the system can delete
+them when the phone is low on storage. The app keeps up to 512 MB and deletes the files that it downloaded
+earliest first. It deletes the files of a server when the account no longer has that server,
+and all of them at sign-out and when the session expires or is disconnected. They are never sent
+anywhere.
 
 The mobile app keeps a support log of up to 5,000 events in the phone's system cache: app version,
 system and device model, app state changes, the route name of each screen that opens (such as
@@ -738,18 +1082,8 @@ the Team connection. The server masks secrets and these values again and sends t
 report, as described under [Other network connections](#other-network-connections). It becomes part
 of the public GitHub issue. No report about the phone app is sent without this data.
 
-The mobile app asks an update server for a newer JavaScript bundle each time it starts, and when
-you come back to it, at most one time in 15 minutes. App versions after 1.4.8 ask GoAhead's server
-`updates.openbot.run`, a Cloudflare Worker; version 1.4.8 and earlier versions ask Expo's server
-`u.expo.dev`. The request has the platform, the runtime version of the build, the build channel, the
-ID of the bundle that runs, a random ID that the update client made for this install, the IDs of
-updates that failed on the phone a short time ago and, after a crash at start, the first 1,024
-characters of the error text. It does not have your account, your servers or your content. GoAhead's
-server uses the random ID only to decide if the install is in a part rollout. It does not store or
-log the request, and Cloudflare sees it in transit as for each request to a Worker. The phone then
-downloads the bundle and its files from the same server. Each update is signed, and the app refuses
-a bundle that the certificate in the app does not accept. A development build and Expo Go ask no
-update server.
+The GoAhead phone app gets new versions only from its app store or build. It does not ask an update
+server for JavaScript bundles.
 
 Mobile chat, like desktop and web chat, shows the icon of the linked site beside a web link. To get
 it, the phone requests `/favicon.ico` from the site of the link when it shows the message. The request
@@ -770,7 +1104,8 @@ does not remove the copy: it is sent after you sign in to the same account again
 agent or server that you no longer have stays on the phone, because no chat shows it to cancel;
 removing the app removes it.
 Uploads are limited to 10 MB per file on mobile; successful uploads
-become managed attachments on the host. Camera capture uses an in-chat preview. Photo selection uses the phone's system interface.
+become managed attachments on the host. Camera capture uses an in-chat preview. Document scans are made on the phone: on iPhone with Apple Vision in the in-chat preview, on Android with the
+ML Kit document scanner of Google Play services. Each page becomes a picture attachment. Photo selection uses the phone's system interface.
 Image attachment previews are downloaded from the desktop host through the same encrypted connection.
 Other attachments are downloaded when you choose Open or save. The phone creates a temporary file for
 the system share sheet and removes it when that sheet closes. The app you select can keep its own copy.
@@ -780,7 +1115,7 @@ of each file in its app cache until the chat that you choose has read it, or unt
 share sheet. Nothing is sent until you send the message. On iPhone, the GoAhead share extension can
 send the message itself, without the app. It uses the same encrypted connection to the host and the
 same account service as the app. For this, the app gives the extension its session in a keychain
-item that only the app and the extension can read, and writes the names of your servers and agents,
+item that only the app and the extension can read, and writes the names of your servers, agents and channels,
 the agents' pictures and the servers' public keys to storage that only the app and its extensions share. These stay on
 the phone, and sign-out removes them. The app tells iOS which agents you send messages to, so the
 iOS share sheet can offer those agents first. iOS keeps this on the phone, and sign-out removes it. To find out whether a shared link points to
@@ -788,8 +1123,22 @@ an image, the phone requests the link from its website and reads only the respon
 link is an image, the phone downloads it and attaches it in place of the link. It stops a download
 after 10 MB, and a larger image stays a link.
 
-Mobile dictation and voice conversations listen only after you press the microphone. They use the
-recognizer chosen under **Speech recognition** in **Settings → Voice**:
+If you select GoAhead as your Android digital assistant, the assistant button or gesture opens
+a panel over your current app. GoAhead does not listen for a wake word. You can start a voice
+conversation in the panel. If you turn on **Start voice automatically**, the same button or
+gesture can start the microphone for the agent you selected. Changing that agent turns this
+setting off. Closing the panel ends a voice conversation that you started in the panel.
+
+**Offer a screenshot** is off by default. If you turn it on and allow screen access in Android,
+Android can give GoAhead a screenshot and app data each time you open the panel. Android
+requires app data access for a screenshot. GoAhead ignores the separate app data and does
+not send it to the agent. An unsent screenshot stays in memory until you close the panel
+or remove the preview. If you attach the screenshot and press Send, GoAhead adds it to
+the chat outbox. The same rules as for other chat attachments then apply. Signing out turns
+off **Offer a screenshot**.
+
+Mobile dictation and voice conversations use the recognizer you select under
+**Speech recognition** in **Settings → Voice**:
 
 - Phone recognizer, the default. It is described below.
 - Parakeet v3. When you press Download, the phone downloads the pinned Parakeet TDT 0.6B v3 model
@@ -800,6 +1149,17 @@ recognizer chosen under **Speech recognition** in **Settings → Voice**:
   `huggingface.co`, checks the SHA-256 of each file, and keeps it in the app's storage outside the
   device backup until you remove it. The request carries no user data. The audio and the recognized
   text stay on the phone.
+- Parakeet Ultra, Whisper large-v3 turbo, Zipformer Thai, Lomasub-open and SenseVoice Small. When
+  you press Download, the phone downloads the pinned files of that model from `huggingface.co`
+  (Parakeet Ultra from a community conversion of Moondream's model, Whisper and Lomasub-open with the
+  same files as desktop), checks
+  the SHA-256 of each file, and keeps them in the app's storage outside the device backup until you
+  remove them. The request carries no user data. The audio and the recognized text stay on the phone.
+- Groq Whisper large-v3 turbo, only with your own Groq API key, which the phone tests by listing
+  your Groq models. After each dictation, the phone sends the recorded audio, and the dictation
+  language when you chose one, to `api.groq.com` with the key, and receives the text. Groq handles
+  the audio and the text under its own policy and your Groq plan. The key stays in the phone's
+  keychain (iOS) or encrypted storage (Android) until you remove it. Nothing else is sent.
 - ElevenLabs Scribe, only with your own ElevenLabs API key. For each dictation, the phone asks
   `api.elevenlabs.io` for a single-use token with the key, then streams the microphone audio to
   ElevenLabs with that token, and receives the text. ElevenLabs handles the audio and the text under
@@ -811,6 +1171,8 @@ fails before it recognizes any speech, the phone's recognition service, Apple or
 audio. The recognized text goes into the message field and is sent
 only when you send the message. GoAhead does not store or send the audio.
 
+When you start a phone voice call with a Codex agent, the phone can send the agent ID to the host
+to load the existing chat. This request contains no audio or text from the call.
 In a mobile voice conversation, the same recognizer hears what you say, and the recognized text is
 sent to the agent as a message. The phone then reads the agent's reply aloud with the voice chosen in
 **Settings → Voice**:
@@ -827,6 +1189,17 @@ sent to the agent as a message. The phone then reads the agent's reply aloud wit
   or an analytics event. Remove key in **Settings → Voice** deletes it.
 
 The chosen voice settings are kept on the phone. GoAhead does not store the reply audio.
+
+**Only my voice** (in **Settings → Voice**) is off until you set it up. When you press Download, the
+phone downloads the pinned CAM++ speaker model (3D-Speaker, through
+`huggingface.co/csukuangfj/speaker-embedding-models`), checks its SHA-256, and keeps it in the app's
+storage outside the device backup until you remove it. The request carries no user data. When you
+record your voice, the phone reads a short text from the microphone, turns the audio into a voice
+profile (a list of numbers that describes your voice) on the phone, and deletes the audio. The profile
+is biometric data: it is kept only in the phone's keychain (iOS) or encrypted storage (Android),
+never sent, logged or put in an analytics event. In a voice conversation, the phone compares the
+speech it hears with the profile and ignores speech that does not match. **Delete voice profile**
+deletes it.
 
 ## Company sign-in
 
@@ -878,7 +1251,10 @@ GoAhead sends sign-in, team invitation, and welcome messages from `no_reply@goah
 configured SMTP provider. A reply goes to `hello@goahead.multicodegenius.com`. The provider receives the recipient address and the message content. A sign-in message contains the
 one-time code and its expiration time. A team invitation can contain the inviter address, team name,
 role, and invite URL. When the first cloud server plan of an account starts, a welcome message goes
-to the account address. It contains the plan name and the server name. License messages go to the
+to the account address. It contains the plan name and the server name. When your custom server
+is ready, the service emails you its name and a link to the web app. To prevent duplicate notices,
+the account service stores the server ID, owner ID, queue and retry times, attempt count and
+delivery status in D1. It deletes these records when you close your account. License messages go to the
 account address from `no_reply@goahead.multicodegenius.com` through the same provider, and a reply goes to
 `licenses@openbot.run`. When a license has its first
 payment, the message contains the license tier, the number of users, the list price when no discount
@@ -889,10 +1265,39 @@ the license tier, the number of users, and whether it ended after a failed payme
 the mail client shows images. The image address is the same in every message and identifies no
 recipient.
 
-When the SMTP provider surely did not send a message, for example because its hourly sending limit
-is spent, Cloudflare Email Service sends the same message instead. It then receives the same
-recipient address and message content as the SMTP provider. GoAhead does not use it after an
-unconfirmed SMTP send, so you do not get the same message twice.
+When the SMTP provider surely did not send a message, for example because its sending limit is
+spent, the GoAhead mailboxes at Namecheap Private Email send the same message instead, from their own
+address (such as `signin@goahead.multicodegenius.com`). When they also surely did not send it, Cloudflare Email
+Service sends it. A new sign-in code goes through the services in the same order.
+Each service that sends receives the same recipient address and message content. GoAhead does not
+use the next service after an unconfirmed send, so you do not get the same message twice.
+
+Before it sends a sign-in code or a team invitation, the account service
+checks that the domain of the recipient address can receive mail. For a domain that is not a common
+mail provider, it asks Cloudflare DNS over HTTPS (`cloudflare-dns.com`) for the MX, A and AAAA
+records of the domain. The query has only the domain, not the address. The service keeps the result
+(the domain and whether it can receive mail) in memory and in the Cloudflare cache of the data center
+for up to one hour, and for 5 minutes when the domain cannot receive mail. It does not store it in a
+database.
+
+When the SMTP provider supports delivery events, it tells the account service, through a signed webhook, when a message was
+sent, when it bounced and when the recipient marked it as spam. The account service keeps the event
+ID, the kind of event and its time for 8 days, to count the bounce and spam rates of the last 24
+hours. When a message bounced for good or was marked as spam, the service keeps a keyed hash (HMAC)
+of the recipient address, the reason and the time. It blocks sign-in codes, invitations and custom
+server notices to that address for 30 days after a bounce and permanently after a spam report. To
+limit sign-in codes (10 for each address in each UTC day; 2 a day and 3 in 7 days for an address
+that has no account), it also keeps a keyed hash of the address, the day, the number of codes and
+the number of passed person checks, and deletes them after 7 days. These records do not contain the
+address itself, and they are not linked to an account.
+
+When an address is at its limit, the sign-in screen can show the page `goahead.multicodegenius.com/human-check`, in
+a window of the desktop app or in the sign-in form of the web client and the browser extension.
+The page loads Cloudflare Turnstile from `challenges.cloudflare.com`, which checks that a person uses
+the browser. The account service sends the Turnstile answer and your IP address to Cloudflare to
+confirm it, and then allows one more code for the address (at most 3 a day). The link to the page
+contains a signed value that expires after 1 hour; it holds the keyed hash of the address, not the
+address.
 
 The contact form on `goahead.multicodegenius.com/contact` sends your message to the GoAhead mailbox through the same
 SMTP provider. The message contains the email address, topic and text that you enter, and the name and
@@ -902,22 +1307,17 @@ in its mailbox and uses your address only to answer you.
 
 Cloudflare processes account and configuration API requests. It does not carry Team API, file,
 message, command, Remote Desktop media, or Remote Desktop input traffic. It forwards sealed iPhone
-Live Activity and Android live updates that it cannot read; see [iPhone Live Activity](#iphone-live-activity)
-and [Android live update](#android-live-update). For an
+Live Activity updates, Android Live Updates and phone notifications that it cannot read, and empty
+watch widget pushes and Wear OS watch pushes; see
+[iPhone Live Activity](#iphone-live-activity), [iPhone notifications](#iphone-notifications),
+[Android notifications](#android-notifications), [Android Live Updates](#android-live-updates), [Watch widget updates](#watch-widget-updates) and
+[Wear OS watch updates](#wear-os-watch-updates). For an
 agent's Slack app, it exchanges the Slack sign-in and serves the install page; see
 [Slack connections](#slack-connections). It does the same for the Discord app; see
 [Discord connections](#discord-connections). For the GoAhead Telegram bot, it records which
 computer answers each chat; see [Telegram connections](#telegram-connections). Cloudflare and the
 email provider can keep their own security, delivery, and network logs under their own policies. These provider logs are outside the
 GoAhead application database and its daily maintenance task.
-
-The public status page at `status.openbot.run` is on GitHub Pages. GitHub serves it and keeps its
-own request logs under its own policy. The page has no analytics and no cookies, and it loads
-nothing from other sites. A GitHub Actions workflow checks the GoAhead services about every 5 minutes
-with plain requests that carry no account or user data. Incidents on the page come from issues
-with the `status` label in the public GoAhead repository. The same workflow sends the public incident
-and service state to webhook addresses that the GoAhead team sets, such as a team chat channel. It
-sends no account or user data.
 
 Paid server plans use Stripe. You enter card and billing details on Stripe's pages, not in GoAhead.
 Stripe sends the account service the subscription state, the plan, its price, the period, and the
@@ -942,28 +1342,187 @@ When a server plan or a license starts or ends, when you cancel or resume its re
 payment for it succeeds, fails, or goes back (a refund or a dispute), the account service sends one
 message to a private Discord channel of the GoAhead team, through a Discord webhook. The message has
 your account email, the plan or the license tier and its number of users, the billing period, the
-currency, and the list amount or the amount of the payment. It has no card data, no Stripe ID and no
-server ID. Discord keeps the message under its own policy.
+currency, and the list amount or the amount of the payment. For a custom server, messages about the
+subscription also include the full server ID, location, hardware, and storage. Other purchase
+messages omit the server ID. No message includes card data or a Stripe ID. Discord keeps the
+message under its own policy.
 
 When your hosted server plan ends and the GoAhead team stores the data of the server in its archive,
 the same channel gets one message with your account email, the plan, the first 8 characters of the
 server ID, the size of the archive and the ID of the machine.
+When your hosted server moves to a virtual server of a new plan, the same channel gets one message
+with your account email, the plan, the first 8 characters of the server ID, the size of the archive,
+the old and the new machine type, and the ID of the old machine.
 
 ## Data stored on the GoAhead computer
+
+Proactivity is off by default. When you turn it on in Settings, it applies to new messages you
+send in main agent chats. You can pause it there. A connected client sends your settings to each supported server. Before you
+save settings, it uses your device time zone. A disconnected server can use the last settings until
+a client reconnects. Each server checks only the messages you sent there. GoAhead sends the agent's
+model provider short excerpts, the date and time, your topics, your priorities for that server and
+relevant open items for that agent. GoAhead applies secret redaction first.
+All agents can review new information throughout the day. There is no fixed daily number of
+reviews. Reviews can use your plan or credits. Each server groups updates and gives urgent
+changes priority. It keeps a short record of checks that found no useful changes for each
+chat and mailbox. It uses this record to wait longer before the next routine check.
+You can ask for a review of up to 12 recent messages from the last 7 days. The server can skip
+unrelated questions. It can group reminders and send more than one alert a day. The server
+uses the time of recent alerts and your responses to set the delay. It checks the time
+locally. GoAhead does not send drafts to recipients.
+
+In Settings > Proactivity > Primary agent, you can select one agent per server. This is optional.
+The server shows the model before you save. There is no default daily token limit.
+You can set a spending limit for this agent. The server checks an estimate
+before each request. The final charge can be higher. A server owner can also set a shared
+limit for a provider account. This limit applies to Proactivity reviews by all agents that
+use that account on the server. The server counts reported costs even when there is
+no spending limit. The owner can see the total cost. An older app can still show a
+limit of 12 reviews a day after the server update. That limit no longer applies.
+
+The server checks changes to your selected sources. It can compare two plans in one or two messages.
+For a possible conflict, the model provider can receive both redacted statements, the local times
+and the time difference. The server identifies the language on the host. It can ask the model
+to use that language in the same request.
+If you assign a mailbox to the same agent, it can compare an incoming reply with a plan from chat.
+It can check the sender address against an earlier recipient in Sent. The model provider can receive
+redacted excerpts of both the message and the plan. A second request can include a longer excerpt
+of that plan if a fact is missing. The review has no tools. The server does not send another
+request to announce a result.
+
+Suggestions start in your private list. You can turn on messages from the primary agent.
+There is no daily message limit. The server uses alert hours, event times, recent suggestions,
+replies and ratings to decide when to contact you. This timing decision runs on the server
+without a model request. Only a chat that you alone can view can receive the suggestion text.
+A shared chat gets no post. The server can record a clear “No thanks” to a specific suggestion
+as a negative rating. It keeps the draft in your list.
+A private alert contains no evidence. When you reply in a private chat, the agent can receive
+the redacted suggestion and draft to help with your reply. An existing check-in routine continues
+to run separately until you pause it.
+
+Go to Settings > Proactivity > Servers to choose which servers can check in. All supported
+servers start selected. Each server stores your choice for your account. The Servers list
+does not load saved messages or drafts. Turning a server off stops checks and alerts for
+you on that server. You stay connected. Your sources and saved items stay on the server.
+
+Choose topics in Settings > Proactivity. When you turn a topic off, its saved items stay on
+the server until they expire or you delete them.
+They stay out of the list, alerts and review prompts. The model still checks new messages for
+the topics that remain on. Turning off Replies also pauses email and GitHub checks and discards
+pending email reviews. It keeps your source choices. On desktop and web, open Sources and select
+Edit next to the server to remove a source. On a phone, open Proactivity data.
+
+GoAhead can use a later message to change or close a reminder from the same chat.
+When you return to a plan, the server can match your message to a reminder from that chat.
+It can ask the agent to help with the next step in its reply or check a condition you gave earlier.
+This instruction adds no reminder text, draft or message from another chat to the request.
+In a shared agent chat, people with access can read your messages and the agent's replies.
+They do not get your private list.
+
+For standard checks, an agent can write to you in a main chat that only you can see.
+The queue stores a reference to your reminders without the plan text or drafts. GoAhead
+checks access again before it sends the check-in request to the model.
+For plans from that chat, GoAhead sends the agent's model provider the redacted titles,
+reasons, due times, time left and drafts. The reminder note excludes the source messages.
+The agent can use its usual tools to check a detail or prepare a draft. GoAhead instructs
+the agent to ask you before it takes an action such as sending a message. The agent's
+usual tool permissions still apply.
+
+If the server asks the model to write a check-in about mail or GitHub, the provider gets redacted titles, reasons and due
+times and an indication of whether a draft exists. It gets no source text or draft for
+that check-in and uses no tools. For up to two days, a related message or a direct reply
+can give the same provider the check-in and the redacted details of open reminders,
+including drafts, if the chat is still private.
+
+Check-ins stay in the chat like other replies. Notifications can show a preview if you
+enable previews. If you are a joined member or other people can see the chat, you get a
+private alert with no reminder text. You also get this alert if you change the provider
+or account after the agent reviews a plan from chat. If the agent fails before it can reply,
+GoAhead can send the same private alert while the plan is still due.
+
+If you enable mail, GoAhead checks the selected mailbox and its Sent folder. The selected agent's
+provider can receive excerpts of new mail that can need a reply. Your client shows masked mailbox names.
+If you give the agent a name, subject and deadline for a reply, the server can keep these
+details and a private draft with your follow-up. It compares new mail with the recipient
+name and address, subject and message ID in Sent. It does this on the server. It stops
+the check when it verifies a reply or reaches the deadline. The server can show you the
+result and a draft in your private chat without a new model request. You can dismiss
+the follow-up or remove the mailbox to stop the check.
+
+If you enable GitHub, GoAhead checks
+the status of pull requests that you link. When you stop a check, the server keeps it for 7 days
+so that you can watch it again. When you turn GitHub off, the server removes them. Both sources require an account connection and permission
+to administer that server. Both are off by default.
+
+The server keeps your Proactivity items, quoted text, drafts and source references in its SQLite database.
+For the primary agent, it can keep up to 60 dated message references for seven days.
+It keeps up to 20 suggestions. A schedule conflict expires at the earlier event. Other suggestions
+expire after two days. The host checks expiry when it reads the list or runs a check.
+The server records the time of the last timed reminder and up to eight recent suggestion times.
+When the server reads your primary agent settings or checks for suggestions, it removes
+suggestion times older than two days. This also applies when the primary agent is off.
+It keeps ratings for 14 days and up to 120 hashes for 30 days to prevent repeats.
+Your choices to stop types of suggestions stay until you reset them or delete your Proactivity data.
+Deletion keeps the amounts and request references needed to apply limits and count late charges.
+It does not delete suggestions already posted in a chat.
+If the mailbox does not respond when GoAhead checks a review result, the server can keep
+the redacted result for up to two days from receipt of the mail. It checks the mail again
+before it shows the result. A change to the mail invalidates the result.
+To let you undo an automatic change or reopen a task, the server can keep one previous version,
+including its draft. The next change replaces or removes that version. It expires with the item.
+Your device can receive the earlier message ID, time and quote. It does not get the earlier draft
+unless you restore that version. On desktop and web, your device reads the lists from your servers
+when you open Follow-ups, Primary agent, Sources or a private alert. To delete saved follow-ups,
+go to Settings > Proactivity > Sources and select Edit next to the server. On a phone, go to
+Settings > Proactivity > Proactivity data.
+A Proactivity alert has no source text or draft.
+Other members do not get your list. A person with access to the server's database can read its data.
+GoAhead removes completed and dismissed items after 30 days. It can remove them earlier when the list
+is full. Pinned open items stay until you unpin or close them or remove their source. Other open
+items expire 30 days after the latest change, deadline or snooze time. When you hide an agent or
+lose access to it, the server keeps that agent's items out of your list until the agent is
+available again. They still expire on their dates, and deletion of the agent removes them. Delete
+Proactivity data clears the list and source settings on that server. It keeps the server off for you and keeps the daily limits.
+It leaves your chats and personal account settings in place.
 
 Saved agent memories, their inclusion settings, and their full-text search index stay in the local
 SQLite database. Essential memories enter the agent's provider instructions within a fixed size
 limit. Other saved memories reach the provider only when the agent retrieves them with a memory
 tool. Search runs locally and does not use an external search or embedding service. Memory content
-is not included in analytics; provider output uses the application's secret redaction.
+is not included in analytics; provider output uses the application's secret redaction. After every
+20 turns of an agent's chat or side thread, after 15 minutes with no new turn, when the user clears
+the chat, and when the user closes a side thread, GoAhead sends the agent's profile, its essential
+memories, the saved memories that relate most to the conversation, and the new part of the
+conversation, with secrets redacted, to the agent's own provider, on the agent's model or on the
+provider's lower-priced default model, which proposes memory changes. Nothing else receives them.
+Server settings > General > Memory review sets the number of turns (10, 20 or 40) for the agents of
+the server, or turns these reviews off; off, no review sends anything. An owner or admin of a joined
+server can change it.
 
-- `~/OpenBot/Agents` contains one workspace per agent. A profile written by a release before the
-  bot-to-agent rename holds them under `~/OpenBot/Bots`; the application moves them on first launch.
-- `~/OpenBot/Shared` contains managed transfers shared between agents, and
-  `~/OpenBot/Shared/Data/agent-data.db` holds the records the agents keep for themselves between tasks.
+When the user sets the memory of an agent to Hindsight or Mem0, that agent saves and finds its
+memories in the user's account of that app, through an MCP sign-in that only this agent uses, or
+for Hindsight, on a local or self-hosted Hindsight server that the user configures with an optional
+API key and bank name. The text that the agent saves, and its search text, go to that app or server,
+with the application's secret redaction. GoAhead then sends no memories of that agent to the memory
+review. Memories that GoAhead saved before stay in the local database.
+
+Server settings > General > Learn from my browsing is off by default. When it is on, and you or a
+team member control a page of an agent's browser, GoAhead records the address of each page (the host
+and the path, without the query or the hash, and with each path part that looks like a code or an id
+replaced), its title, and the kind and the label of each control
+you click. It does not record what you type, field values, password fields, card or one-time code
+fields, secret tabs, or private sign-ins. The steps stay on this computer in
+`openbot-browsing-steps-v1.json`. The next memory review of that agent sends them, with secrets
+redacted, to the agent's own provider, as part of the review above, and then deletes them. Steps that
+no review reads are deleted after 30 days. Turning the setting off deletes all recorded steps.
+
+- `~/GoAhead/Agents` contains one workspace per agent. A profile written by a release before the
+  bot-to-agent rename holds them under `~/GoAhead/Bots`; the application moves them on first launch.
+- `~/GoAhead/Shared` contains managed transfers shared between agents, and
+  `~/GoAhead/Shared/Data/agent-data.db` holds the records the agents keep for themselves between tasks.
   Every agent on this computer can read and write every table in that file, and the user can delete any
   table in agent settings.
-- `~/OpenBot/Downloads` contains files downloaded by the embedded browser.
+- `~/GoAhead/Downloads` contains files downloaded by the embedded browser.
 - `~/Library/Application Support/OpenBot` contains the GoAhead SQLite database, agent metadata,
   conversations, message queues, direct messages, reactions, read state, attachment drafts and
   indexes, team configuration, local team members and sessions, the browser profiles and their
@@ -972,7 +1531,10 @@ is not included in analytics; provider output uses the application's secret reda
 - The local team configuration contains team member profiles, password hashes and salts when local
   password sign-in is used, invite and session token hashes, and the team identity key pair.
 - `~/.codex` is owned by Codex CLI and contains its login and thread data. GoAhead does not copy or
-  manage Codex credentials.
+  manage Codex credentials. GoAhead can read the last 512 KiB of the current Codex session file to
+  identify the terminals that Codex is waiting on. This can occur when a message stays unread
+  during a command, when you select Stop, or when a turn reaches its inactivity limit. This check
+  stays on the computer that runs GoAhead.
 - `~/.claude` is owned by Claude CLI and contains its login and session data. GoAhead does not copy
   or manage Claude credentials.
 - The MCP sign-ins are kept in `~/Library/Application Support/OpenBot`, encrypted by the operating
@@ -984,11 +1546,70 @@ is not included in analytics; provider output uses the application's secret reda
 - The GitHub connection (Marketplace › Apps › GitHub) is kept in
   `~/Library/Application Support/OpenBot/openbot-github-connector-v1.json`, encrypted by the operating
   system's secret storage. It holds the GitHub access and refresh tokens, the account name, ID and
-  avatar address, and the port and secret of the local GitHub MCP server.
-  While the connection is on, `provider-state/github` in the same folder holds the access token and
-  the GoAhead GitHub App's installation tokens in plain text, with mode 0600, for `gh` and `git` in
-  agent tools. GoAhead deletes that folder when you disconnect and when the app closes; after a crash
+  avatar address of each connected account (up to 10), and the port and secret of the local GitHub
+  MCP server.
+  The server masks secrets in GitHub tool text, metadata and structured data before it makes pages.
+  For a large GitHub reply, the server can keep the next pages in host memory for up to five minutes.
+  The cache has an 8 MiB limit. A page read checks the current account and repository credentials
+  on the host. It does not send the original operation to GitHub again. When GoAhead detects a
+  loss of access, it discards the affected pages, including search results that can contain data
+  from that repository. Disconnecting clears the cache.
+  While the connection is on, `provider-state/github` in the same folder holds the access token of
+  each connected account, the account names, the owners that each account reaches, and the GoAhead
+  GitHub App's installation tokens in plain text, with mode 0600, for `gh` and `git` in agent tools.
+  Removing one account deletes its tokens from that folder. GoAhead deletes that folder when you disconnect and when the app closes; after a crash
   it stays until the next start. The tokens are redacted from logs, exports and diagnostics.
+- The Link payment account (Server settings › Vault › Cards) is kept in
+  `~/Library/Application Support/OpenBot/openbot-link-account-v1.json`, encrypted by the operating
+  system's secret storage. It holds the Link access and refresh tokens and the account email.
+  Disconnect deletes the file and asks Link to revoke the sign-in. A one-time Link card is not
+  stored: GoAhead reads it from Link for each fill and types it into the page. The tokens and the
+  card number are redacted from logs, exports and diagnostics.
+- The NEAR Intents wallet (Server settings › Vault › Crypto) is kept in
+  `~/Library/Application Support/OpenBot/openbot-near-wallet-v1.json`, encrypted by the operating
+  system's secret storage. It holds the payment grant token, the owner's passkey credential ID and
+  public key, the agents that can pay, the payment rules, today's spend, and the payments that wait
+  for an answer. The app window never receives the token. Disconnect deletes the
+  file. The token is redacted from logs, exports and diagnostics.
+- The ElevenLabs API key for dictation and spoken replies is kept in
+  `~/Library/Application Support/OpenBot/voice-api-key.json`, encrypted by the operating system's
+  secret storage. The app window never receives the key back. Remove key in **Settings → Voice**
+  deletes the file. The key is redacted from logs, exports and diagnostics.
+- The Groq API key for dictation is kept in
+  `~/Library/Application Support/OpenBot/groq-api-key.json`, encrypted by the operating system's
+  secret storage. The app window never receives the key back. Remove key in **Settings → Voice**
+  deletes the file. The key is redacted from logs, exports and diagnostics.
+- The restricted Stripe key of the CRM is kept in
+  `~/Library/Application Support/OpenBot/crm-stripe-key.json` on the computer that runs GoAhead (on a
+  joined server, on that server), encrypted by the operating system's secret storage. The app window
+  receives only its last four characters. The customers, plans and payments that the sync copies from
+  Stripe go in the CRM tables of `openbot.db`, as rows that a person adds. Disconnect on the CRM page
+  deletes the key file; the copied rows stay until a person deletes them. The key is redacted from
+  logs, exports and diagnostics.
+- The email accounts of the Email page are kept in
+  `~/Library/Application Support/OpenBot/email-accounts.json` on the computer that runs GoAhead (on a
+  joined server, on that server): the address, the name, the user name, the IMAP and SMTP server
+  settings, and the password, encrypted by the operating system's secret storage. The app window
+  never receives the password back. Tags and sender rules are kept in `email-preferences.json` in the
+  same folder. The mail itself stays on the mail server. So that the page opens at once, GoAhead keeps
+  the folder list and the first page of up to 160 mail lists (subject, sender, recipients, date, flags
+  and a short preview, no bodies or attachments) in `email-cache.bin` in the same folder, encrypted
+  with the key of the operating system's secret storage. So that a conversation opens at once, it also
+  keeps the text of the conversations that you opened and of the 20 newest conversations of the inbox
+  (sender, recipients, subject, date, flags, message text and the names and sizes of attachments, not
+  the attachment files) in `email-threads.bin`, encrypted the same way: at most 400 conversations
+  and 24 MB, the oldest removed first. Without secret storage it keeps neither file.
+  Remove mailbox deletes the account and its rules from these files and its mail from
+  `email-cache.bin` and `email-threads.bin`; turning Email off deletes both files. The password is
+  redacted from logs, exports and diagnostics.
+- The xAI API key for spoken replies is kept in
+  `~/Library/Application Support/OpenBot/xai-api-key.json`, encrypted by the operating system's
+  secret storage. The app window never receives the key back. Remove key in **Settings → Voice**
+  deletes the file. The key is redacted from logs, exports and diagnostics.
+- The API key of the voice server is kept in
+  `~/Library/Application Support/OpenBot/voice-server-key.json`, encrypted by the operating system's
+  secret storage. The app window never receives the key back. Remove in the Voice server section of
+  **Settings → Voice** deletes the file. The key is redacted from logs, exports and diagnostics.
 - The Bitwarden connection keeps a CLI session key in process memory only. GoAhead does not
   save it to a file. Disconnect, eight hours without vault use, and app exit stop this connection.
   The log redactor can retain values in memory until exit to mask later messages.
@@ -1001,10 +1622,81 @@ is not included in analytics; provider output uses the application's secret reda
 - The 1Password connection (Marketplace > 1Password) is kept in
   `~/Library/Application Support/OpenBot/openbot-onepassword-connector-v1.json`, encrypted by the
   operating system's secret storage. It holds the service account token and the account ID only.
-  GoAhead keeps the list of logins (titles and web addresses) in memory, never on disk. A password
-  or a one-time code is read from 1Password when the browser fills it, goes only to that page, and
-  is never sent to an agent, a provider, a log or a team member. The token and each filled value
-  are redacted from logs, exports and diagnostics.
+  GoAhead keeps the list of logins (titles and web addresses) in memory, never on disk. Before
+  asking you to take over a browser tab, GoAhead can check 1Password for a login for that site.
+  Only the browser fills a password or a one-time code on the matching page. GoAhead never sends
+  either value to an agent, a provider, a log or a team member. The token and each filled value
+  are redacted from logs, exports and diagnostics. An owner or admin of a joined server can paste a
+  service account token for that server in Marketplace › Apps › 1Password. The token goes once, over the
+  encrypted connection, to the server, which keeps it in the same file on its own disk. The
+  computer that sent it does not keep it, and no answer from the server carries it.
+- The Proton Pass connection (Marketplace › Apps › Proton Pass) runs Proton's `pass-cli`, which
+  GoAhead downloads from proton.me and checks against a pinned SHA-256. The computer or server talks
+  to Proton directly. A sign-in on Proton's web page makes an agent access key that reads only the
+  vault `Shared with OpenBot`; you can also paste an agent access key that you made. GoAhead keeps
+  only that access key, in `openbot-protonpass-connector-v1.json` in its application data folder,
+  encrypted by the operating system's secret storage, and the CLI's session in
+  `provider-state/protonpass-host` in the same folder. An extra password goes to the CLI once,
+  through a pipe, and is not saved. GoAhead keeps the list of logins (titles, user names and web
+  addresses) in memory, never on disk. Each time it reads a login, the CLI sends Proton the reason
+  "GoAhead fills this login in its browser." A password or a one-time code goes only to the browser
+  page that it fills, never to an agent, a provider, a log or a team member. The access key, the
+  extra password and each filled value are redacted from logs, exports and diagnostics. An owner or
+  admin of a joined server connects that server's Proton Pass from their own computer or phone: the
+  sign-in page opens there, and the access key or the extra password goes once, over the encrypted
+  connection, to the server. No answer from the server carries it. Disconnect deletes the file and
+  the session; the agent access key stays on your Proton account until it ends after one year or
+  you remove it in Proton Pass.
+- The Vault (Server settings › Vault) is kept in
+  `~/Library/Application Support/OpenBot/openbot-vault-v1.json`, encrypted by the operating system's
+  secret storage. It holds the logins, payment cards (number, expiry, security code, name), contact
+  info and API keys (variable name, key, notes) that the user saves. A login can also keep a two-step
+  (authenticator) setup key. GoAhead makes its sign-in codes on this computer; the key itself never
+  leaves it, and no window, phone or agent gets it back after it is saved. On Linux with no keyring, GoAhead
+  encrypts it with its own key file, as [Data stored by the central account service](#data-stored-by-the-central-account-service)
+  tells. The file never leaves this computer. An owner or admin of a joined
+  server can open that server's Vault in Server settings, from the desktop app or the web app: the
+  list goes over the encrypted connection with no password, card number, security code, API key or
+  two-step key, and one of the first four goes to them only when they show or copy it. A server with
+  `vault-v3` also sends the current two-step codes, each valid for its short period. The iPhone app shows the same list and never
+  asks for a password, a card number, a security code or an API key: a new one that the owner or admin types on
+  the phone goes once to the server, and the phone does not keep it. The same applies to a two-step key that the
+  owner or admin pastes, scans with the camera or reads from a screenshot on the phone: the phone keeps it in memory
+  only, makes the first codes from it so the user can check it on the site, and sends it once to the server on save.
+  The camera picture and the screenshot stay on the phone. Other team members cannot read it. An agent gets the login sites and usernames, the card names with their last
+  four digits and expiry, and the contact info; it never gets a password, a card number, a security
+  code, two-step key or login notes. It can enter a two-step code into a sign-in page with the secure
+  sign-in card, as it does a password, and save a setup key that a site shows when the user asks it to
+  turn on two-step verification; only a person's message can start that save. An agent can add and change contact info, change the username of a login (not
+  its site) and the name, expiry and billing address of a card, and delete items, with no approval: the
+  chat shows each change, and an item that an agent adds keeps the agent's name. Agents cannot see,
+  add, change or delete a Vault API key as an item. When an agent lists its API keys, GoAhead writes
+  each Vault key that the agent can use, readable only by the user, to
+  `~/Library/Application Support/OpenBot/agent-api-keys/.vault/<agentId>/<NAME>`, outside every
+  workspace, and gives the agent the path. All agents run as the same system user, so every agent on
+  the server can read these files in its commands, also the files of a key that is for other agents
+  or for "Only this agent". The choice of agents controls which agents GoAhead gives a key to; it does
+  not keep a key from the other agents. A changed
+  key is written again, and a deleted key or a Vault that cannot be read removes its file, also at
+  start. When an agent has a key folder from 0.69 or earlier, or from a save without a Vault, each key
+  for that agent only is also readable in that folder, `agent-api-keys/<agentId>/<NAME>`: a link to the
+  Vault file, or, where Windows does not allow links, a copy of the key that is readable only by the user
+  and follows the same rules. API keys are redacted from logs, exports and diagnostics. A password that the
+  user types into the secure sign-in card goes to the Vault only while Save to Vault is checked. On a
+  joined server, the box starts checked, any member can save, and the password goes to that server's
+  Vault, not to the Vault of the computer where it was typed. All agents of that server can then sign
+  in with it. Only an owner or admin can show it in the server's Vault. The
+  first card fill on a site waits for the server owner's approval; team members and messaging
+  services cannot give it. The card then keeps that site and the origins of its card frames, and
+  later fills there need no approval; the user can remove a site in the card. The
+  browser types those values into the page, where the page's own scripts can read them, as they read
+  what a person types. Until that page navigates, the agent cannot take a screenshot, evaluate
+  script or record in that tab, and its snapshots hide the card fields. Passwords and card numbers
+  are redacted from logs, exports and diagnostics, also in the desktop app of an admin who showed
+  or copied one. A CSV import is read on this computer, from its own file dialog or from the text of
+  a CSV export that an owner or admin picks in the iPhone app (`vault-import-v1`). That text goes once
+  over the encrypted connection; the answer carries only the counts, and the phone deletes its copy
+  of the file after it reads it.
 - The Google connection (Server settings > Connectors) is kept in
   `~/Library/Application Support/OpenBot/openbot-google-connector-v1.json`, encrypted by the
   operating system's secret storage (the macOS keychain, through Electron `safeStorage`). It holds
@@ -1016,12 +1708,13 @@ is not included in analytics; provider output uses the application's secret reda
   recipients, subjects and a digest of the draft, or meeting title, time, guests and description).
   It holds no token and no mail body. The tokens, the sign-in code, the PKCE verifier and the
   client secret are redacted from logs, exports and diagnostics.
-- `~/Library/Application Support/OpenBot/logs/trace.ndjson` is a local trace of IPC calls,
-  provider turns, main-process failures, and the steps of each connection to a joined server. Each
-  line holds a time, the IPC channel name, the turn origin, the failure origin (`uncaughtException`
-  or `unhandledRejection`) or the connection step (such as `remote-connect:ticket`), the duration,
-  and the outcome word. A connection step does not name the server. The failure's error text goes only to the redacted log. The trace holds no payloads,
-  messages, URLs, paths, or identifiers, and it goes through log redaction before it is written. It
+- GoAhead records IPC calls, provider turns, main-process failures and connection steps for
+  joined servers in `~/Library/Application Support/OpenBot/logs/trace.ndjson`. A record gives
+  the time, duration and result. It identifies the IPC channel, turn origin, failure type
+  (`uncaughtException` or `unhandledRejection`) or connection step (for example,
+  `remote-connect:ticket`). Connection records omit the server name. Only the redacted log
+  receives the error text. GoAhead applies log redaction before it writes the trace.
+  The trace contains no payloads, messages, URLs, paths or identifiers. It
   is kept to two files of 2 MB each and is never sent. It also records the exit of a renderer or
   helper process with its reason word and process type, each main-process delay of 1 second or more
   with the phase word described above, and the reason that GoAhead quit (such as
@@ -1030,6 +1723,11 @@ is not included in analytics; provider output uses the application's secret reda
   process: startup failures, uncaught errors, the reason that GoAhead quit, and why an update check,
   download or install failed. It is kept to two
   files of 1 MB each and is never sent.
+- `logs/providers/providers.log` in the GoAhead data directory holds provider diagnostics.
+  The local turn measurements include the time, provider, operating system, end status,
+  elapsed times, command and request counts, input token counts, cost and cost source when available.
+  They contain no command text, output, messages or agent, chat or turn IDs. GoAhead keeps two
+  log files of about 1 MB each on the host. It does not send these measurement lines to analytics.
 - GoAhead keeps crash dumps of its own processes in the `Crashpad` folder of its user data
   (`%APPDATA%\GoAhead\Crashpad` on Windows). A dump holds part of the memory of the process that
   crashed, which can include conversation text, tokens or other secrets, and cannot be redacted.
@@ -1043,10 +1741,10 @@ is not included in analytics; provider output uses the application's secret reda
   cleanly sends one product analytics event: the phase, the previous app version, a coarse uptime
   class, the dump count, whether the computer slept or started again, and whether it is a server.
 - `~/Library/Application Support/OpenBot/logs/resources.ndjson` holds one line a minute: the memory
-  and CPU use of each GoAhead process group and provider id, the heap sizes and DOM node count of
-  the app windows, the main process delay and its phase, the number of
-  agent database statements, active turns and browser tabs. It holds no process IDs, program names,
-  command lines or paths. It is kept to two files of 1 MB each and is never sent.
+  and CPU use of each GoAhead process group and provider id, the used JavaScript heap size
+  of the main process, the heap sizes and DOM node count of the app windows, the main process delay
+  and its phase, the number of agent database statements, active turns and browser tabs. It holds
+  no process IDs, program names, command lines or paths. It is kept to two files of 1 MB each and is never sent.
   `~/Library/Application Support/OpenBot/openbot-resource-summary-v1.json` holds the totals of
   today and of the previous day for the daily analytics summary and the diagnostics export.
 - `~/Library/Application Support/OpenBot/logs/stall-profiles.ndjson` holds one line for a minute in
@@ -1055,6 +1753,12 @@ is not included in analytics; provider output uses the application's secret reda
   file, package names and Node module names. It holds no directories, arguments, values, queries or
   text of the user. It is kept to two files of 256 KB each. The five heaviest functions of a line
   also go out as one product analytics event, at most once in 6 hours.
+- On a server, `logs/main-stall-stacks.ndjson` in the same folder holds one line when the main
+  process stops for 3 seconds or more with 1.5 GB of memory or more, or uses 3 GB of memory or more:
+  the memory of the process and up to five stacks of the main process, one second apart. A stack
+  holds function names, the file name of a GoAhead file, package names and Node module names. It
+  holds no directories, arguments, values, queries or text of the user. A process writes at most
+  three lines, 10 minutes apart. It is kept to two files of 256 KB each and is never sent.
 - `~/Library/Application Support/OpenBot/openbot-push-notifications-v1.json` holds, for each member
   phone that gets notifications from this host, the session ID, the member ID, the Apple or Firebase
   push token, the secret that seals the notifications, the interface language, and the notification
@@ -1067,6 +1771,12 @@ is not included in analytics; provider output uses the application's secret reda
   sets only their own levels, and the host applies them to the desktop notifications of this computer
   and to the notifications that it sends to that member's phones. A removed member's levels are
   deleted. It is never sent to the GoAhead account service.
+- `~/Library/Application Support/OpenBot/openbot-notification-rules-v1.json` holds the notification
+  rules that the owner and each member of this host saved: which kinds of notification they get, on which
+  devices, the mute of the server, of each agent and of each channel, and when the phone waits for them
+  to be away, by member ID, agent ID and channel ID. Each member reads and sets only their own rules, and
+  the host applies them as it applies the levels. A removed member's rules are deleted. It is never sent
+  to the GoAhead account service.
 - `~/Library/Application Support/OpenBot/openbot-sidebar-pins-v1.json` holds the agents and channels
   that the owner and each member of this host pinned, in their order, by member ID, with agent and
   channel IDs only. Each member reads and sets only their own list, so their desktop app, web client
@@ -1083,31 +1793,59 @@ that they can see. Cookies and site data of a profile do not leave the host. Cle
 remove the cookies and site data of a profile.
 Websites receive the browser's Chromium user agent. HTTPS sites and local loopback HTTP sites also
 receive basic client hints with the Chromium major version, operating-system name, and desktop flag.
-Google account requests retain the Electron version token for sign-in compatibility.
+Google account requests also receive the GoAhead version for sign-in compatibility.
 
 ## Remote Team API
 
 When the owner publishes GoAhead, the app starts an authenticated Team API on a localhost port. The
-client and host use a separate GoAhead Signal service to establish WebRTC. Signal carries only
-short-lived authentication, SDP, and ICE messages. Team API data uses WebRTC DataChannels. Remote
-Desktop media and input use a separate WebRTC connection. The live browser view sends compressed
-images of the host's browser tab, and the watching member's pointer and key input, over that same
-media connection. ICE uses a direct peer-to-peer path when possible. To find that path on two
+client and host use a separate GoAhead Signal service to establish WebRTC. Signal carries
+short-lived authentication, SDP, and ICE messages. If the WebRTC data channels are slow to open,
+the client and host can also connect through a WebSocket relay on Signal. Both devices encrypt the
+Team API data end to end. Signal can see connection metadata, frame sizes and timing. It cannot
+read the encrypted content and does not store it or write it to logs. Remote
+Desktop media and input use a separate WebRTC connection. A paste in the Remote Desktop viewer
+sends the member's clipboard text to the host, which puts it on the host's clipboard. The live browser view sends compressed
+images of the host's browser tab, and the watching member's pointer and key input, through the
+desktop channel of the Team API connection. ICE uses a direct peer-to-peer path when possible. To find that path on two
 different networks, each device asks a public STUN server (by default Cloudflare's
 `stun.cloudflare.com`) for its own public IP address and port. The STUN server sees that address
 only, never the WebRTC traffic. A Signal deploy can name other STUN servers, or none, with
 `PUBLIC_STUN_URLS`. If a direct path is not possible, encrypted WebRTC traffic uses a GoAhead coturn relay.
+When the owner selects **Private network** in Settings › Mobile Connect, the host gets no STUN or
+TURN server and disables the WebSocket relay. Team API connections then use only
+addresses on a private network, such as the Wi-Fi or a Tailscale tailnet. The desktop media
+connection gets the same empty server list for each new stream, so it also uses only a direct path,
+which can be a public IPv6 address of the computer. Sign-in and Signal messages do not change.
+
+When an owner or an admin opens Server settings › General, the host sends a few `GET /health/ready`
+requests to each GoAhead Signal machine to measure its latency. The requests carry no account, server
+or chat data. When the owner or admin chooses a Signal machine, the host keeps the choice in a local
+file and sends only its name (such as `au`) with each Signal ticket request to the account service.
+
+The phone app shows a Remote Desktop in a web view that loads the host's viewer from a server on the
+phone's loopback address (`127.0.0.1`). That server takes only requests with a random token, serves
+one session, and stops when the screen closes. The viewer's files and its signaling go to the host
+through the encrypted Team API connection; the video and input use the separate WebRTC connection as
+on desktop. The phone does not store the viewer's files, the screen, or the connection stats that its stats
+sheet shows; Copy in that sheet puts them on the phone's clipboard only when the user taps it. It asks for Face ID, Touch ID
+or the phone unlock before a session, ends the session when the app leaves the foreground, and on
+Android does not allow screenshots or screen recording of the screen while it is open.
+
+On Android, the phone app turns off Content Capture for its window. The system's content capture
+service, such as Android System Intelligence, does not get the text of the app's screens, such as chat
+messages. Accessibility services and autofill do not change.
 
 Agents, conversations, queues, direct messages, attachments, browser data, prompts, approvals, and
 Remote Desktop data remain on the host. The central account service does not copy them into D1 or
-R2. The Signal service does not proxy them or write them to logs. The host does not need a public
-inbound port. The things Signal passes to a host are the Slack events of an agent's Slack app, the
+R2. The Signal relay passes encrypted Team data in transit only. The host does not need a public
+inbound port. Signal also passes to a host the Slack events of an agent's Slack app, the
 Discord mentions of the Discord app, the updates of the GoAhead Telegram bot, the GitHub events of
 the repositories that its GitHub triggers watch, and the requests to webhook routines, in transit;
 see [Workflows](#workflows), [Slack connections](#slack-connections),
 [Discord connections](#discord-connections), [Telegram connections](#telegram-connections), and
 [Webhook routines](#webhook-routines). For Discord and Telegram, Signal also carries the host's
-answers to the platform.
+answers to the platform. For a Google MCP server, Signal carries only the host's token requests to
+Google and Google's answers; see [Other network connections](#other-network-connections).
 
 An owner or admin of a joined server can manage its host from their own computer, or from the
 browser client at `/app`. A provider API key, a custom endpoint key or header, the code that a
@@ -1118,6 +1856,39 @@ another device, the host sends the provider's sign-in link, and for Codex, Grok,
 one-time code, to that computer or browser, which shows them and opens the link only when the admin
 asks. The provider's CLI on the host receives the login; no token travels to the admin.
 
+## Obsidian plugin
+
+The [GoAhead plugin](apps/obsidian-plugin/README.md) reads text when you attach the open
+Markdown note or a selection. This includes unsaved changes. It keeps a copy in the panel
+until you remove it, replace it, send the message, change chats, or close the panel. It does
+not index the vault, open linked files, or change notes.
+
+When you send a message, the plugin includes the file name and the text you attached.
+It masks recognized secrets before the preview and before sending. Other private information
+can remain. The plugin sends the message to the selected agent's main chat. The
+[Remote Team API](#remote-team-api) carries the chat over an encrypted connection. The server
+stores the message in the chat. The agent's provider and other members with chat access
+can receive the text. Removing the plugin or signing out does not delete sent messages.
+
+The plugin writes to the clipboard only when you select **Copy**. It does not read the clipboard.
+
+The plugin uses `https://goahead-api.multicodegenius.com` or the service you select. It sends an email
+address, the sign-in code, a random device ID and the device name `Obsidian` to sign in.
+It uses the account service to list servers and get connection tickets. Signal sets up WebRTC.
+A TURN relay can carry the encrypted traffic. If WebRTC is slow to connect and both ends
+support the Team relay, Signal can carry the encrypted chat over WebSocket.
+The plugin has no client analytics.
+The [account service](#data-stored-by-the-central-account-service) and server handle sign-in
+and chat activity as they do for other connected clients.
+
+The plugin puts the session token, account ID, email address and service address in
+Obsidian secret storage. It keeps the device ID and server public keys in local storage
+for that vault. It uses the service address, account ID and server ID to find each key.
+The keys let it check the server identity on later connections.
+Sign-out clears the local session and requests revocation from the account service.
+It leaves the device ID and server public keys in place. If the service is offline, revoke
+the session in the GoAhead account settings when you have a connection.
+
 ## Browser extension
 
 The GoAhead browser extension (`apps/browser-extension`) signs in through goahead.multicodegenius.com. It opens the
@@ -1125,7 +1896,17 @@ web app in the browser's sign-in window; when you are signed in there and press 
 app asks the account service for a one-time code and sends it only to the extension's own address,
 which the browser gives to that extension alone. The code lasts two minutes, works once, and works
 only with a secret that the extension kept, so a page that sees the code cannot use it. The extension
-can also sign in with an email code, as the phone app does. Either way, the session shows in your account's device list as "Chrome
+can also sign in with an email code, as the phone app does, or with the GoAhead app: you type your
+email, the extension shows a number, and the desktop app, the web app or the phone app of that account
+asks you to tap the same number. For this request the account service keeps the account it is for,
+the extension's id, the browser's operating system (from its user agent), the number, the three
+numbers it shows, the state of the request (waiting, approved, denied or blocked by a wrong number)
+and its times. It keeps a hash of the extension's poll token, never the token. The request ends after
+five minutes, and the account service deletes it a day after that. When you snooze requests, it keeps
+the time until which it shows no requests to your account, and deletes it when that time ends or when
+you turn requests back on in Settings → Profile. An email with no account, a snoozed account and an
+account that has had 10 requests in the last hour get a request that no app shows, so the extension
+cannot find out which emails have an account. Either way, the session shows in your account's device list as "Chrome
 extension", and you can end it there or with **Sign out** in the extension. The extension keeps the
 session, a random id for this browser, the server you chose, the Team protocol of each server and
 the servers' public keys in the browser's extension storage, which only the extension can read.
@@ -1152,24 +1933,40 @@ notification. Nothing goes to GoAhead,
 and nothing is sent when you do not click. To find the parts of the page, the extension
 asks goahead.multicodegenius.com once an hour for the newest list of page selectors; that request carries only the hash
 of the list that it has. Except for shared tabs (below), the extension does not read your tabs or the
-pages you visit.
+pages you visit. The extension's product analytics, which "Product analytics" describes,
+go to GoAhead's self-hosted analytics and contain none of this content.
 
-Shared tabs are on while you are signed in, until you press **Stop sharing** in the side panel. Your
+Shared tabs are on while you are signed in to the extension, until you turn them off in the side
+panel's Settings. Your
 open tabs are shared only with your own agents, and an agent uses them only for a message that you
 send from the side panel; for a message in the GoAhead app, it uses its own browser. The extension tells
 your server the address, title and active state of your open web tabs (at most 50, the tab that you
 look at first), through the same encrypted connection, when they change and every 30 seconds. When an
 agent works in a tab, the tab joins a Chrome tab group named "GoAhead", unless it is in another group. When an agent acts on a site for the
 first time, the side panel asks you (Allow once, Always for this site, Deny); the sites that you allow
-always stay in the browser's extension storage until you remove them in the panel. The extension
+always stay in the browser's extension storage until you remove them in the side panel's Settings. The extension
 always asks again before an agent types into a password or payment field, downloads a file, or acts
 on a page that signs in to an app or gives an app access. To read and use a tab, the extension uses
 Chrome's debugger on that tab, and Chrome shows its own bar while it does. What an agent reads goes
 to your server: the page text and the list of its buttons, links and fields (not the values of
 password or payment fields), screenshots of the visible page, and addresses. Text that an agent types
-goes from your server to the page. Nothing goes to GoAhead. **Stop sharing** ends the group and stops
-the reports; your server forgets the shared tabs at once, or at the latest 75 seconds after the
-extension stops. **Share tabs with agents** turns sharing on again.
+goes from your server to the page. Nothing goes to GoAhead. Your server forgets the shared tabs at the
+latest 75 seconds after the extension stops.
+
+## Sharing your computer with a joined server
+
+The desktop app can let the agents of a joined server use this computer: run commands in your shell,
+read, write and list files, open links and files in your apps, and take a screenshot of the main
+display. It is off by default, and you turn it on for each server in Server Settings > General. While
+it is on, the app tells the server a random computer id, the computer's name, its system, your home folder, your shell and
+the approval mode, through the same encrypted connection, when they change and every 30 seconds. Only
+a message that you send yourself can make an agent use your computer. In "Ask each time" mode, the app
+asks you before each action (Deny, Allow, Always allow this agent); "Always allow this agent" lasts until the app quits.
+In "Full access" mode, the app does not ask, so the people who control the server can control this
+computer. What an action returns goes to your server and to the model provider of the agent: command
+output, file contents, folder lists and screenshots. Text that an agent writes goes from your server
+to your files. Nothing goes to GoAhead. Your server forgets the computer at the latest 75 seconds after
+the app stops sharing.
 
 ## Other network connections
 
@@ -1184,6 +1981,16 @@ Network traffic can also occur when:
   site can see that the visit came from GoAhead. It adds nothing else. It does not change a link that already has a `utm_source`,
   a link to a local or private address, or a link with sign-in or signature values such as `state`,
   `code`, `token` or `X-Amz-Signature`;
+- a chat shows content from another web site. "Load remote content in chats" is on by default, and
+  a server on a version before 0.81.0, which does not have the setting, counts as on. The
+  server owner or an admin can turn it off for everyone on the server. When the setting is on, the
+  device that shows the chat loads these pictures, the site icon of each link (`/favicon.ico` on
+  the link's site), diagram pictures, and the content that pages load, from the addresses in the
+  message, as a browser does. While the setting is off, the app makes no such request until a user
+  clicks: a picture shows "Load picture", a diagram that names a picture shows "Load diagram", a
+  link shows no site icon, an agent page or an HTML file preview shows without scripts and remote
+  content until the user clicks "Run page", and a backdrop page shows without scripts and remote
+  content;
 - a locally installed Codex plugin connects to its service;
 - an MCP server the user enabled is reached at its own address, and, when that server asks for a
   sign-in, GoAhead connects to the server's authorization service to register itself, to exchange
@@ -1196,11 +2003,31 @@ Network traffic can also occur when:
   GoAhead version and the title `<agent name> (GoAhead)`, so the server can show which agent made a
   change. Nothing else about the user's agents, conversations or files is sent in those requests. The
   registration names GoAhead's logo at `goahead.multicodegenius.com`; an authorization service that shows it on its
-  sign-in page can make the browser load it from `goahead.multicodegenius.com`. Meta Ads takes no loopback address,
-  so its sign-in page sends the browser to `https://goahead.multicodegenius.com/oauth/mcp-callback` with the grant
+  sign-in page can make the browser load it from `goahead.multicodegenius.com`. When a service takes no loopback address,
+  its sign-in page sends the browser to `https://goahead.multicodegenius.com/oauth/mcp-callback` with the grant
   and the sign-in's random state. The account service keeps nothing and sends the browser on at once
   to `127.0.0.1` on the same computer. The grant cannot be used without a code that only GoAhead on
-  that computer holds;
+  that computer holds. For Google's MCP servers (Gmail,
+  Google Drive, Google Docs, Google Sheets, Google Slides and Google Calendar), GoAhead uses its own Google sign-in
+  app and does not register. The two token requests of that sign-in, the exchange of the grant and
+  the renewal of the token, go through GoAhead's Signal service (`goahead-signal.multicodegenius.com`) with a ticket
+  of the computer, because only Signal holds the app's client secret. Signal passes the grant, the
+  PKCE verifier or the refresh token to Google, and returns Google's answer with the new tokens to the
+  computer. It does not store or log them. With each of these requests the computer also sends, for
+  the daily GoAhead limit of that Google app, a hash of the app and the account (not the email address),
+  the day and the number of calls on that day. Signal keeps the highest number for each computer and
+  account in memory until the end of the day, Pacific time. For Gmail, Google Calendar and Google
+  Drive, the computer also sends the month, the number of calls of the server in that month and a
+  receipt that the account service signed with the credits that the server paid this month. Signal
+  uses them only to answer that request and does not keep them. The tokens stay on the computer, and the emails, files and
+  events that an agent reads or changes go between the computer and Google directly, not through
+  Signal. When an agent asks to send a Gmail draft, the computer reads the draft from the Gmail API
+  (`gmail.googleapis.com`) with the token of that Gmail sign-in and shows its sender, recipients,
+  subject and body in the conversation. Only when the server owner or an admin presses Send does the
+  computer ask the Gmail API to send it. When an agent asks to save the attachments of a Gmail thread
+  or message, the computer reads that thread or message and its attachments from the Gmail API with
+  the same token and saves the files in the agent's workspace. The token does not go to the agent or
+  its provider;
 - an owner or admin pastes a GitHub link into the Marketplace Skills search. The computer that runs
   GoAhead, or the joined server, reads that public repository from `api.github.com` and
   `raw.githubusercontent.com` without a GitHub account, with `User-Agent: GoAhead`. It reads the
@@ -1212,10 +2039,142 @@ Network traffic can also occur when:
   subscriptions, invoices and products of that Stripe account, when the key is connected,
   every 5 minutes, and on Sync now. GoAhead only reads: it sends no CRM data to Stripe, and the
   requests carry no other user data. Disconnect stops the requests;
+- an owner or admin adds a mailbox on the Email page. To find the server settings of an address that
+  GoAhead does not know, the computer that runs GoAhead, or the joined server, asks the domain of the
+  address for its settings file (`autoconfig.<domain>` and `<domain>/.well-known/autoconfig`, with
+  the address, as mail apps do), asks Mozilla's settings list at `autoconfig.thunderbird.net` with the
+  domain only, and reads the MX and SRV records of the domain through the system's DNS. Then it
+  connects to the IMAP and SMTP servers of the account over TLS, signs in with the password, reads
+  folders and messages, sends the messages that a user writes, and keeps one connection open to the
+  inbox, so new mail shows at once and sender rules move it. While Email is on, it also checks the
+  folders every 30 seconds and loads the mail lists that changed, also when the page is closed. These
+  connections go only to the mail servers of the account. Remove mailbox stops them;
 - the user presses Install on the 1Password page. GoAhead downloads the 1Password CLI release that it
   pins from `cache.agilebits.com`, checks its SHA-256, and keeps it in
   `~/Library/Application Support/OpenBot/provider-state/1password-cli`. The request carries no user
   data;
+- the user dictates or starts a voice conversation for the first time, or presses Download in **Settings →
+  Voice**. GoAhead downloads the speech model that it pins, Parakeet TDT, Parakeet Unified EN,
+  Underdog Bark 3.0 Plus, Whisper turbo, Cohere Transcribe or Lomasub-open, from `huggingface.co`, checks its size and SHA-256, and keeps it in `runtimes` in
+  the application data folder. The request carries no user data. Dictation audio from these models
+  stays on the computer, and the chosen model and language are saved in `voice-preference.json` in
+  the same folder;
+- the user selects ElevenLabs Scribe v2 Realtime in **Settings → Voice** and dictates or talks in
+  a voice conversation. While the microphone records, or when a voice conversation turn ends, GoAhead streams the
+  audio and the chosen language to `api.elevenlabs.io` with the user's own API key, and receives the
+  text. Nothing else is sent: no conversation, file or agent instruction. ElevenLabs handles the
+  audio and the text under its own policy and the user's ElevenLabs plan. The local models send
+  nothing;
+- the user selects Groq Whisper large-v3 turbo or Groq Whisper large-v3 in **Settings → Voice** and
+  dictates or talks in a voice conversation. When the recording stops, or when a voice conversation turn ends,
+  GoAhead sends the recorded audio, the chosen model and, when the user set one, the language to
+  `api.groq.com` with the user's own API key, and receives the text. Nothing else is sent: no
+  conversation, file or agent instruction. Groq handles the audio and the text under its own policy
+  and the user's Groq plan;
+- the user sets up a voice server in **Settings → Voice**. GoAhead sends requests only to the address
+  that the user enters, with the user's API key when there is one. To connect, it lists the server's
+  models and voices. When the server does dictation, GoAhead sends the recorded audio, the chosen
+  model and, when the user set one, the language to `/v1/audio/transcriptions` and receives the text. When the server reads
+  replies aloud, GoAhead sends the text of each reply that it reads, the chosen model and the voice to
+  `/v1/audio/speech` and receives the audio. Nothing else is sent: no conversation, file or agent
+  instruction. The server handles the audio and the text under the policy of the person who runs it.
+  The address and the choices are saved in `voice-server.json` in the application data folder;
+- the user sets up a voice server in **Settings → Voice** of the phone app. The phone sends the same
+  requests as above directly to that address, not through a server of GoAhead. For dictation it keeps
+  the recording in memory, writes it as a WAV file to the app's cache folder only while the request
+  runs, and deletes it after. The address and the choices are saved in the phone's keychain, and the
+  API key in a separate keychain entry. **Remove voice server** deletes both;
+- the user turns on Read replies aloud, starts a voice conversation for the first time, starts
+  reading a text selection, or presses Download in the Spoken replies section of
+  **Settings → Voice**. If necessary, GoAhead downloads the Supertonic 3 voice
+  model that it pins from `huggingface.co`, checks its size and SHA-256, and keeps it in `runtimes`
+  in the application data folder. The request carries no user data. When Supertonic reads a reply
+  aloud, the text and its audio stay on the computer. The setting and the chosen voice are saved in
+  `speech-preference.json` in the same folder. When the user selects an ElevenLabs model (Flash
+  v2.5, Multilingual v2 or Eleven v3) or xAI Text to Speech as the spoken replies model, GoAhead
+  sends the text of each reply that it reads, the chosen model, the voice and the speech language to
+  `api.elevenlabs.io` or `api.x.ai` with the user's own API key, and receives the audio. Listen
+  sends a short sample text. Nothing else is sent: no conversation, file or agent instruction. The
+  provider handles the text and the audio under its own policy and the user's plan.
+  When a voice conversation starts, GoAhead can load the agent's existing Codex chat. For an
+  agent on a joined server, this request sends only the agent ID to the server.
+  In a voice conversation, the spoken reply runs on this
+  computer, also for an agent on a remote server. Speech recognition uses the model chosen in
+  **Settings → Voice**: a local model runs on this computer, and ElevenLabs or Groq gets the audio as
+  described above. A message that the user speaks to an agent on this computer keeps its recording,
+  a WebM/Opus file in the message's own transfer folder, so that the user can play it again in the
+  chat. The agent, its provider and team members get only the text. A remote server gets only the
+  text, as for a typed message, and no recording is kept. Recordings show in the Storage tab of
+  **Server Settings**, where the user can delete them, and are part of a data export. A recording is
+  deleted with the agent's or channel's data;
+- the user turns on Codex live voice in **Settings → Voice** and starts a voice conversation with an agent on
+  this computer, with any provider. GoAhead starts a separate Codex App Server process for the
+  session. The app window sends a WebRTC offer to it, and it opens a realtime voice session with
+  OpenAI through the user's own Codex sign-in: the agent's own Codex account for an agent on Codex,
+  else the default Codex sign-in. The microphone audio then goes from this computer to OpenAI, and the
+  spoken reply comes back, until the pane closes. OpenAI gets the voice instructions and the agent's
+  name. GoAhead does not send the chat history to the voice. The voice can answer simple questions
+  directly. These exchanges do not appear in the chat. For work or questions about the user's chat
+  or files, the voice sends the request to the agent. The request appears in the chat. The agent's
+  provider also gets recent lines from the call as context for the request. The agent's
+  text answer then goes to OpenAI to be spoken. GoAhead never reads the Codex credentials. The voice
+  transcript is not added to the chat; no recording is kept. OpenAI handles the audio and the text
+  under its own policy and the user's ChatGPT plan. The setting is saved in `speech-preference.json`
+  in the application data folder. It is off by default;
+- a member of a server that this computer hosts starts live voice in an agent's chat from their
+  desktop or phone. The member's device sends a WebRTC offer to this computer through the Team API,
+  and GoAhead answers it as above, with the Codex sign-in of this computer: the call uses the ChatGPT
+  account of the host owner. The microphone audio and the spoken reply then go directly between the
+  member's device and OpenAI, not through this computer. Direct answers stay out of the chat.
+  Each request that the voice gives to the agent goes into the chat as the member's message. The
+  agent's provider gets the request and recent lines from the call. The agent's text answer goes
+  to OpenAI to be spoken. Only that member's devices receive the live transcript. GoAhead does not
+  save the full transcript. The session stops when the member ends it, closes the app or loses access;
+- the user turns on Gemini live voice in **Settings → Voice**, saves a Gemini API key there, and
+  starts a voice conversation with an agent on this computer, with any provider. GoAhead sends the key
+  to `generativelanguage.googleapis.com` to get a short-lived token for one session, with the model
+  `gemini-4-live`, the short relay instructions of GoAhead with the agent's name, and the tool that
+  passes a request to the agent. The app window then opens a WebSocket to Google with that token: the
+  microphone audio goes from this computer to Google, and the spoken reply and the transcript come back,
+  until the pane closes. The key itself stays on this computer, encrypted in `gemini-live-key.json` in
+  the application data folder; **Remove** deletes it. Each request that the voice gives to the agent
+  goes to the agent's own provider as a text message, as for a typed message, and shows in the chat,
+  with the transcript lines since the previous request. The agent's text answer, with saved secrets
+  masked, then goes to Google to be spoken. The voice transcript is not added to the chat; no recording
+  is kept. Google handles the audio and the text under its own policy and the terms of the user's
+  Gemini API key. The setting is saved in `speech-preference.json`. It is off by default;
+- an owner or admin saves a Gemini API key for a server in **Server Settings → Agent defaults**, and a member of
+  that server starts Gemini live voice from the desktop app or the web client. The server gets the
+  token from Google as above, with its own key, and gives only the token to the member's device. The
+  microphone audio and the spoken reply then go directly between the member's device and Google, not
+  through the server. Each request goes into the chat as the member's message, and the agent's answer
+  goes back to the member's device, which gives it to Google to be spoken. The session stops when the
+  member ends it, closes the app or loses access;
+- you ask for code for a supported public package or the Telegram Bot API and give the version.
+  In a direct chat with any provider, the host can retrieve reference text before it sends
+  your request to the model. To skip automatic lookup, ask GoAhead to work offline or avoid
+  web search in that message. For Codex, automatic lookup also requires live web search.
+  For other providers, the host does not check the provider's search settings.
+  The host requests the public package and version from `registry.npmjs.org` or the current
+  reference page from `core.telegram.org`. For Octokit, the host also requests public version
+  and dependency metadata from the npm registry to find the matching API declarations.
+  The host selects excerpts and sends them to the agent's model. The registry and Telegram
+  do not receive the chat text, code, attachments or credentials;
+- an agent uses the `openbot.web_search` tool. Only agents on a provider with no web search tool of
+  its own get it. GoAhead starts a separate Codex App Server process, which sends the agent's question
+  to OpenAI through the default Codex sign-in of this computer. OpenAI searches the web and returns a
+  short answer with source URLs to the agent. Only the question and short GoAhead instructions go to
+  OpenAI, not the agent's chat, files or instructions, and not the agent's own provider account.
+  OpenAI handles the question under its own policy and the user's ChatGPT plan;
+- an agent uses the `openbot.read_video` tool on a video link. The first time, GoAhead downloads the
+  yt-dlp release that it pins from `github.com`, checks its SHA-256, and keeps it in `runtimes` in the
+  application data folder. yt-dlp then requests the video page and the video file from the site of the
+  link, as a browser does, with no cookies or sign-in. The file goes to a temporary folder on this
+  computer and is deleted after the read. A hidden GoAhead window takes still frames and the sound on
+  this computer. Only a speech recognition model that the user set up in **Settings → Voice**
+  transcribes the sound: a local model keeps it on this computer, and Groq or a voice server gets the
+  sound in parts of 60 seconds as described for dictation. The agent gets the title, the author, the
+  counts, the description, the transcript and the frames;
 - the user connects Bitwarden. GoAhead runs the installed `bw` CLI to sync with the server already
   configured in that CLI, including a self-hosted server. It syncs before listing or filling logins.
   These calls send no GoAhead conversations, files, or agent instructions to Bitwarden;
@@ -1234,42 +2193,58 @@ Network traffic can also occur when:
   from `api.github.com`. The GitHub page in Server settings loads the account picture from the
   address that GitHub gives, on GitHub's image host. Agents then reach the
   GitHub MCP server at `api.githubcopilot.com` and GitHub itself through `gh` and `git`, with that
-  token. So that GitHub shows the GoAhead app as the author of an agent's work, GoAhead sends that
-  token to the central account service (`api.openbot.run`) about once an hour, and when you open the
+  token. With more than one connected account, `git` and the GitHub MCP server use the token of the
+  account that can reach the repository, and `gh` uses the token of the first account. So that GitHub shows the GoAhead app as the author of an agent's work, GoAhead sends
+  the token of each connected account to the central account service (`goahead-api.multicodegenius.com`) about once an hour, and when you open the
   repository list. The service uses it
   only to ask GitHub which repositories you can push to, and gets back short-lived installation
-  tokens for those repositories. It does not store or log either token, and it gets no chats, files
-  or commands. Agents reach the GitHub MCP server through a local server on `127.0.0.1`, which adds
+  tokens for those repositories. When you open the repository list, the service also gives the names
+  of the public repositories where the GoAhead GitHub App is installed on your own account or on an
+  account where you can already reach a repository, so the list shows public repositories that you
+  can read but have no own access to. It does not store or log either token, and it gets no chats, files
+  or commands. So that each call needs less work, the service keeps GitHub's last answer about your
+  installations and repositories in the Cloudflare cache for at most 8 hours. The copy is encrypted
+  with a key that comes from your GitHub token, and the service does not keep that token, so it can
+  open the copy only during a call that you make. GitHub still checks your token and your access on
+  each call, and the copy is used only when GitHub says that the answer did not change. Agents reach the GitHub MCP server through a local server on `127.0.0.1`, which adds
   the right token to each call;
 - the user approves a bug report or a feature idea that an agent wrote. Before the card, GoAhead
   sends the title to the central account service (`goahead-api.multicodegenius.com`) with the account session, and the
-  service gives the open issues of the GoAhead GitHub App with similar titles, from GitHub search. The service does not store or log the title. The
-  agent can then add the report to one of them as a comment. GoAhead shows the title and
+  service searches GitHub for similar titles in issues from the GoAhead GitHub App. It checks open
+  issues and issues marked complete in the last 30 days. The service does not store or log the title. The
+  agent can then propose a comment on an open issue. GoAhead shows the title and
   the agent's text first (what happened and the steps, or what the user wants and why). It then sends the text to the central account
   service with the account session: that text, the agent's choice of the form's
-  area and severity, or of the request type, when it gives them, where the user saw the problem when
-  the agent gives it, the GoAhead version, the operating system and processor architecture, whether
+  area, severity, frequency or occurrence count and whether the feature worked before, or the request type, when known,
+  where the user saw the problem, the GoAhead version, the operating system and processor architecture, whether
   the agent runs in the desktop app, on a server or on a hosted server, and the agent's provider, CLI
-  version, model and reasoning effort. It also sends up to 5 error lines of the chat from the last
-  hour: the errors of failed tools other than shell commands, and of GoAhead tools. The card shows the
-  errors. GoAhead removes known secrets from the text and the errors before it shows them. A bug
+  version, model and reasoning effort. In a user chat, the agent can get counts of delayed or
+  failed deliveries and failed replies from the last hour. A bug report can include up to 5 lines
+  from that hour. These can contain counts for the affected area and related tool errors, including
+  the number of failures and whether a later call succeeded. They exclude shell commands.
+  The card shows the errors. GoAhead removes known secrets from the text and the errors before it shows them. A bug
   report about the phone app also has the phone's system, app version, device, network with the name
   of its VPN, and support log lines,
   which the phone adds when the user sends the report there (see
   [bug reports about the phone app](#bug-reports-about-the-phone-app)); the service refuses such a
   report without them. The service opens it as a public
   issue, or a comment on the issue that the agent chose, in the
-  `nightly-labs/openbot` repository on GitHub, as the GoAhead GitHub App, so the issue does not show
+  `Shubhh2903/goahead` repository on GitHub, as the GoAhead GitHub App, so the issue does not show
   the account. The service does not store or log the text. It adds a hidden owner mark to the end of
   the text: a random value and a keyed hash of that value and the account ID. The mark does not name
-  the account, and the service stores nothing for it. When the user removes the report (Fix or remove on the
+  the account, and the service stores nothing for it. When the user opens or uses the original
+  chat, GoAhead can send the issue number with the account session to check for a question.
+  It checks recent reports for up to 14 days. The service verifies the owner mark on the issue
+  or a comment. For a request from a GitHub organization member or owner, it returns only a
+  comment ID and a question category. GoAhead shows a standard question in the chat. Each
+  reply to GitHub needs separate approval. When the user removes the report (Fix or remove on the
   thank-you card, or the agent's `withdraw_feedback` after the user approves), GoAhead sends the issue
   number with the account session. The service checks the mark, then deletes a comment, or moves an
   issue with its edit history to a private repository that only the GoAhead team can read. For the limit of a few issues each minute and
   10 each day, it counts the issues of each account; D1 keeps the account ID, the UTC day and the
   count, and deletes the earlier days of an account when the account sends again, or when the account
-  is deleted. When the user is not signed in or the send fails, GoAhead gives a link to the GitHub
-  form with the same text instead, and nothing goes to the account service. For a report about the
+  is deleted. For a new issue, when the user is not signed in or the send fails, GoAhead gives a link to the GitHub
+  form with the same text instead. Opening the link does not send the form. For a report about the
   phone app, the link is to the form for the phone app, with the phone's system, app version and
   device when the phone sent them, and never with log lines;
 - the user connects Link in Server settings › Vault. GoAhead asks `login.link.com` for a sign-in
@@ -1280,19 +2255,38 @@ Network traffic can also occur when:
   merchant name and address, and the agent's description of the purchase. Link asks the user to
   approve it, and GoAhead then reads the one-time card from `api.link.com`. Nothing else about the
   user's agents, conversations or files is sent to Link;
+- the user sets up the NEAR Intents wallet in Server settings › Vault › Crypto. GoAhead sends the
+  owner's passkey public key, the daily budget and the signed owner actions to the NEAR Intents
+  Agent API (`api.agentsonintents.com`). When an agent pays, GoAhead sends the recipient, the asset,
+  the amount, an idempotency key and the payment grant token. These calls go through the GoAhead
+  account service (`goahead-api.multicodegenius.com/v1/near/*`), which adds the GoAhead partner key and passes them
+  through in transit only. It does not store or log them. It keeps only the wallet ID, the GoAhead
+  account or server that owns it, and the time it was made, so that only that owner can use the
+  wallet. It also keeps the request ID of each wallet action with its owner and time for 30 days, so
+  that only that owner can sign the action or read its status, and a short record for each wallet
+  that is being made, which it deletes after 5 minutes. The owner signs on the GoAhead page
+  `nearintents.goahead.multicodegenius.com/near/sign` in the system browser; the request is in the address fragment, which the
+  browser does not send to the server, and the page sends the signature back to GoAhead only. For the
+  wallet of a joined server, the owner or an admin signs in the browser of their own computer, and
+  that GoAhead app or web client tab passes the signature to the server through the Team API. In the
+  web client the page first opens `goahead.multicodegenius.com/near/signed`, again with the signature in the address
+  fragment only. The
+  agent's reason and the domain of a payment stay on this computer. The chat card and the Crypto tab
+  load the icon of the payment's domain from that domain (`/favicon.ico`), with no referrer. Nothing
+  else about the user's agents, conversations or files is sent to the Agent API;
 - an installed build checks GitHub Releases for updates;
 - GoAhead checks for new provider CLI releases when it starts, once an hour, and when you select
   `Check for updates`. It asks `api.github.com` for Codex, Kimi, GitHub Copilot, Mistral and Gemini, `registry.npmjs.org` for Claude,
-  OpenCode and Cline, `x.ai/cli` for Grok, `raw.githubusercontent.com/agentclientprotocol/registry` and
+  OpenCode, Kimi and Cline, `x.ai/cli` for Grok, `raw.githubusercontent.com/agentclientprotocol/registry` and
   `downloads.cursor.com` (for the download size) for Cursor, `static.devin.ai` (the manifest, and the
   download size) for Devin, and it reads a list of blocked
-  versions from `raw.githubusercontent.com/nightly-labs/openbot`. These requests contain no account, agent,
+  versions and `native-runtime.lock.json` from `raw.githubusercontent.com/Shubhh2903/goahead`. These requests contain no account, agent,
   conversation or file data;
-- an agent shows a visual reply, an agent checks its page with `html_preview`, or a user opens an
-  HTML file in the file preview. The page is HTML that the agent or the file wrote. It runs its
-  scripts in a sandbox and can load scripts, styles, fonts and images from any address, such as a
-  CDN. The server that holds those files gets the request and the network address of the computer,
-  but no GoAhead cookies. The page cannot read the app, the conversation or other
+- an agent shows a visual reply or checks a page with `html_preview`, or a user previews an
+  HTML attachment, shared file or workspace file. The HTML comes from the agent or the file.
+  A sandbox runs its scripts. The page can request scripts, styles, fonts and images from any
+  address, including a CDN. The server receives the request and the network address of the
+  computer. The request contains no GoAhead cookies. The page cannot read the app, the conversation or other
   files. `html_preview` draws the page in a hidden window that has its own
   session in memory. The mobile app does not run the page: it shows the page as its file;
 - a user opens an explicitly labeled external support or setup link;
@@ -1314,7 +2308,157 @@ Network traffic can also occur when:
   phone or Slack, they are not in Live Activity updates, and desktop search never shows the notes.
   The replies of a mail agent are ordinary chat messages: whoever can see that agent (team members,
   the phone, Live Activity) can see them, including any mail text the agent writes in them;
-- a Slack workspace is connected. See [Slack connections](#slack-connections).
+- a Slack workspace is connected. See [Slack connections](#slack-connections);
+- a Discord server is connected. See [Discord connections](#discord-connections);
+- a Telegram chat is connected. See [Telegram connections](#telegram-connections);
+- a WhatsApp number is linked. See [WhatsApp connections](#whatsapp-connections).
+
+## Webhook routines
+
+An administrator can give a routine a webhook trigger. The routine then gets a public URL and a
+signing secret. The host stores the trigger and the encrypted secret in its local SQLite database.
+The signing secret is encrypted with the operating system's secret storage. It is shown one time.
+Management screens do not return saved secrets.
+
+Requests to a webhook routine pass through GoAhead's Signal service to the connected host. Signal
+uses the sender's IP address in memory for rate limits. The account service keeps only the route
+metadata above. Neither cloud service stores or logs request bodies. The host verifies the request
+signature before it accepts the event. If the host is offline, the sender receives an error and
+must retry. There is no cloud event queue.
+
+The host keeps a receipt of each request for 7 days, to ignore a repeated delivery. A receipt has
+the delivery ID, the event type, the result, and the run ID, but not the request body. The event is
+added to the run instruction, which the host stores with the run. Event data can reach the
+routine's model provider, as other routine input does.
+
+Change a routine to a schedule, or delete it, to stop its URL. Deleting a routine deletes its
+receipts.
+
+An administrator can set a custom webhook domain. The host keeps the domain in a local preference
+file and puts it in each webhook URL; it does not send it to GoAhead's cloud services. To check the
+domain, the host sends two requests with the body `{}` to `https://<domain>/v1/webhooks/openbot-domain-check`
+and reads only the status codes. Requests to a custom domain pass through the user's own proxy before
+they reach Signal.
+
+## Workflows
+
+A workflow is a graph of steps that the user draws on a canvas. The host stores each workflow, its
+graph, up to 50 earlier versions of the graph, its runs, and the input and output text of each step
+in its local SQLite database. A run also keeps a copy of the graph and, for a webhook run, the
+request body. Runs stay until the workflow is deleted. Nothing about a workflow goes to the account
+service, except the webhook route metadata above.
+
+Product analytics gets the kind of each workflow action (for example create,
+run, approve or restore), the kind of the step, the result, the duration and a coarse failure code,
+and the outcome, duration and step counts of each run. It never gets a workflow name, step text,
+graph, or ID.
+
+- **Agent steps** send their input to the agent as a routine message. The agent's model provider
+  gets it, as with other routine input.
+- **Model and condition steps** send their input to the provider and model that the step names,
+  without tools.
+- **Outputs to a messaging place** post the workflow name and the text through that messaging
+  connection.
+- **Notifications** show the workflow name and at most 200 characters of text, with secrets
+  removed, only when notification previews are on.
+- **Webhook triggers** work like webhook routines: the same route metadata, Signal path, encrypted
+  signing secret, and 7-day receipts without the request body. The host refuses a body of more than
+  64,000 characters. The body, marked as data, is the trigger's output and goes to the next steps.
+  Remove the trigger, or delete the workflow, to stop its URL.
+- **GitHub triggers** receive the events of the GoAhead GitHub App: issues, comments, pull requests,
+  reviews and checks. GitHub sends each event to GoAhead's Signal service (`goahead-signal.multicodegenius.com`).
+  Signal checks GitHub's signature, reads only the installation and repository IDs, and passes the
+  event to every computer that watches the repository, in transit only: it does not store or log it.
+  When the Signal connection opens, the computer sends the account service the GitHub sign-in of each
+  connected account and the repositories that its GitHub triggers watch. The account service asks
+  GitHub which of them those sign-ins can see, signs a 5-minute route for those repositories, and stores neither the sign-in nor
+  the list. The computer keeps the newest 50 deliveries of each trigger, without the event body: the
+  delivery ID, event name, item number, time, and whether it started a run. An event that arrives
+  while the computer is offline is lost; the history shows the gap.
+- **Discord triggers** start a run from a mention of the GoAhead Discord app. The trigger's output, and
+  the run that keeps it, has the message text, the author, and the name, type, size and Discord
+  address of each file of the message and of the message that it replies to. These addresses expire
+  after about a day.
+- **Telegram triggers** start a run from a new conversation in a linked Telegram group: a message that
+  mentions the GoAhead bot or replies to it. The trigger's output, and the run that keeps it, has the
+  message text, the author's name and Telegram ID, the chat name and ID, and the message ID. It has no
+  files. A message that starts a run does not go to the Telegram Orchestrator.
+- **Telegram outputs** reply to that message, post in a linked chat, or add one reaction from a fixed
+  list, through Signal as other Telegram posts do. The text is redacted.
+- **Slack triggers** start a run from a mention of the GoAhead Slack app in a channel. The trigger's
+  output, and the run that keeps it, has the message text, the author, the workspace and channel
+  names, and the name, type and size of each file of the message. It does not keep the Slack address
+  of a file, and a GitHub output does not copy Slack files.
+- **Slack outputs** reply in the mention's thread, post in a chosen channel, or add a reaction,
+  through the workspace's Slack connection. The text goes to Slack.
+- **GitHub outputs** make the change through the GoAhead GitHub App: a comment, a label, a person, a
+  review, a close or a new issue. The text goes to GitHub. When a Discord mention started the run, a
+  new issue or a comment also keeps those files: the computer downloads each file of up to 25 MB, and
+  up to 50 MB for each change, from Discord and commits it to the `openbot-attachments` branch of the target repository,
+  under `discord/<message ID>/`. The text links the files there. Everyone who can read the repository
+  can read them, also after the issue or the comment is deleted; delete that branch to delete
+  them. A file that the computer cannot copy is linked at its Discord address.
+
+Members of a joined server can read, change, and run a workflow when they can see and use each
+agent in it (`workflows-v1`). The graph and the step text then go to their computer. Only owners
+and administrators see a webhook URL or make a new signing secret.
+
+An image or video step sends its prompt and its input pictures to the provider of its model, as an
+agent turn does, and keeps the result on the computer that runs the workflow. A picture that a member
+uploads to an asset step goes to that computer and stays in its Library.
+
+A step with a Sunra model uses the Sunra sign-in of that computer's Apps. The computer sends the
+prompt, the model, the size settings and the input pictures to Sunra's MCP server (`mcp.sunra.ai`):
+it puts each input picture in Sunra's upload storage first, then asks Sunra to make the file, and
+downloads the result only from Sunra's file hosts. Sunra keeps the file in a project named "GoAhead"
+of the signed-in Sunra account, and the credits of that account pay for it. GoAhead does not change
+which Sunra account pays. While the Canvas page is open, the computer also asks Sunra for the credits
+of that account, with Sunra's `get_balance` tool, which spends no credits. It shows the number only
+in the page rail, and each member of a joined server who can use workflows can see it. Sunra's own
+privacy policy covers what Sunra keeps.
+
+A step with a Higgsfield model uses the Higgsfield sign-in of that computer's Apps in the same way.
+The computer sends the prompt, the model, the size settings and the input pictures to Higgsfield's
+MCP server (`mcp.higgsfield.ai`): it puts each input picture in Higgsfield's upload storage first,
+then asks Higgsfield to make the file, and downloads the result only from Higgsfield's file hosts.
+Higgsfield keeps the file in the history of the signed-in Higgsfield account, and the credits of that
+account pay for it. GoAhead never spends an unlimited-generation allowance of that account. While the
+Canvas page is open, the computer also asks Higgsfield for the credits of that account, with
+Higgsfield's `balance` tool, which spends no credits. It shows the number only in the page rail, and
+each member of a joined server who can use workflows can see it. Higgsfield's own privacy policy
+covers what Higgsfield keeps.
+
+A step with a GoAhead model uses GoAhead credits. When the computer is signed in to a GoAhead
+account, the credits of that account pay; a server pays with its own credits. The computer sends the
+prompt, the model, the size settings and the input pictures to the account service
+(`goahead.multicodegenius.com`). The account service holds the credits, sends the same values through GoAhead's
+media gateway service, which runs on Cloudflare too, to a media generation processor, and returns the
+result file to the computer, which keeps it. A processor can keep the input pictures for up to three
+days so that it can read them. The account service and the media gateway pass the prompt, the
+pictures and the file through in transit only: they do not store or log them. The account service
+keeps only the hold record above. A failed or refused generation spends no credits. A stop does not
+cancel a generation that was sent: when the run stops or the app closes, the job continues, and the
+computer gets the file when the job ends or at its next start. While the Canvas page is open, the computer also asks the account service for the GoAhead models, their
+prices in credits and the credit balance. Each member of a joined server who can use workflows can
+see them.
+
+An agent can make an image or a video with GoAhead credits through its `generate_image` and
+`generate_video` tools, and it can ask for the GoAhead models and their prices with
+`list_media_models`. The computer that runs the agent sends the prompt, the model, the size settings
+and the input pictures that the agent names to the account service, in the same way as a workflow
+step, and the same rules apply. It pays with the credits of the signed-in account, or a server pays
+with its own credits. When the price is more than the approval limit of the server (50 credits by
+default, and owners and administrators can change it), the agent asks the user first. The result
+file stays in the chat on that computer, and each member who can read the chat can see it.
+
+While the Canvas page is open, the computer also asks Sunra and Higgsfield for their model lists, and
+for the price of the model and the settings of an image or video step. A price request sends the
+model, the size settings and a fixed sample prompt. It sends no prompt of the user and no picture,
+and it spends no credits. Each member of a joined server who can use workflows can see the models and
+the prices.
+
+Deleting an agent keeps the workflows and their step history without the agent. Deleting a
+workflow deletes its versions, runs, steps, and receipts.
 
 ## Slack connections
 
@@ -1328,10 +2472,11 @@ answers people who do not use GoAhead. It keeps no Slack token and no message. I
 token to the computer encrypted to a key that only that computer has.
 
 Slack sends the workspace's events, which contain the Slack messages in the channels GoAhead is in
-and its direct messages, to GoAhead's Signal service (`signal.openbot.run`). Signal checks Slack's
+and its direct messages, to GoAhead's Signal service (`goahead-signal.multicodegenius.com`). Signal checks Slack's
 signature and reads the app ID, the workspace ID, the event ID and context, and these Slack user
 IDs: the author's, the clicker's, the draft owner's from the button's `block_id`, and the users in
-a `tokens_revoked` event. It uses them only to find the computers. For each message event,
+a `tokens_revoked` event. It uses them only to find the computers. It also reads the type, channel type, thread and
+bot ID of the event, and whether it mentions an app by its bot ID, to know whether it addresses GoAhead. For each message event,
 including direct messages with GoAhead, Signal sends the event context to Slack's
 `apps.event.authorizations.list`, with the app-level token, to learn which connected people may see
 the message. It keeps that answer, a list of Slack user IDs, in memory for 10 minutes and does not
@@ -1506,7 +2651,7 @@ access the user gave them. A hosted server that sleeps starts for a message that
 Signal keeps that message in memory for at most 10 minutes, encrypted to a key that only that server
 has, so Signal cannot read it; a restart of Signal deletes it.
 
-Plugin pages on openbot.run show each listing's own icon. The page asks `openbot.run` for that
+Plugin pages on goahead.multicodegenius.com show each listing's own icon. The page asks `goahead.multicodegenius.com` for that
 picture, and the website fetches it there from the address the plugin catalog holds, so reading a
 plugin page does not connect your browser to the plugin developer's servers.
 
@@ -1514,6 +2659,36 @@ Account usage shown in GoAhead is requested through the local Codex App Server. 
 that usage to its maintainer.
 
 ## WhatsApp connections
+
+WhatsApp connects in one of two ways. The default is a WhatsApp agent with an API key. The legacy way
+links a number as a device.
+
+### WhatsApp agent (API key)
+
+The user makes an agent in WhatsApp → Settings → Agents, copies its API key into GoAhead, and selects
+the GoAhead agent that answers. The computer that runs the agents calls the WhatsApp Agent Platform
+(`https://api.whatsapp.com/agent/v1`) of Meta directly. No GoAhead service takes part. Only the person
+who made the WhatsApp agent can write to it.
+
+- **Not end-to-end encrypted.** WhatsApp says that the messages of an agent chat are not end-to-end
+  encrypted. Meta's servers can read them.
+- **Stored on the host.** The API key, the read position of the message list and the WhatsApp ID of
+  the owner, in the encrypted credential store, as "Data stored on the GoAhead computer" says. The
+  database holds which GoAhead agent answers and one row per conversation, as for other chats. The
+  messages are kept as a conversation of that agent, and files that the owner sends are kept with the
+  agent's attachments. The last 200 messages of the chat and the owner's name are kept in memory until
+  GoAhead quits. Disconnect deletes the key and keeps the conversations and the agent.
+- **Read from WhatsApp.** GoAhead asks WhatsApp for new messages of the agent chat with a long poll. On
+  the first connect it starts at the newest message, so it does not answer older messages. It answers
+  messages up to one day old. Files are downloaded with the key, up to 16 MB each.
+- **Sent to WhatsApp.** The agent's answers and the files it attaches, read marks with a typing
+  indicator, and approval requests with the command, folder and reason the provider gave, redacted.
+  Any agent can post redacted text and files to the owner's agent chat.
+- **Managed from another computer.** An owner or admin of a joined server can connect and disconnect
+  the host's WhatsApp agents from their own computer or the browser client. The client sends the key
+  to the host once, over the encrypted connection of the server. The host never sends the key back.
+
+### Linked device (legacy)
 
 A WhatsApp number links as a device of the computer that runs the agents, as WhatsApp Web does. The
 computer connects directly to WhatsApp's servers. No GoAhead service takes part: the account service
@@ -1526,8 +2701,12 @@ restrict or block a number that it sees as automated.
 - **Stored on the host.** The device's keys, its Signal sessions, the messages that GoAhead sent in the
   last day (WhatsApp asks for them again when a phone could not decrypt one), the last 30 minutes of
   received messages that the agents took (so a crash does not lose them), and the reply chains of the
-  last 7 days are in `<userData>/whatsapp/`. Every value is encrypted with a random key that the
-  operating system's secret storage keeps, and the file is readable only by the user. The database
+  last 7 days are in `<userData>/whatsapp/`. The reply chains include the sender ID of each group
+  request so GoAhead can remove a reaction after a restart. Every value is encrypted with a random key that the
+  operating system's secret storage keeps, and the file is readable only by the user. The host keeps
+  the private delivery setting and notice language with the encrypted credentials of each number.
+  The local status file keeps custom status messages for each connection. The server owner and
+  administrators can read and change these settings. The database
   holds the number, a masked name, which agent is the WhatsApp Orchestrator, the contacts and groups
   that the owner allowed, and one row per conversation that an agent answers. The messages of that
   conversation are kept as a conversation of that agent, and files people send are kept with the
@@ -1562,11 +2741,68 @@ restrict or block a number that it sees as automated.
   used only by GoAhead, a person whom the owner did not allow gets one message with a pairing code.
   On the owner's personal number, GoAhead never writes to anyone else first. Any agent can post
   redacted text and files from its workspace or the GoAhead shared directory to the allowed chats.
-  An answer or a post can ping a person that it mentions.
+  An answer or a post can ping a person that it mentions. With private group failure notices on,
+  GoAhead sends the notice, the group name and the failure time to the linked number's “Message
+  yourself” chat. The notice does not quote the group message. A custom notice also applies to
+  direct chats that get failure notices. GoAhead marks the message ID of a failure notice so that
+  another GoAhead host can ignore the notice.
 
 Anyone whom the owner allowed can give the agents work. The agents run on the host with the access
 the user gave them. A hosted server that sleeps does not start for a WhatsApp message; WhatsApp keeps
 the message until the server connects again.
+
+## Email accounts
+
+The Email page connects to standard IMAP and SMTP mail accounts, such as Private Email, Gmail with an
+app password, iCloud, Yahoo, Fastmail and the mail server of a company domain. An owner or admin adds
+the mailbox; on a joined server every member of the server reads and sends the mail of its mailboxes,
+as a shared team inbox.
+
+- **Stored on the host.** The account settings and the encrypted password, as "Data stored on the
+  GoAhead computer" says, and the names and colors of tags and the sender rules. To open the page and
+  conversations at once, GoAhead keeps an encrypted copy of the first page of the mail lists and of
+  recently opened and the newest inbox conversations, without attachment files. Remove mailbox and
+  turning Email off delete it. The mail server stays the source of the mail.
+- **Stored on the mail server.** Tags are IMAP keywords on the messages, sent mail is saved in the Sent
+  folder when the server does not do it itself, and moves, archive, trash, read and star changes are
+  changes of the messages on the server.
+- **Clean up dictation.** When you turn it on in the composer gear menu, the text that you dictate
+  goes, after the recording stops, to the model provider that you chose there (or to the default
+  provider of the computer that runs GoAhead) with a request to clean it up. Only the dictated part
+  goes; typed text and the mail in the thread do not. It is off by default.
+- **Reply suggestions.** Only when you press the wand button in a reply, or ask it for a new reply,
+  the newest 12 messages of that thread, your name and address, the text in the reply field and the
+  instruction that you write go to the model provider that you chose in the composer gear menu (or to
+  the default provider of the computer that runs GoAhead), with a request to write replies. Nothing
+  goes before you press the button.
+- **Mail pictures.** The mail list uses the sender's address. In Sent, it uses the displayed
+  recipient's address when available. If the address belongs to a server member, the list can show
+  that member's GoAhead avatar. While "Load remote content in chats" is on, the device that shows the
+  list can also ask the main site of that domain for its icon (`/apple-touch-icon.png`, then
+  `/favicon.ico`), with no referrer. The site can learn that someone on that network shows mail
+  to or from its domain. For `news.example.com` it asks `example.com` only, so a sender cannot give each recipient
+  a different host. The request carries no address and no message. Shared mail domains such as `gmail.com`
+  and `outlook.com`, IP addresses and local network names are not asked. While the setting is off,
+  the list does not request site icons.
+- **Pictures in HTML mail.** GoAhead shows HTML mail with no scripts and does not load its remote
+  pictures, so a sender cannot learn when you read it. Only when you press "Show pictures" on a
+  message does the device that shows it load that message's pictures from the sender's servers, over
+  HTTPS and with no referrer. Pictures that are inside the mail come from the mail server.
+- **Workflows.** An owner or admin can add a workflow that starts on new mail in a mailbox. GoAhead
+  then reads the sender, the subject, the text and whether it has files, of each new email that
+  matches the trigger, keeps them in the run of that workflow on the host, and gives them to the next steps. When
+  a next step is an agent or a model, they go to that step's provider. An email output of a workflow
+  sends mail, or saves a draft, through the mail server of the mailbox that it names.
+- **Agents.** An agent of the server can list, search and read the mail of its mailboxes, change it
+  (read, star, tag, archive, move, trash), change its folders, tags, sorting rules, signatures and templates, and write mail. The mail that the agent reads goes to that agent's model provider, which can keep it in
+  its session history; known secrets are removed first. Attachments are saved in the agent's
+  workspace on the host only when the agent asks for them. An agent sends mail only after a person
+  presses Send on the email in the chat; otherwise it saves a draft on the mail server. The email
+  tools do not work in an external chat (Slack, Telegram, Discord) or for a message from one.
+- **Not sent elsewhere.** Apart from dictation cleanup, reply suggestions, the workflow steps that
+  an owner or admin adds and the mail that an agent reads, GoAhead sends no mail content to its
+  account service, to Signal, to a provider or to analytics. On a joined server, the mail goes from
+  the server to the member's app over the encrypted Team API connection.
 
 ## Agent access
 
@@ -1578,12 +2814,48 @@ give an agent a task you would not allow a local command-line tool to perform.
 On first launch, GoAhead explains this access and does not start the agent services until you
 explicitly accept it. The acceptance record stays in GoAhead's local application-support directory.
 
+You can turn on **Read selected text aloud** in **Settings → Keyboard**. It is off by default.
+When this setting is on, GoAhead checks for changes to the selection in the active app.
+It uses the selection position, the active window and input activity to place a **Read aloud**
+button. It does not record the keys you press. On Linux with X11, it checks for text formats
+in the primary selection. GoAhead saves the reader shortcut, speed and voice on this
+computer. These choices apply only to selected text.
+
+Only when you click **Read aloud** or press the shortcut does GoAhead request the text.
+It uses macOS Accessibility, Windows UI Automation or the Linux primary selection. GoAhead
+does not change your clipboard. Only Supertonic 3 on this computer reads the text, even if you
+use a cloud voice or a voice server for chat. If the model is missing, GoAhead downloads it
+from `huggingface.co`. The download request contains no selected text. GoAhead does not save
+the selection or audio, add it to a chat, or send it to an agent, a server, or a speech
+provider. Click **Stop reading** or press the shortcut again to stop.
+
+When you start **Ask about the screen**, the desktop app takes one picture of the display under
+the pointer. It finds highlights on your computer. The picture stays in memory while you select
+an area. If you cancel or switch to another app before you send, GoAhead discards the picture.
+If the selection loses focus, GoAhead keeps the question text in memory for up to 60 seconds. It can restore the
+text when you start a new selection for the same agent on the same server. Cancel clears the text.
+
+When you send the question, GoAhead attaches only the selected area to the agent’s main chat.
+If you switch apps after you press Send, the upload continues in the background.
+It draws all marks into the image. **Hide details** replaces the covered pixels with solid black.
+A highlight leaves the text visible. Check the selection for sensitive information before you send it.
+The host of the chat stores the attachment. The agent’s provider can receive it. On a joined server,
+the picture comes from your computer and the selected area goes to that server.
+
 Computer Use is provided by `cua-driver`, a local binary that GoAhead ships and starts as its own
 child process. It starts only when you open the Computer Use panel or an agent uses the function, and
 it stops when GoAhead stops. Because GoAhead starts it directly, macOS attributes the Screen Recording
 and Accessibility grants to GoAhead, and macOS keeps control of the prompts. Windows and Linux ask for
 no such grant. Screen contents and accessibility trees that an agent reads through the driver go to
 that agent's provider, the same as any other message content.
+
+**Use signed-in browser profiles** in Settings > Computer Use is off by default.
+When you turn it on, all agents with Computer Use on this computer can use your open Chrome profiles and other
+supported browsers. This includes agents you let control this computer from a joined server.
+The driver can enable remote debugging and approve the connection in Chrome. An agent can read
+private pages and act with your signed-in accounts. Page content the agent reads goes to its
+provider. GoAhead does not copy the profile into its own browser. Turn the switch off to close
+the driver's connections and prevent new profile connections. This does not sign you out of Chrome.
 
 The driver is third-party software with its own product analytics, which its vendor turns on by
 default and which are not GoAhead's. They would send the driver version, the operating system, a
@@ -1620,14 +2892,14 @@ contents, or local file paths.
 
 Quit GoAhead, then remove the GoAhead folders listed above. Removing
 `~/Library/Application Support/OpenBot` also removes the embedded browser's cookies and logins.
-Removing `~/OpenBot` removes agent workspaces, transfers, downloads, and the records the agents kept. GoAhead does not delete
+Removing `~/GoAhead` removes agent workspaces, transfers, downloads, and the records the agents kept. GoAhead does not delete
 `~/.codex` or `~/.claude`; use each CLI's own controls if you also want to remove its local data.
 
 Review folders before deleting them and keep a backup of anything you need.
 
 ## Questions
 
-Use [GitHub Discussions](https://github.com/nightly-labs/openbot/discussions) for privacy questions.
+Use [GitHub Discussions](https://github.com/Shubhh2903/goahead/discussions) for privacy questions.
 Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), without attaching
 credentials, conversations, or unrelated private files.
 
@@ -1646,7 +2918,7 @@ secrets from these steps first. Command output can contain file contents. Reason
 attachment contents are not sent.
 
 Publishing an agent template from the chat makes its instructions, skills, and routines public to
-anyone with the link at `openbot.run/agents/<id>`, with your account name as the creator. GoAhead
+anyone with the link at `goahead.multicodegenius.com/agents/<id>`, with your account name as the creator. GoAhead
 stops the publish when a text field looks like a secret. Workspace files and memories are not sent.
 An owner or admin of a server can also publish, update or unpublish an agent of that server from the
 browser client. The host sends the template content and the agent's avatar to that browser for the
@@ -1681,10 +2953,12 @@ key; the data export lists it under `scope.excludes`.
 When you saved no key in GoAhead, GoAhead reads the Go quota with the key that the OpenCode CLI
 uses: an OpenCode Console connection in OpenCode's database (`opencode.db`), else the Go key. The Go
 key is the `opencode-go` key in OpenCode's `auth.json` (or `OPENCODE_AUTH_CONTENT`), or
-`OPENCODE_API_KEY` from the environment that started GoAhead when `auth.json` has none. GoAhead reads
+`OPENCODE_API_KEY` from the environment that started GoAhead when `auth.json` has none. Last, it
+uses the `opencode` key in `auth.json`, the key that older OpenCode versions keep only there, unless
+that key names a self-hosted Console. GoAhead reads
 these from OpenCode's data folder (`$XDG_DATA_HOME/opencode`, or `~/.local/share/opencode`) and sends
-the key only to `opencode.ai/zen/go/v1/usage`. When OpenCode rejects the Console key, GoAhead tries
-the Go key. GoAhead does not store, log, or show these keys. GoAhead does not copy OpenCode credentials or upload its session
+the key only to `opencode.ai/zen/go/v1/usage`. When OpenCode rejects a key, GoAhead tries
+the next one. GoAhead does not store, log, or show these keys. GoAhead does not copy OpenCode credentials or upload its session
 files. OpenCode manages its own login and resume state.
 
 ### Gemini
@@ -1706,13 +2980,11 @@ do not revoke the sign-in at Google; remove Antigravity's access in your Google 
 apply: <https://antigravity.google/terms>.
 Gemini agents stay on this computer: GoAhead does not show them to team members.
 
-To show the remaining Gemini quota in Usage, GoAhead reads the access token from the server's token file
-and asks Google's Code Assist service (`cloudcode-pa.googleapis.com` and
-`daily-cloudcode-pa.googleapis.com`) for the account's project and quota, as the Antigravity app does.
-The requests carry that token and a User-Agent with the Antigravity desktop app's client name, version
-and build number, your operating system and processor type. They contain no conversation, file, or model data. With an API key
-sign-in, or an expired token, GoAhead sends nothing and shows no Gemini usage. GoAhead does not send that
-usage to its maintainer.
+GoAhead does not call Google's internal Code Assist service. For the Usage page it runs the
+Antigravity CLI's own `/usage` command, which asks Google for the plan limits of that account. Each run
+gets a new temporary home folder with a link to the account's token file, and the folder is deleted
+after the run; GoAhead does not read or copy the token. GoAhead reads the server's token file only for
+the email of the Google account.
 
 ### Cursor
 
@@ -1733,6 +3005,14 @@ from the Keychain item `cursor-access-token`, else from the CLI's `auth.json`. G
 token only to Cursor (`api2.cursor.sh`, or `CURSOR_API_ENDPOINT` when you set it for the CLI), in
 the same usage request that the CLI sends. The request contains no conversation, file, or model
 data. GoAhead does not store, log, or send the token or the usage to its maintainer.
+
+An OpenCode account after the first is an OpenCode Go key that you type under Providers › OpenCode ›
+Add account. GoAhead keeps the key encrypted on the GoAhead computer, in the same file as the other
+provider API keys, and deletes it when you remove the account. For a joined server, the key goes to
+that server's host over the encrypted Team channel and is kept there. To check the key and to read
+the Go quota of that account, GoAhead sends it to `opencode.ai/zen/go/v1/usage`, as for the saved
+OpenCode Go key. The OpenCode processes of the agents on that account get the key in their OpenCode
+configuration. GoAhead does not log the key or send it to its maintainer.
 
 A Cursor account after the first is a Cursor API key that you type under Providers › Cursor › Add
 account. GoAhead keeps the key encrypted on the GoAhead computer, in the same file as the other
@@ -1761,19 +3041,37 @@ for the other providers, when their app supports Cline.
 
 ### Kimi
 
-GoAhead downloads the Kimi Code CLI from `github.com` (GitHub release assets), and its license file
-from `github.com`, when you select Download on the Kimi row. GoAhead starts the CLI as a local
-process. Prompts, attachments, and tool results go to that process, and the CLI sends them to
-Moonshot AI: `api.kimi.ai` for a global account, or `api.kimi.com` for a mainland China account.
+GoAhead downloads the Kimi Code CLI and its license from `github.com` when you select Download
+on the Kimi row. When Kimi is on, GoAhead also downloads updates for its managed copy
+automatically. This includes the upgrade from Kimi CLI 1.x to Kimi Code 2.x.
+GoAhead starts the CLI as a local process. It gives the CLI your prompts, attachments and tool
+results. The CLI sends them to Moonshot AI at `api.kimi.ai` for a global account or `api.kimi.com`
+for a mainland China account.
 Sign in runs `kimi login`, which opens Kimi's sign-in page in your browser: `auth.kimi.ai` for
-Connect, or `auth.kimi.com` when you select the kimi.com (China) item in the row's ⋯ menu. The CLI
-keeps its login, device ID, session files, and settings in `~/.kimi`, or in `$KIMI_SHARE_DIR`.
-GoAhead reads the API address in `config.toml` on this computer, to start the CLI with the
-region of its login. GoAhead does not copy or upload these files. Unless you
-set `telemetry = false` in `~/.kimi/config.toml`, or set `KIMI_DISABLE_TELEMETRY=1` in the
-environment that starts GoAhead, the CLI sends anonymous usage events to
-`telemetry-logs.kimi.com`. GoAhead does not change this setting. Moonshot AI's terms for Kimi Code
-apply. Team members see the host's Kimi agents when their app supports Kimi.
+Connect, or `auth.kimi.com` when you select the kimi.com (China) item in the row's ⋯ menu.
+Kimi Code 2.x keeps its sign-in, device ID, session files and settings in `~/.kimi-code` or
+`$KIMI_CODE_HOME`. Kimi CLI 1.x uses `~/.kimi` or `$KIMI_SHARE_DIR`. GoAhead reads the API address
+in the old `config.toml` to use the region of the saved sign-in with 1.x.
+
+On the first start of Kimi Code 2.x, GoAhead can copy the saved Kimi sign-in from the 1.x folder
+on this computer. It does not replace an existing sign-in. It records that it did this check to
+prevent a second copy after sign-out. To open an old chat, GoAhead can run `kimi migrate --run`.
+Kimi Code imports the old settings, app connections and session history on this computer.
+The old files stay in place. You may need to authorize an app again.
+
+Before it gives a connected app to Kimi, GoAhead can start the configured local server or contact
+its configured address to list the tools. This check calls no tool and sends no chat text.
+If Kimi CLI 1.x returns no answer, GoAhead checks the end of its local `logs/kimi.log`. If Kimi
+Code 2.x returns no answer or a request error, GoAhead checks the end of the session's local
+`agents/main/wire.jsonl`.
+It reads at most 128 KiB. It uses only an HTTP error code that matches the session and request
+time. It does not copy the log text into chats, diagnostics or analytics.
+
+The CLI can send anonymous usage events to Moonshot AI. Kimi CLI 1.x uses
+`telemetry-logs.kimi.com`. To disable these events, set `telemetry = false`
+in the CLI's `config.toml` or set `KIMI_DISABLE_TELEMETRY=1` in the environment that starts GoAhead.
+GoAhead does not change this setting. Moonshot AI's terms for Kimi Code apply. Team members see
+the host's Kimi agents when their app supports Kimi.
 
 To show the Kimi Code plan usage in Usage, GoAhead reads the CLI's API address and the name of its
 token in `config.toml`, and the CLI's access token in `credentials`: in `~/.kimi` or
@@ -1874,7 +3172,10 @@ them with this key to `openrouter.ai`, also when Pi has its own OpenRouter key. 
 request to the company that serves the selected model, and that company's terms also apply. When
 GoAhead reads the OpenRouter model list, Pi first refreshes its model catalog, as described in
 [Pi, Muse, and ACP registry setup](#pi-muse-and-acp-registry-setup). It also asks `openrouter.ai`,
-with the key, for the models that the key can use. Pi keeps its session files in its own folder, as for Pi agents. GoAhead does not copy or upload these
+with the key, for the models that the key can use. To show which models have a faster speed, it
+reads OpenRouter's public list of zero-data-retention endpoints at most once an hour, with no key
+and no user data. When you choose Fast or Ultrafast for an OpenRouter agent, its requests ask
+OpenRouter for that speed, which costs more per token. Pi keeps its session files in its own folder, as for Pi agents. GoAhead does not copy or upload these
 files. OpenRouter's terms apply: <https://openrouter.ai/terms>. OpenRouter agents stay on this
 computer: GoAhead does not show them to team members.
 
@@ -1977,6 +3278,10 @@ not store channel chats or make routing decisions. This feature adds no mobile c
 
 ## Mobile queue drafts
 
+A phone stores the text that you typed in each chat but did not send in a file in its own
+application storage, so it can show that text again after the app stops. The file stays on the
+phone. Sign-out, session expiry, a change of account and server removal delete it.
+
 A phone stores the text and attachment references of an active queue edit in its secure local
 storage, and keeps a copy of each file the edit adds in its own application storage, so it can
 recover the edit after navigation or restart. These copies stay on the phone and are removed when
@@ -2026,28 +3331,238 @@ approves it.
 Settings > Notifications > Live Activities turns this off. The phone then removes its token from the
 host.
 
-## Android live update
+## Apple Watch app
 
-The Android app shows the same state in one ongoing notification. While the app runs, the phone
-makes it from the data that it receives over the encrypted host connection.
+The Apple Watch app gets your agents in two ways: from the iPhone app on the same Apple ID, through
+Apple's WatchConnectivity link between the two devices, and directly from your servers, so that it
+works when the iPhone app is in the background or closed.
 
-When Android stops the app in the background, the active host updates the notification through
-Firebase Cloud Messaging (FCM). For this, the phone gives that host, over the encrypted host
-connection, its FCM registration token, a 32-byte secret for that host made as on the iPhone, and
-its interface language. It gives no agent pictures. The host keeps these values in memory only,
-with the same limits as for the iPhone, and forgets them when FCM refuses the token.
+The watch shows the agents that the chat list of the iPhone app shows: their names, server names,
+picture colours and pictures, their state, the number of unread messages, the request or question
+that an agent waits on, and the start of the last reply. It also shows the channels of that list:
+their names, member agents, the number of unread messages, if an agent works in them, and the start
+of the last message with the name of its author. It does not get hidden chats, only their IDs, so
+that it does not show them when a server answers it directly. It does not get attachments,
+files or the phone's session. The watch keeps the last copy in the storage of the GoAhead watch app,
+for the watch face complication and the next time the app opens. It also keeps it when the app lock
+of the phone is on. A sign-out on the phone tells the watch to delete its copy, its pictures and its
+keys.
 
-Each update holds the same text as an iPhone update, sealed with the same keys. The GoAhead account
-service sends it to Google as an FCM data message: the token, the sealed bytes, the time, the
-priority, and the time when the content becomes out of date. The account service and Google cannot
-read the content. The account service stores nothing from these requests, does not log them, and
-makes the FCM message itself with no notification text, so a host cannot use it to send an ordinary
-notification. The phone opens the update with the keys of the active host, which it keeps in its
-secure storage, and shows nothing with a wrong tag, for another host, or after sign-out. Google can
+For the direct link, the iPhone app gives the watch its own watch session from the GoAhead account
+service. It is linked to the phone's session: a sign-out on the phone, or a revoke of the phone in
+your connected devices, ends it. The watch makes its own signing key, which does not leave the
+watch, and keeps the session token and the public watch keys of your servers in its Keychain.
+
+To reach a server, the watch asks the account service for a ticket for that server, then sends the
+request to Signal over HTTPS. The request and the answer are encrypted end to end between the watch
+and the server. Signal reads only the ticket (your user ID, the server ID and the watch session ID),
+the time and the size, and passes the encrypted request to the server. It does not keep or log the
+request, the answer or the ticket. If a hosted server sleeps, a watch request wakes it.
+
+An answer on the watch, such as Allow, Deny, a choice or a dictated message to an agent or a channel, goes to the server on the
+direct link, or through the iPhone app, which sends it over its encrypted host connection, as a tap
+in the app does. Dictation on the watch uses the dictation of watchOS. Listen reads the reply with the
+speech voices of watchOS on the watch.
+
+### Watch widget updates
+
+The watch widgets show the newest state of your agents also when the watch app is closed. For this,
+on watchOS 26 and later, the watch gives each server, over the end-to-end encrypted direct link, its
+widget push token and the APNs environment (production or development). The server keeps them in
+memory only, at most 5 tokens for each member. It forgets a token 12 hours after the watch last gave
+it, when Apple refuses the token, when the member is removed or disabled, and when the server stops.
+
+When the state that the watch shows changes, for example when an agent starts to wait for you, a
+turn starts or ends, or a reply comes, the server sends the GoAhead account service only the token
+and the environment, with its own server credential. The account service sends Apple an empty
+"content changed" push, with no agent data, and stores and logs nothing from these requests. watchOS
+then reloads the widget, and the widget gets the new state from the server over the direct link.
+Apple can keep its own delivery logs under its own policy.
+
+### Wear OS watch updates
+
+A Wear OS watch gets the newest state of your agents in the same way. The watch gives each server,
+over the end-to-end encrypted direct link, its Firebase Cloud Messaging push token. To get the token,
+the Firebase library on the watch connects to Google. The server keeps the token in memory only, at
+most 5 Wear OS tokens for each member, and forgets it as it forgets an Apple Watch token, also when
+Google refuses the token.
+
+When the state that the watch shows changes, the server sends the GoAhead account service only the
+token and whether an agent starts to wait for you, with its own server credential. The account
+service sends Google a data message that has only the word "watch-refresh", with high priority when
+an agent starts to wait and normal priority for other changes. It has no agent data, and the account
+service stores and logs nothing from these requests. The watch then gets the new state from the
+server over the direct link. Google receives the push token and that message, and can keep its own
+delivery logs under its own policy.
+
+## iPhone notifications
+
+The iPhone app can show a notification when an agent finishes a task, stops with an error, or needs
+an answer, an approval, or a step in the browser, while the app is not on screen. This includes the
+side threads of an agent, unless you turn Thread replies off in the app; the phone then tells each
+host that choice, and the host keeps it with the other notification choices of the phone. The host does not
+send one while the member uses a desktop app or the computer that it runs on. For this, it keeps in
+memory the time of the last send, answer or typing of each session, and on its own computer it reads
+whether the GoAhead window has focus and how long the computer has had no input. The desktop app also
+tells each joined server that shows its events on the desktop, after input, how many seconds ago the
+computer last had keyboard or mouse input, in any app. It sends only this number, not what you typed or
+which app you used. The host keeps the time in memory only, uses it for 30 seconds only to keep your
+phones quiet, and removes it at the next report or when the session ends. A host that sends
+notifications to none of your phones says so, and the desktop app then
+does not tell it again for 5 minutes. While the phone shows the Live Activity of
+that host and the activity shows the event, the host sends no notification. With Play sound on, the
+Live Activity update lights up the screen and plays the sound instead. An event that comes while
+the app looks on screen stays in the memory of the host for at most 5 minutes, in case iOS suspended
+the app before it said that it went away, and then goes as a notification if you did not see it. For this, the phone gives each connected host, over the
+encrypted host connection, the Apple push token of the app (none when notifications are off and only
+the Live Activity plays the sound), the 32-byte secret for
+that host (the one of the Live Activity), its interface language, and the choices of the user: the
+events of that server, a mute end, whether the notification shows a preview, and the sound, or none,
+and when its Live Activity of that host started. The host
+keeps these values in a file that only the user of that computer can read, so it can notify the phone
+after a restart. It removes them when the phone removes them, when the member is removed or
+disabled, and when the account service or Apple refuses the phone.
+
+Each notification contains the agent name and a short text. With previews on, the text is the first
+sentences of the agent reply, the question, or the command or reason of an approval, at most 200
+characters, with secrets and email addresses hidden as in desktop notifications. With previews off, it only says what
+happened, such as "Finished working.". The host seals the notification with keys made from the
+secret, as it seals a Live Activity update, and sends it to the GoAhead account service with the
+account session of the phone. The account service sends nothing when that session has ended, when
+the device signed out, or when the membership was removed. Otherwise it sends the notification to
+Apple with "GoAhead" as its title and a fixed sentence in the language of the app, such as "You
+have a new notification. Open GoAhead to see it.", as its text. The account service receives only
+the push token, the session ID, the sealed bytes, that sentence, the sound name, and the time. Apple
+receives the same values without the session ID. They cannot read the agent name or the text. The
+sentence shows the language of the app to them. The account service stores nothing from these requests and does not log them. Apple can
 keep its own delivery logs under its own policy.
 
-Settings > General > Live updates turns this off. The phone then removes its token from the host.
-Android notification settings can also turn the notification off.
+On iPhone, the notification extension uses keys in the App Group to open each notification.
+iOS then shows the agent name and text. When previews are on, a sealed notification for a
+main-chat reply can also include the message ID, timestamp and up to 1,500 characters of
+redacted reply text. The host shortens the text if necessary to fit the sealed notification.
+
+The extension stores up to 20 sealed previews in the App Group folder `push-notification-inbox/`.
+iOS protects these files until the first unlock. The app can show a reply before it finishes
+connecting to the host. When the app opens, it deletes the files and ignores previews older
+than 24 hours. The extension also removes files older than 24 hours each time it saves a new
+preview. An older file can remain only while the app stays closed and no new reply arrives.
+Sign-out and session expiry delete the previews. Removing a server deletes its previews.
+
+If the extension cannot open the notification, iOS shows the app name and a message that the
+app supplied, such as "You have a new notification. Open GoAhead to see it." Apple, the account
+service and a host without the phone's keys cannot supply their own message. The phone shows the
+message that came with the notification only in two cases: it has lost both its keys and that
+message, or iOS stops the extension before it changes the notification. A host can send a
+notification only to a phone that gave it a push token. The phone gives the token only together
+with its keys, so such a host can already show its own text with the keys. A host with the keys can
+send text only under its own server name. To show the fixed message before the first unlock after a
+restart, the extension keeps a copy without file protection. That copy contains only the fixed
+message. Sign-out deletes it.
+
+The phone records the time and reason for each failure, for example a locked keys file. It
+also records the number of server keys. The app moves these details into the local support
+log. The failure file contains no keys, names or message text. These details leave the phone
+only if you send the support log.
+
+When you sign out, the app removes the keys, creates a new phone secret and asks each connected
+host to remove the registration. If a host misses this request, the account service still
+rejects notifications for the ended session.
+
+Notifications only inform: they have no buttons, also on a paired Apple Watch. The app keeps its
+sign-in, the keys of the hosts and the server list choices in the iOS keychain with access after the
+first unlock since the phone started, on this device only.
+
+Settings > Notifications turns this off, and sets the preview and the sound. The events and the mute
+of each server are in the same place and in the server settings.
+
+## Android notifications
+
+The Android app shows a notification for the same events, and in the same conditions, as the iPhone
+app. For this, the phone gives each connected host, over the encrypted
+host connection, the Firebase Cloud Messaging push token of the app, the 32-byte secret for that
+host, its interface language, and the choices of the user: the events of that server, a mute end,
+whether the notification shows a preview, and the sound, or none. To get the token, the Firebase
+library in the app connects to Google. The app has no Firebase analytics. The host keeps and removes
+these values as it does for an iPhone, in the same file, and removes them also when Google refuses
+the phone.
+
+The host seals each notification as it seals an iPhone notification, and sends it to the GoAhead
+account service with the account session of the phone. The account service checks the session as it
+does for an iPhone. Then it sends Google a data message that has only the sealed bytes and the sound
+name. The account service receives only the push token, the session ID, the sealed bytes, the sound
+name, and the time. Google receives the push token, the sealed bytes, and the sound name. They cannot
+read the agent name or the text. The account service stores nothing from these requests and does not
+log them. To send, it uses a Firebase service account key, which it keeps as an encrypted secret.
+Google can keep its own delivery logs under its own policy.
+
+On the phone, the app opens the notification with keys that it keeps in its private files folder,
+and Android shows the agent name and the text. A notification that the app cannot open shows the app
+name and the same fixed sentence as on an iPhone, which the app keeps in that folder with the keys.
+When the phone has no keys, because it is signed out, it shows nothing. As on an iPhone, the phone
+keeps the time and the reason for each notification that it cannot open in a small file and in the
+system log of the phone, and the app moves them into the support log. They have no keys, names or
+text, and they do not leave the phone unless the user sends the support log. Signing out removes the
+keys and that file from the phone and makes a new phone secret, as on an iPhone.
+Notifications only inform: they have no buttons.
+
+Settings > Notifications turns this off, and sets the preview and the sound. Android also lists one
+notification channel for each sound in the system settings of the app.
+
+## Android Live Updates
+
+The Android app shows the same agent view as the iPhone Live Activity, as an ongoing notification
+that Android 16 and later also show in the status bar and on the lock screen (a Live Update). While
+the app runs, the phone makes this view itself from the data that it receives over the encrypted
+host connection. During a voice conversation, a second ongoing notification shows the agent, the
+time and the mute and end buttons; the phone makes it, and it goes to no host.
+
+When the app is in the background or closed, the active host updates the agent view through
+Firebase Cloud Messaging. For this, the phone gives that host, over the encrypted host connection,
+the Firebase Cloud Messaging push token of the app, the 32-byte secret for that host (the one of
+the notifications), its interface language, and the file names of the agent pictures that it saved
+on the phone. The host keeps these values in memory only, and forgets them as it does for an
+iPhone Live Activity, and also when Google refuses the phone.
+
+Each update contains the same text as an iPhone Live Activity update, and the host hides secrets and
+email addresses in it in the same way. The host seals it with keys made from the secret and sends it
+to the GoAhead account service with the account session of the phone. The account service checks the
+host credential, a limit and the session, as for an Android notification. Then it sends Google a
+data message that has only the sealed bytes, the time, the time when the content becomes out of date,
+and whether the view ends. The account service and Google cannot read the content. The account
+service stores nothing from these requests and does not log them. Google can keep its own delivery
+logs under its own policy.
+
+On the phone, the app opens the update with keys that it keeps in its private files folder, with the
+agent pictures and the last view. An update that the app cannot open shows that the view is out of
+date. An update does not show a view that the user closed. The buttons open the app; a button that
+changes host state has a signature, as on an iPhone, and the app shows a command again before it
+approves it.
+
+Settings > Notifications > Live updates turns this off. The phone then removes its token from the
+host. Signing out removes the view, the pictures and the keys from the phone.
+
+A GoAhead phone app or host from before this format uses an older form of the same update. For it, the
+phone gives the host only its push token, a 32-byte secret for that host and its interface language,
+and no picture names. The host credential authorizes the send. The sealed content, the limits and the
+removal rules are the same.
+
+## Phone background refresh
+
+While you are signed in, the phone app reads your servers in the background, so it shows current
+agents, chats and channels when you open it. iOS starts this refresh through Background App Refresh,
+and Android through its job scheduler, at most once every 15 minutes. The system decides when it
+runs, and it can run it less often or not at all. The app refreshes only while it is still in the
+memory of the phone.
+
+A refresh uses the same encrypted host connection and the same requests as the app on screen, for at
+most 25 seconds. It sends no new data to the hosts, the GoAhead services, Apple or Google. The phone
+keeps what it reads in the same encrypted copy that it keeps for an offline start. During a refresh,
+the hosts know that the app is not on screen, so they continue to send notifications, and the app does
+not mark a chat as read.
+
+On iPhone, Settings > General > Background App Refresh turns this off. Signing out stops it on both
+phones.
 
 ## Optional macOS Host Manager
 

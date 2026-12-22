@@ -1,5 +1,3 @@
-import emojiRegex from "emoji-regex";
-
 import { INPUT_LIMITS } from "./input-limits";
 import { type AgentInstructionsChange, isAgentInstructionsChange } from "./ipc-agent-instructions";
 import { type AttachmentSummary, isAttachmentSummary } from "./ipc-attachments";
@@ -12,7 +10,9 @@ import {
   isConversationSubagents,
 } from "./ipc-conversation-subagents";
 import { type ConversationTurnTrace, isConversationTurnTrace } from "./ipc-conversation-trace";
+import { type ConversationNearPayment, isConversationNearPayment } from "./ipc-near-wallet";
 import { QUEUE_DELIVERY_STATUSES, type QueueDelivery } from "./ipc-queue";
+import { RGI_EMOJI_PATTERN } from "./reaction-pattern";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 import { type ConversationSkillSuggestion, isConversationSkillSuggestion } from "./skill-suggestion-events";
 import { type ConversationUiBlock, isConversationUiBlock } from "./ui-blocks";
@@ -158,6 +158,12 @@ export interface ConversationQuestionPrompt {
   resolution: AgentPromptResolution | null;
 }
 
+function validMessagePrompts(question: unknown, plan: unknown, block: unknown): boolean {
+  if (question !== undefined && !isConversationQuestionPrompt(question)) return false;
+  if (plan !== undefined && !isConversationPlan(plan)) return false;
+  return block === undefined || isConversationUiBlock(block);
+}
+
 function isConversationQuestionPrompt(value: unknown): value is ConversationQuestionPrompt {
   if (!isDynamicRecord(value)) return false;
   return (
@@ -179,8 +185,6 @@ export interface ConversationReaction {
   emoji: MessageReaction;
   actor: ConversationReactionActor;
 }
-
-const RGI_EMOJI_PATTERN = emojiRegex();
 
 export function isMessageReaction(value: unknown): value is MessageReaction {
   if (!isString(value)) return false;
@@ -309,6 +313,7 @@ export function isConversationSlackAsk(value: unknown): value is ConversationSla
 export interface ConversationMessage {
   id: string;
   turnId?: string | undefined;
+  turnStartedAt?: string | undefined;
   author: ConversationMessageAuthor;
   text: string;
   createdAt: string;
@@ -342,6 +347,7 @@ export interface ConversationMessage {
   instructionsChange?: AgentInstructionsChange | undefined;
   skillSuggestion?: ConversationSkillSuggestion | undefined;
   uiBlock?: ConversationUiBlock | undefined;
+  nearPayment?: ConversationNearPayment | undefined;
   trace?: ConversationTurnTrace | undefined;
   /** Set on a user message that GoAhead wrote to a Slack orchestrator. The chat draws a card. */
   slackAsk?: ConversationSlackAsk | undefined;
@@ -363,6 +369,7 @@ export function isConversationMessage(value: unknown): value is ConversationMess
     (author === "user" || author === "assistant" || author === "agent" || author === "system") &&
     (status === "streaming" || status === "completed" || status === "failed" || status === "interrupted") &&
     (value.turnId === undefined || isIdentifier(value.turnId)) &&
+    (value.turnStartedAt === undefined || isBoundedString(value.turnStartedAt, 160)) &&
     (value.itemType === undefined || isBoundedString(value.itemType, INPUT_LIMITS.identifier)) &&
     (value.source === undefined ||
       value.source === "user" ||
@@ -394,13 +401,12 @@ export function isConversationMessage(value: unknown): value is ConversationMess
         isBoundedString(value.routine.scheduledFor, 160))) &&
     (value.imageGeneration === undefined || isImageGenerationInfo(value.imageGeneration)) &&
     (value.videoGeneration === undefined || isVideoGenerationInfo(value.videoGeneration)) &&
-    (value.questionPrompt === undefined || isConversationQuestionPrompt(value.questionPrompt)) &&
-    (value.plan === undefined || isConversationPlan(value.plan)) &&
+    validMessagePrompts(value.questionPrompt, value.plan, value.uiBlock) &&
     (value.subagents === undefined || isConversationSubagents(value.subagents)) &&
     (value.memoryChanges === undefined || isConversationMemoryChanges(value.memoryChanges)) &&
     (value.instructionsChange === undefined || isAgentInstructionsChange(value.instructionsChange)) &&
     (value.skillSuggestion === undefined || isConversationSkillSuggestion(value.skillSuggestion)) &&
-    (value.uiBlock === undefined || isConversationUiBlock(value.uiBlock)) &&
+    (value.nearPayment === undefined || isConversationNearPayment(value.nearPayment)) &&
     (value.trace === undefined || isConversationTurnTrace(value.trace)) &&
     (value.slackAsk === undefined || isConversationSlackAsk(value.slackAsk)) &&
     (value.autoModelName === undefined || isBoundedString(value.autoModelName, INPUT_LIMITS.modelName))
@@ -417,6 +423,7 @@ function isConversationDelivery(value: unknown): boolean {
 }
 
 export const ROUTINE_QUIET_ANSWER_ITEM_TYPE = "routine_quiet_answer";
+export const ROUTINE_REPORTED_ANSWER_ITEM_TYPE = "routine_reported_answer";
 
 export function routineQuietStepsItemId(turnId: string): string {
   return `${turnId}:quiet-steps`;

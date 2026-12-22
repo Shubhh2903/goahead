@@ -21,7 +21,6 @@ export const messages = {
   "update.provider.updating": "{name} güncelleniyor",
   "update.provider.downloading": "{name} indiriliyor",
   "update.provider.downloaded": "{name} indirildi",
-  "update.provider.downloadFailed": "{name} indirilemedi",
   "update.provider.downloadFailedRetry": "İndirme başarısız oldu. Tekrar deneyin.",
   "update.provider.waiting": "{name} güncellemesi bekliyor",
   "update.provider.failed": "{name} güncellemesi başarısız oldu",

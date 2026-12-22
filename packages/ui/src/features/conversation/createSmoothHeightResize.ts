@@ -1,16 +1,42 @@
 import { prefersReducedMotion } from "@openbot/ui/utils";
-import { onCleanup, onSettled } from "solid-js";
+import { createEffect, onCleanup } from "solid-js";
+
+export function observeContentHeight(element: HTMLElement, measure: (height: number) => void): () => void {
+  let frame = 0;
+  const schedule = () => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (element.isConnected) measure(element.getBoundingClientRect().height);
+    });
+  };
+  const sizes = new ResizeObserver(schedule);
+  const changes = new MutationObserver(schedule);
+  sizes.observe(element);
+  changes.observe(element, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+    attributeFilter: ["style", "data-selected"],
+  });
+  schedule();
+  return () => {
+    sizes.disconnect();
+    changes.disconnect();
+    cancelAnimationFrame(frame);
+  };
+}
 
 interface SmoothHeightResizeOptions {
   container: () => HTMLElement | undefined;
   content: () => HTMLElement | undefined;
   enabled?: () => boolean;
   skip?: () => boolean;
+  holdMeasuredHeight?: boolean;
 }
 
 export function createSmoothHeightResize(options: SmoothHeightResizeOptions): void {
   let animation: Animation | undefined;
-  let previousHeight: number | undefined;
 
   const finishAnimation = (current?: Animation) => {
     if (current && animation !== current) return;
@@ -23,42 +49,44 @@ export function createSmoothHeightResize(options: SmoothHeightResizeOptions): vo
     finishAnimation();
   };
 
-  onSettled(() => {
-    const observer = new ResizeObserver(() => {
+  createEffect(
+    () => options.enabled?.() !== false,
+    (enabled) => {
+      if (!enabled) return;
       const container = options.container();
       const content = options.content();
       if (!container || !content) return;
-      const nextHeight = content.getBoundingClientRect().height;
-      const previous = previousHeight;
-      previousHeight = nextHeight;
-      if (
-        previous === undefined ||
-        previous === nextHeight ||
-        options.enabled?.() === false ||
-        prefersReducedMotion()
-      ) {
-        return;
-      }
-      if (options.skip?.()) {
-        cancelAnimation();
-        return;
-      }
-
-      const animatedHeight = Number.parseFloat(getComputedStyle(container).height);
-      const startHeight = animation && Number.isFinite(animatedHeight) ? animatedHeight : previous;
-      animation?.cancel();
-      container.setAttribute("data-resizing", "true");
-      const current = container.animate([{ height: `${startHeight}px` }, { height: `${nextHeight}px` }], {
-        duration: resizeDuration(),
-        easing: resizeEasing(),
+      let previousHeight: number | undefined;
+      const releaseHeight = () => {
+        if (options.holdMeasuredHeight) container.style.removeProperty("height");
+      };
+      const stop = observeContentHeight(content, (nextHeight) => {
+        const previous = previousHeight;
+        previousHeight = nextHeight;
+        if (prefersReducedMotion() || options.skip?.()) {
+          releaseHeight();
+          cancelAnimation();
+          return;
+        }
+        if (options.holdMeasuredHeight) container.style.height = `${nextHeight}px`;
+        if (previous === undefined || previous === nextHeight) return;
+        const animatedHeight = Number.parseFloat(getComputedStyle(container).height);
+        const startHeight = animation && Number.isFinite(animatedHeight) ? animatedHeight : previous;
+        animation?.cancel();
+        container.setAttribute("data-resizing", "true");
+        const current = container.animate([{ height: `${startHeight}px` }, { height: `${nextHeight}px` }], {
+          duration: resizeDuration(),
+          easing: resizeEasing(),
+        });
+        animation = current;
+        void current.finished.then(() => finishAnimation(current)).catch(() => undefined);
       });
-      animation = current;
-      void current.finished.then(() => finishAnimation(current)).catch(() => undefined);
-    });
-    const content = options.content();
-    if (content) observer.observe(content);
-    return () => observer.disconnect();
-  });
+      return () => {
+        stop();
+        releaseHeight();
+      };
+    },
+  );
 
   onCleanup(cancelAnimation);
 }

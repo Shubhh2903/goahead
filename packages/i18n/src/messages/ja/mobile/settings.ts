@@ -30,21 +30,13 @@ export const messages = {
   "mobile.settings.billing.noPlans": "プランなし",
   "mobile.settings.billing.loading": "お支払い情報を読み込み中…",
   "mobile.settings.billing.loadFailed": "お支払い情報を読み込めませんでした。もう一度お試しください。",
-  "mobile.settings.billing.empty": "このアカウントにはプランがありません。",
-  "mobile.settings.billing.plan": "プラン",
   "mobile.settings.billing.period": "請求期間",
-  "mobile.settings.billing.renewsOn": "更新日",
-  "mobile.settings.billing.endsOn": "終了日",
-  "mobile.settings.billing.price": "価格",
   "mobile.settings.billing.pricePerMonth": "{price} / 月",
   "mobile.settings.billing.pricePerYear": "{price} / 年",
-  "mobile.settings.billing.statusLabel": "状態",
   "mobile.settings.billing.status.trialing": "試用中",
   "mobile.settings.billing.status.pastDue": "支払いに失敗",
   "mobile.settings.billing.status.unpaid": "未払い",
   "mobile.settings.billing.status.paused": "一時停止中",
-  "mobile.settings.billing.footer":
-    "プランや支払い方法の変更、請求書の確認は、コンピューターの GoAhead で「設定」→「お支払い」を開いてください。",
   "mobile.settings.support.help": "ヘルプ",
   "mobile.settings.support.discord": "Discord でチケットを作成",
   "mobile.settings.support.discordHint": "いちばん早くサポートを受けられます",
@@ -72,8 +64,6 @@ export const messages = {
   "mobile.settings.sessions.title": "サインイン中のデバイス",
   "mobile.settings.sessions.loading": "セッションを読み込んでいます…",
   "mobile.settings.sessions.refresh": "セッションを更新",
-  "mobile.settings.sessions.updateFailed":
-    "アカウントのセッションを更新できませんでした。更新してもう一度お試しください。",
   "mobile.settings.sessions.empty": "有効なアカウントセッションはありません。",
   "mobile.settings.sessions.row": "{kind} · 最終アクティブ {date}",
   "mobile.settings.sessions.rowCurrent": "{kind} · 最終アクティブ {date} · このデバイス",
@@ -202,22 +192,12 @@ export const messages = {
   "mobile.settings.liveActivities.retry": "ライブアクティビティの設定をもう一度保存",
   "mobile.settings.notifications.title": "通知",
   "mobile.settings.notifications.toggle": "通知を許可",
-  "mobile.settings.notifications.footer":
-    "エージェントが作業を終えたとき、エラーで止まったとき、または入力、承認、ブラウザーでの操作が必要なときに通知します。このアプリまたはデスクトップアプリで GoAhead を使っている間は通知しません。ライブアクティビティの表示中は、代わりにライブアクティビティに表示します。",
-  "mobile.settings.notifications.footerAndroid":
-    "エージェントが作業を終えたとき、エラーで止まったとき、または入力、承認、ブラウザーでの操作が必要なときに通知します。このアプリまたはデスクトップアプリで GoAhead を使っている間は通知しません。",
   "mobile.settings.notifications.denied": "iOS の設定で GoAhead の通知がオフになっています。",
   "mobile.settings.notifications.deniedAndroid": "Android の設定で GoAhead の通知がオフになっています。",
   "mobile.settings.notifications.openSettings": "iOS の設定を開く",
   "mobile.settings.notifications.openSettingsAndroid": "Android の設定を開く",
   "mobile.settings.notifications.preview": "返信のプレビューを表示",
-  "mobile.settings.notifications.previewFooter":
-    "返信の冒頭、質問、または承認が必要な操作を表示します。Apple と GoAhead アカウントサービスはこの内容を読めません。",
-  "mobile.settings.notifications.previewFooterAndroid":
-    "返信の冒頭、質問、または承認が必要な操作を表示します。Google と GoAhead アカウントサービスはこの内容を読めません。",
   "mobile.settings.notifications.threadReplies": "スレッドの返信",
-  "mobile.settings.notifications.threadRepliesFooter":
-    "スレッドの返信をオンにすると、エージェントがスレッドで作業を終えたとき、またはエラーで止まったときに通知します。オフでも、スレッドで入力または承認が必要なときは通知します。",
   "mobile.settings.notifications.sound": "サウンド",
   "mobile.settings.notifications.playSound": "サウンドを再生",
   "mobile.settings.notifications.sound.openbot": "GoAhead",
@@ -227,10 +207,6 @@ export const messages = {
   "mobile.settings.notifications.sound.press": "キー",
   "mobile.settings.notifications.sound.default": "iOS のデフォルト",
   "mobile.settings.notifications.sound.defaultAndroid": "Android のデフォルト",
-  "mobile.settings.notifications.soundFooter":
-    "通知とライブアクティビティはこのサウンドを再生します。ライブアクティビティは画面も点灯します。GoAhead のサウンドは、デスクトップアプリがタスク完了時に鳴らすサウンドです。その次の 4 つは、デスクトップアプリのサウンドテーマのサウンドです。",
-  "mobile.settings.notifications.soundFooterAndroid":
-    "通知はこのサウンドを再生します。GoAhead のサウンドは、デスクトップアプリがタスク完了時に鳴らすサウンドです。その次の 4 つは、デスクトップアプリのサウンドテーマのサウンドです。",
   "mobile.settings.notifications.level.all": "すべてのアクティビティ",
   "mobile.settings.notifications.level.needsMe": "自分が必要なときのみ",
   "mobile.settings.notifications.level.nothing": "なし",
@@ -359,16 +335,9 @@ export const messages = {
     "このバージョンのアプリは返信を読み上げられません。音声会話を使うにはアプリを更新してください。",
   "mobile.settings.voice.removeFailed": "削除できませんでした。もう一度お試しください。",
   "mobile.settings.voice.engine.title": "返信の音声",
-  "mobile.settings.voice.engine.footer": "チェックした声が、音声会話でエージェントの返信を読み上げます。",
   "mobile.settings.voice.engine.supertonic": "Supertonic 3",
-  "mobile.settings.voice.engine.elevenLabs": "ElevenLabs",
   "mobile.settings.voice.supertonic.title": "Supertonic 3",
-  "mobile.settings.voice.supertonic.footer":
-    "モデルを一度ダウンロードします(Wi-Fi 推奨)。削除するまでこのスマートフォンに保存されます。",
-  "mobile.settings.voice.supertonic.model": "音声モデル",
   "mobile.settings.voice.supertonic.downloading": "ダウンロード中… {percent}",
-  "mobile.settings.voice.supertonic.ready": "ダウンロード済み · {size}",
-  "mobile.settings.voice.supertonic.missing": "未ダウンロード · {size}",
   "mobile.settings.voice.supertonic.verifyFailed":
     "ダウンロードしたファイルが破損していました。もう一度ダウンロードしてください。",
   "mobile.settings.voice.supertonic.downloadFailed":
@@ -395,9 +364,6 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.testFailed": "ElevenLabs から応答がありません。もう一度お試しください。",
   "mobile.settings.voice.elevenLabs.refused": "ElevenLabs がリクエストを拒否しました: {reason}",
   "mobile.settings.voice.elevenLabs.getKey": "API キーを取得",
-  "mobile.settings.voice.engine.supertonicReady": "このスマートフォン上 · {voice}",
-  "mobile.settings.voice.engine.supertonicMissing": "ダウンロードが必要 · {size}",
-  "mobile.settings.voice.engine.elevenLabsNoKey": "API キーを追加して使用",
   "mobile.settings.voice.choiceFooter": "声をタップして使用します。再生をタップすると先に試聴できます。",
   "mobile.settings.voice.choiceDownloadFirst":
     "声を試聴するには、設定 > 音声 で Supertonic 3 をダウンロードしてください。",
@@ -415,41 +381,22 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.permissionsFooter":
     "ElevenLabs で Developers > API keys を開き、キーを作成します。Restrict key をオンにする場合は、これらの権限を設定し、ほかはオフのままにしてください。制限のないキーも使えます。",
   "mobile.settings.voice.recognition.title": "音声認識",
-  "mobile.settings.voice.recognition.footer": "チェックした方式で、音声会話や音声入力での発話を認識します。",
   "mobile.settings.voice.recognition.system": "端末の音声認識",
-  "mobile.settings.voice.recognition.systemHint": "ダウンロード不要 · 一度に 1 言語",
   "mobile.settings.voice.recognition.parakeet": "Parakeet v3",
-  "mobile.settings.voice.recognition.parakeetReady": "この端末で動作 · 言語を自動で判別",
   "mobile.settings.voice.recognition.parakeetUnsupported": "6 GB 以上のメモリを搭載した端末が必要です",
-  "mobile.settings.voice.recognition.parakeetFooter":
-    "Parakeet はデスクトップと同じく、この端末で動作します。ヨーロッパの 25 言語から話している言語を判別し、音声は端末の外に出ません。モデルのダウンロードが終わるまでは、端末の音声認識を使います。",
   "mobile.settings.voice.recognition.parakeetUnified": "Parakeet Unified（英語）",
-  "mobile.settings.voice.recognition.parakeetUnifiedReady": "この端末で動作 · 英語のみ",
-  "mobile.settings.voice.recognition.parakeetUnifiedFooter":
-    "Parakeet Unified はデスクトップと同じく、この端末で動作します。英語のみを認識し、句読点を付け、Parakeet v3 より誤りが少なくなります。音声は端末の外に出ません。モデルをダウンロードするまでは、端末の音声認識が聞き取ります。",
   "mobile.settings.voice.recognition.qwen": "Qwen3-ASR",
-  "mobile.settings.voice.recognition.qwenReady": "この端末で動作 · 中国語と英語の混在にも対応",
-  "mobile.settings.voice.recognition.qwenFooter":
-    "Qwen3-ASR はこの端末で動作します。30 の言語と 22 の中国語方言から話している言語を自動で判別し、1 つの文で中国語と英語を混ぜても認識します。音声は端末の外に出ません。モデルをダウンロードするまでは、端末の音声認識が聞き取ります。",
   "mobile.settings.voice.recognition.elevenLabs": "ElevenLabs Scribe",
-  "mobile.settings.voice.recognition.elevenLabsHint": "90 以上の言語 · 音声を ElevenLabs に送信",
-  "mobile.settings.voice.recognition.model": "音声モデル",
   "mobile.settings.voice.recognition.removeTitle": "音声モデルを削除しますか？",
   "mobile.settings.voice.recognition.removeBody": "モデルを再度ダウンロードするまで、端末の音声認識を使います。",
   "mobile.settings.voice.elevenLabs.permissionTranscription": "Speech to Text: Access",
   "mobile.settings.voice.elevenLabs.permissionTranscriptionHint":
     "ElevenLabs Scribe をチェックしたときに音声を認識します。",
   "mobile.settings.voice.elevenLabs.keyPlaceholder": "sk_…",
-  "mobile.settings.voice.tab.listening": "聞き取り",
-  "mobile.settings.voice.tab.speaking": "読み上げ",
-  "mobile.settings.voice.tab.gptLive": "GPT ライブ",
   "mobile.settings.voice.pause.title": "送信までの間",
   "mobile.settings.voice.pause.label": "新しい言葉を待つ時間",
-  "mobile.settings.voice.pause.footer":
-    "音声会話では、この長さだけ新しい言葉を認識しないと GoAhead が言葉を送信します。言葉のない雑音では聞き取りは続きません。ゆっくり話す場合や考えるために止まる場合は、長めの間を選んでください。",
   "mobile.settings.voice.pause.seconds": "{seconds} 秒",
   "mobile.settings.voice.speed.title": "返信の速度",
-  "mobile.settings.voice.speed.footer": "GoAhead が読み上げる返信の速度です。音声会話にも適用されます。",
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
@@ -467,15 +414,9 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.update": "そのコンピューターに新しい GoAhead が必要です",
   "mobile.settings.voice.gptLive.status.signIn": "ChatGPT で Codex にサインイン",
   "mobile.settings.voice.server.title": "音声サーバー",
-  "mobile.settings.voice.server.row": "OpenAI 互換サーバー",
-  "mobile.settings.voice.server.notSetUp": "未設定",
   "mobile.settings.voice.server.footer":
     "デスクトップと同じく、Speaches や Kokoro-FastAPI など、OpenAI の /v1/audio ルートを持つ自分のサーバーです。GoAhead は録音と返信のテキストをそのアドレスにだけ送ります。同じネットワークなど、電話からそのアドレスに接続できる必要があります。",
   "mobile.settings.voice.server.choice": "自分の音声サーバー",
-  "mobile.settings.voice.server.dictationReady": "音声サーバー · {model}",
-  "mobile.settings.voice.server.dictationOff": "音声サーバーで音声入力を設定してください",
-  "mobile.settings.voice.server.speechReady": "音声サーバー · {model} · {voice}",
-  "mobile.settings.voice.server.speechOff": "音声サーバーで読み上げを設定してください",
   "mobile.settings.voice.server.address": "アドレス",
   "mobile.settings.voice.server.addressHint": "API のベースアドレス（例: http://studio.local:8000/v1）。",
   "mobile.settings.voice.server.apiKey": "API キー（任意）",
@@ -496,22 +437,9 @@ export const messages = {
   "mobile.settings.voice.server.removeFailed": "音声サーバーを削除できませんでした。",
   "mobile.settings.voice.elevenLabs.recognitionFooter":
     "GoAhead は 1 回限りのトークンで音声を ElevenLabs にストリーミングし、料金は ElevenLabs のアカウントに請求されます。キーはこの端末に保存されます。",
-  "mobile.settings.voice.elevenLabs.model.title": "モデル",
-  "mobile.settings.voice.elevenLabs.model.footer":
-    "ElevenLabs ではモデルごとに料金が異なります。変更は次の返信から適用されます。",
-  "mobile.settings.voice.elevenLabs.model.flash": "最速",
-  "mobile.settings.voice.elevenLabs.model.multilingual": "より自然 · 低速",
-  "mobile.settings.voice.elevenLabs.model.v3": "表現豊か · 低速",
-  "mobile.settings.voice.elevenLabs.model.v4Turbo": "90以上の言語 · 高速",
-  "mobile.settings.voice.elevenLabs.model.v4": "最高品質 · 90以上の言語 · 低速",
-  "mobile.settings.agents.title": "エージェント",
-  "mobile.settings.agents.serversFooter":
-    "サーバーを選んでください。オーナーまたは管理者であるサーバーだけが表示されます。",
   "mobile.settings.agents.offline": "エージェントの設定を変更するには、このサーバーに接続してください。",
   "mobile.settings.agents.loadFailed": "エージェントを読み込めませんでした。",
   "mobile.settings.agents.defaults": "デフォルト",
-  "mobile.settings.agents.defaultsFooter": "エージェントごとに変更しない限り、エージェントはこのデフォルトに従います。",
-  "mobile.settings.agents.value": "デフォルト: {value}",
   "mobile.settings.agents.on": "オン",
   "mobile.settings.agents.off": "オフ",
   "mobile.settings.agents.count": "{total} 件中 {on} 件がオン",
@@ -576,8 +504,6 @@ export const messages = {
   "mobile.settings.shortcuts.card.locked.action": "GoAhead を開く",
   "mobile.settings.shortcuts.card.message": "{name} にメッセージ",
   "mobile.settings.shortcuts.card.messagePrompt": "{name} へのメッセージ",
-  "mobile.settings.shortcuts.footer":
-    "ショートカットアプリの Send Message はこのエージェントに送信します。アプリは開きません。Open Agent はこのエージェントのチャットを開きます。",
   "mobile.settings.shortcuts.send.sent": "送信済み",
   "mobile.settings.shortcuts.send.failed": "GoAhead はこれを送信できませんでした。",
   "mobile.settings.shortcuts.send.unconfirmed":

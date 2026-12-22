@@ -1,8 +1,10 @@
 import type { CentralAuthUser } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { PRESENCE_KEY, type PresenceAck } from "./client-browser-messages";
+import { isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import type { HostListCache } from "@openbot/team-client/remote-directory";
+import { decodeSharingEnabled, PRESENCE_KEY, type PresenceAck, SHARING_ENABLED_KEY } from "./client-browser-messages";
+import { isStoredValue } from "./x-messages";
 
-const SESSION_KEY = "openbot.session.v1";
+export const SESSION_KEY = "openbot.session.v1";
 const DEVICE_KEY = "openbot.device.v1";
 const SERVER_KEY = "openbot.server.v1";
 const HOST_KEY_PREFIX = "openbot.host-key.v1:";
@@ -10,6 +12,8 @@ const HOST_PROTOCOL_PREFIX = "openbot.host-protocol.v1:";
 const OPEN_CHAT_KEY = "openbot.open-chat.v1";
 const X_CHATS_KEY = "openbot.x-chats.v1";
 const X_CHATS_KEPT = 20;
+const HOST_LIST_KEY = "openbot.host-list.v1";
+const HOST_LIST_TTL_MS = 15 * 60_000;
 
 let area: chrome.storage.StorageArea | null = null;
 
@@ -31,7 +35,7 @@ export function decodeUser(value: unknown): CentralAuthUser | null {
     email: value.email,
     name: isString(value.name) ? value.name : null,
     avatarUrl: isString(value.avatarUrl) ? value.avatarUrl : null,
-    analyticsEnabled: null,
+    analyticsEnabled: isBoolean(value.analyticsEnabled) ? value.analyticsEnabled : null,
     chatColor: null,
   };
 }
@@ -44,11 +48,35 @@ export async function readSession(): Promise<ExtensionSession | null> {
 }
 
 export function saveSession(session: ExtensionSession): Promise<void> {
-  return local().set({ [SESSION_KEY]: { token: session.token, user: { ...session.user } } });
+  const { followUpPreferences: _followUpPreferences, ...user } = session.user;
+  return local().set({ [SESSION_KEY]: { token: session.token, user } });
 }
 
 export function clearSession(): Promise<void> {
-  return local().remove([SESSION_KEY, SERVER_KEY, OPEN_CHAT_KEY, X_CHATS_KEY]);
+  return local().remove([SESSION_KEY, SERVER_KEY, OPEN_CHAT_KEY, X_CHATS_KEY, HOST_LIST_KEY]);
+}
+
+function listsHosts(body: unknown): boolean {
+  return isDynamicRecord(body) && Array.isArray(body.hosts) && body.hosts.length > 0;
+}
+
+export function hostListCache(accountId: string): HostListCache {
+  return {
+    read: async () => {
+      const value = (await local().get(HOST_LIST_KEY))[HOST_LIST_KEY];
+      if (!isDynamicRecord(value) || value.accountId !== accountId || !isNumber(value.at)) return null;
+      const age = Date.now() - value.at;
+      return age >= 0 && age < HOST_LIST_TTL_MS && listsHosts(value.body) ? value.body : null;
+    },
+    write: async (body) => {
+      if (!listsHosts(body) || !isStoredValue(body)) return;
+      await local().set({ [HOST_LIST_KEY]: { accountId, at: Date.now(), body } });
+    },
+  };
+}
+
+export function forgetHostList(): Promise<void> {
+  return local().remove(HOST_LIST_KEY);
 }
 
 export interface ChatToOpen {
@@ -145,4 +173,8 @@ export function saveHostProtocol(accountId: string, hostId: string, protocol: nu
 
 export function savePresenceAck(ack: PresenceAck): Promise<void> {
   return local().set({ [PRESENCE_KEY]: { ...ack } });
+}
+
+export async function readSharingEnabled(): Promise<boolean> {
+  return decodeSharingEnabled((await local().get(SHARING_ENABLED_KEY))[SHARING_ENABLED_KEY]);
 }

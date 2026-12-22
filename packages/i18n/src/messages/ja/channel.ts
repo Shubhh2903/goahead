@@ -7,7 +7,6 @@ export const messages = {
   "channel.activity.status": "{sentence}: {label}",
   "channel.stoppedTask.label": "{name} の停止したタスク",
   "channel.stoppedTask.reassignLabel": "{name} の停止したタスクを再割り当てします",
-  "channel.stoppedTask.reassign": "再割り当て",
   "channel.stoppedTask.cancel": "タスクを中止",
   "channel.stoppedTask.assignmentLoop": "{names} がこのタスクを何度も受け渡しました。ループを防ぐために停止しました。",
   "channel.stoppedTask.assignmentLoopMembers":

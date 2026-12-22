@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 // Failure modes: an upgrade loses a routine or its trigger; an old routine gets a run condition and so
 // stops starting its agent; a retry adds a column twice; the CHECK accepts text that is not JSON.
@@ -73,7 +73,9 @@ function upgraded(before: Record<string, Record<string, SQLOutputValue>[]>) {
               ...row,
               run_condition: null,
               run_condition_fingerprint: null,
-              ...(table === "projection_agent_routines" ? { run_in: "chat" } : {}),
+              ...(table === "projection_agent_routines"
+                ? { run_in: "chat", check_script: null, ends_at: null, ended_at: null, end_reason: null }
+                : {}),
             }
           : row,
       ),
@@ -90,7 +92,9 @@ describe("routine run condition migration", () => {
       const before = rows(db, tables);
       migrateOpenBotDatabase(db);
       expect(rows(db, tables)).toEqual(upgraded(before));
-      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 74 });
+      expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
+        version: LATEST_SCHEMA_VERSION,
+      });
       expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
       expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });

@@ -179,7 +179,6 @@ export const messages = {
     "אפליקציות וכלים שסוכן GoAhead יכול להשתמש בהם. פותחים אפליקציה ב-OpenBot ושם מחליטים למה היא מתחברת.",
   "sitePage.marketplace.agentTitle": "{name} — סוכן GoAhead",
   "sitePage.marketplace.skillTitle": "{name} — מיומנות GoAhead",
-  "sitePage.marketplace.agentImageAlt": "{name}, סוכן GoAhead מאת {creator}",
   "sitePage.marketplace.skillImageAlt": "{name}, מיומנות GoAhead מאת {creator}",
   "sitePage.marketplace.categories": "קטגוריות",
   "sitePage.marketplace.allCategories": "הכול",

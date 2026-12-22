@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
   AUTOMATIC_VOICE_LANGUAGE,
   isVoiceServerRoutes,
+  type MeetServerModelId,
   sameCustomProviderOrigin,
   VOICE_SERVER_LIMITS,
   type VoiceLanguage,
@@ -18,13 +20,16 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import {
   decodeVoiceServerWav,
   OPENAI_VOICES,
+  shortVoiceServerModel,
+  transcriptWithoutPromptEcho,
   VOICE_SERVER_VOICE_PATHS,
   voiceServerHost,
   voiceServerModelLists,
   voiceServerVoiceNames,
+  voiceTranscriptionPrompt,
 } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, registerSecretValue } from "@openbot/logging";
+import { createOpenBotLogger, redactSecrets, registerSecretValue } from "@openbot/logging";
 import { Effect, Schema } from "effect";
 import { readLimitedBody } from "../backend/limited-body";
 import { PreferenceStore } from "./preference-file";
@@ -98,6 +103,22 @@ export class VoiceServerService extends EventEmitter<VoiceServerEvents> {
     return { address: server.address, hasApiKey: this.#apiKeys.get() !== null, routes: { ...server.routes } };
   }
 
+  meetModel(): { id: MeetServerModelId; name: string } | null {
+    const { server } = this.#preferences.get();
+    const model = server?.routes.dictation ? server.routes.transcriptionModel : null;
+    if (!server || !model) return null;
+    const target = createHash("sha256")
+      .update(JSON.stringify([server.address, model]))
+      .digest("hex");
+    return {
+      id: `voice-server-${target}`,
+      name: redactSecrets(shortVoiceServerModel(model))
+        .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "")
+        .trim()
+        .slice(0, 128),
+    };
+  }
+
   dictates(): boolean {
     return this.#preferences.get().server?.routes.dictation === true;
   }
@@ -140,7 +161,9 @@ export class VoiceServerService extends EventEmitter<VoiceServerEvents> {
     this: VoiceServerService,
     wav: Uint8Array,
     language: VoiceLanguage,
+    meetModelId?: MeetServerModelId,
   ) {
+    if (meetModelId && this.meetModel()?.id !== meetModelId) return yield* routeOff();
     const { server } = this.#preferences.get();
     const model = server?.routes.dictation ? server.routes.transcriptionModel : null;
     if (!server || !model) return yield* routeOff();
@@ -150,7 +173,16 @@ export class VoiceServerService extends EventEmitter<VoiceServerEvents> {
       model,
       wav,
       language,
-      { label: "Voice server" },
+      {
+        label: "Voice server",
+        refused: (status) =>
+          status === 404
+            ? sourceText("error.voice.server.modelUnsupported", {
+                host: voiceServerHost(server.address),
+                model: shortVoiceServerModel(model),
+              })
+            : null,
+      },
     );
   }).bind(this);
 
@@ -214,7 +246,10 @@ export function transcribeRecording(
   form.set("file", new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "audio.wav");
   form.set("model", model);
   form.set("response_format", "json");
-  if (language !== AUTOMATIC_VOICE_LANGUAGE) form.set("language", language);
+  const hint = language === AUTOMATIC_VOICE_LANGUAGE ? null : language;
+  if (hint) form.set("language", hint);
+  const prompt = voiceTranscriptionPrompt(model, hint);
+  if (prompt) form.set("prompt", prompt);
   const startedAt = Date.now();
   return exchange(
     fetcher,
@@ -230,7 +265,9 @@ export function transcribeRecording(
   ).pipe(
     Effect.flatMap((body) =>
       isDynamicRecord(body) && isString(body.text)
-        ? Effect.succeed({ text: body.text.trim() } satisfies VoiceTranscriptionResult)
+        ? Effect.succeed({
+            text: transcriptWithoutPromptEcho(body.text.trim(), prompt),
+          } satisfies VoiceTranscriptionResult)
         : Effect.fail(invalidAnswer(target.address)),
     ),
     Effect.mapError((failure) => {

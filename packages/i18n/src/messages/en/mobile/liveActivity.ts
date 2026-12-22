@@ -11,6 +11,7 @@ export const messages = defineMessages("mobile.liveActivity", {
   "mobile.liveActivity.unread": { other: "{count} unread" },
   "mobile.liveActivity.moreRequests": { one: "+{count} more request", other: "+{count} more requests" },
   "mobile.liveActivity.moreChats": { other: "+{count} more" },
+  "mobile.liveActivity.planStep": "Step {current} of {total}",
   "mobile.liveActivity.question.fallback": "{name} needs an answer.",
   "mobile.liveActivity.approval.fallback": "Review the requested action before it runs.",
   "mobile.liveActivity.takeover.fallback": "Complete the browser step so the agent can continue.",
@@ -48,4 +49,8 @@ export const messages = defineMessages("mobile.liveActivity", {
   "mobile.liveActivity.island.approvalPermissions": "Permissions need review",
   "mobile.liveActivity.android.channel": "Agent activity",
   "mobile.liveActivity.android.channelDescription": "Shows what your agents do while GoAhead is in the background.",
+  "mobile.liveActivity.androidChannel": "Live updates",
+  "mobile.liveActivity.voiceCall.mute": "Mute",
+  "mobile.liveActivity.voiceCall.unmute": "Unmute",
+  "mobile.liveActivity.voiceCall.end": "End",
 });

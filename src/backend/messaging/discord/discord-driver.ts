@@ -1,4 +1,5 @@
 import { open, rm } from "node:fs/promises";
+import { DISCORD_MANAGE_THREADS } from "@openbot/contracts/discord-app";
 import {
   DISCORD_LIST_MESSAGES_LIMIT,
   DISCORD_MESSAGE_TEXT_LIMIT,
@@ -8,9 +9,11 @@ import {
   type DiscordEmbed,
   type DiscordHistoryMessage,
   decodeDiscordChannels,
+  decodeDiscordForumTags,
   decodeDiscordHistory,
   decodeDiscordMessageId,
   decodeDiscordName,
+  decodeDiscordPermissions,
   decodeDiscordRoles,
 } from "@openbot/contracts/signal-protocol/discord-api";
 import { sourceText } from "@openbot/i18n/source";
@@ -30,10 +33,12 @@ import type {
   MessagingDriverOptions,
   MessagingIngress,
   MessagingPlaces,
+  PostChange,
   RecentMessages,
   StatusReaction,
+  ThreadChange,
 } from "../messaging-types";
-import { DiscordApiError, MessagingAdapterError } from "../messaging-types";
+import { DiscordApiError, MessagingAdapterError, PostTagsRefused } from "../messaging-types";
 import {
   discordContextText,
   discordCustomId,
@@ -124,7 +129,7 @@ class DiscordAdapter implements MessagingAdapter {
     target: MessageTarget,
     messageId: string,
     body: MessageBody,
-  ): Effect.fn.Return<void, MessagingAdapterError> {
+  ): Effect.fn.Return<string, MessagingAdapterError> {
     yield* this.#call(
       {
         op: "editMessage",
@@ -134,6 +139,18 @@ class DiscordAdapter implements MessagingAdapter {
         content: clip(body.text),
         buttons: buttons(body),
       },
+      ignoreAnswer,
+    );
+    return messageId;
+  });
+
+  readonly remove = Effect.fnUntraced(function* (
+    this: DiscordAdapter,
+    target: MessageTarget,
+    messageId: string,
+  ): Effect.fn.Return<void, MessagingAdapterError> {
+    yield* this.#call(
+      { op: "deleteMessage", guildId: this.#guildId, channelId: target.platformChannelId, messageId },
       ignoreAnswer,
     );
   });
@@ -196,15 +213,7 @@ class DiscordAdapter implements MessagingAdapter {
       firstId = replaceMessageId;
       const updated = yield* Effect.result(this.edit(target, replaceMessageId, { text: first }));
       if (Result.isFailure(updated)) {
-        yield* this.#call(
-          {
-            op: "deleteMessage",
-            guildId: this.#guildId,
-            channelId: target.platformChannelId,
-            messageId: replaceMessageId,
-          },
-          ignoreAnswer,
-        ).pipe(Effect.catch(() => Effect.void));
+        yield* this.remove(target, replaceMessageId).pipe(Effect.catch(() => Effect.void));
         firstId = yield* this.post(target, { text: first });
       }
     } else firstId = yield* this.post(target, { text: first });
@@ -436,45 +445,35 @@ class DiscordAdapter implements MessagingAdapter {
     return downloadAttachment(file.url, destination, maxBytes);
   }
 
-  readonly authorName = Effect.fnUntraced(function* (this: DiscordAdapter, userId: string) {
-    const cached = this.#names.get(userId);
-    if (cached) return yield* Deferred.await(cached);
-    const name = Deferred.makeUnsafe<string>();
-    this.#names.set(userId, name);
-    yield* Effect.forkDetach(
-      this.#call({ op: "member", guildId: this.#guildId, userId }, decodeDiscordName).pipe(
-        Effect.catch(() =>
-          Effect.sync(() => {
-            this.#names.delete(userId);
-            return userId;
-          }),
-        ),
-        Effect.flatMap((result) => Deferred.succeed(name, result)),
-        Effect.uninterruptible,
-      ),
-    );
-    return yield* Deferred.await(name);
-  });
+  authorName(userId: string): Effect.Effect<string> {
+    return this.#lookupName("member", userId);
+  }
 
-  readonly placeName = Effect.fnUntraced(function* (this: DiscordAdapter, platformChannelId: string) {
-    const cached = this.#places.get(platformChannelId);
-    if (cached) return yield* Deferred.await(cached);
-    const name = Deferred.makeUnsafe<string>();
-    this.#places.set(platformChannelId, name);
-    yield* Effect.forkDetach(
-      this.#call({ op: "channel", guildId: this.#guildId, channelId: platformChannelId }, decodeDiscordName).pipe(
-        Effect.map((channel) => `#${channel}`),
-        Effect.catch(() =>
-          Effect.sync(() => {
-            this.#places.delete(platformChannelId);
-            return platformChannelId;
-          }),
-        ),
-        Effect.flatMap((result) => Deferred.succeed(name, result)),
-        Effect.uninterruptible,
-      ),
-    );
-    return yield* Deferred.await(name);
+  placeName(channelId: string): Effect.Effect<string> {
+    return this.#lookupName("channel", channelId);
+  }
+
+  readonly #lookupName = Effect.fnUntraced(function* (this: DiscordAdapter, kind: "member" | "channel", id: string) {
+    const cache = kind === "channel" ? this.#places : this.#names;
+    const existing = cache.get(id);
+    if (existing) return yield* Deferred.await(existing);
+    const pending = Deferred.makeUnsafe<string>();
+    cache.set(id, pending);
+    const guildId = this.#guildId;
+    const request: DiscordApiRequest =
+      kind === "channel" ? { op: "channel", guildId, channelId: id } : { op: "member", guildId, userId: id };
+    const lookup = this.#call(request, decodeDiscordName);
+    const complete = Effect.gen(function* () {
+      const response = yield* Effect.result(lookup);
+      if (Result.isFailure(response)) {
+        if (cache.get(id) === pending) cache.delete(id);
+        return yield* Deferred.succeed(pending, id);
+      }
+      const name = kind === "channel" ? `#${response.success}` : response.success;
+      return yield* Deferred.succeed(pending, name);
+    });
+    yield* Effect.forkDetach(complete, { uninterruptible: true });
+    return yield* Deferred.await(pending);
   });
 
   places(): Effect.Effect<MessagingPlaces, MessagingAdapterError> {
@@ -496,6 +495,56 @@ class DiscordAdapter implements MessagingAdapter {
 
   mention(userId: string): string {
     return /^[0-9]+$/.test(userId) ? `<@${userId}>` : userId;
+  }
+
+  readonly changePost = Effect.fnUntraced(function* (
+    this: DiscordAdapter,
+    placeId: string,
+    change: PostChange,
+  ): Effect.fn.Return<void, MessagingAdapterError> {
+    const thread = { guildId: this.#guildId, channelId: placeId };
+    const request: DiscordApiRequest =
+      change.action === "delete"
+        ? { op: "deleteThread", ...thread }
+        : change.action === "tags"
+          ? { op: "updateThread", ...thread, appliedTags: yield* this.#tagIds(placeId, change.tags) }
+          : { op: "updateThread", ...thread, ...threadEdit(change) };
+    yield* this.#call(request, ignoreAnswer);
+    this.#places.delete(placeId);
+  });
+
+  readonly #tagIds = Effect.fnUntraced(function* (
+    this: DiscordAdapter,
+    placeId: string,
+    names: string[],
+  ): Effect.fn.Return<string[], MessagingAdapterError> {
+    const forum = yield* this.#call(
+      { op: "forumTags", guildId: this.#guildId, channelId: placeId },
+      decodeDiscordForumTags,
+    );
+    const byName = new Map(forum.tags.map((tag) => [tag.name.toLowerCase(), tag.id]));
+    const unknown = names.filter((name) => !byName.has(name.toLowerCase()));
+    const listed = forum.tags.map((tag) => tag.name).join(", ") || "none";
+    if (unknown.length)
+      return yield* new MessagingAdapterError({
+        cause: new PostTagsRefused(
+          `This forum has no tag ${unknown.join(", ")}. Its tags are: ${listed}. The post did not change.`,
+        ),
+      });
+    if (!names.length && forum.required)
+      return yield* new MessagingAdapterError({
+        cause: new PostTagsRefused(
+          `This forum needs at least one tag on each post. Its tags are: ${listed}. The post did not change.`,
+        ),
+      });
+    return [...new Set(names.flatMap((name) => byName.get(name.toLowerCase()) ?? []))];
+  });
+
+  canChangePosts(placeId: string, userId: string): Effect.Effect<boolean, MessagingAdapterError> {
+    return this.#call(
+      { op: "memberPermissions", guildId: this.#guildId, channelId: placeId, userId },
+      decodeDiscordPermissions,
+    ).pipe(Effect.map((permissions) => (permissions & DISCORD_MANAGE_THREADS) === DISCORD_MANAGE_THREADS));
   }
 
   #call<A>(
@@ -531,6 +580,24 @@ export function discordDriver(options: { ingress?: MessagingIngress } = {}): Mes
       return new DiscordTransport(options.ingress, identity.workspaceId);
     },
   };
+}
+
+function threadEdit(
+  change: ThreadChange,
+): Pick<Extract<DiscordApiRequest, { op: "updateThread" }>, "name" | "locked" | "archived" | "pinned"> {
+  switch (change.action) {
+    case "rename":
+      return { name: change.name };
+    case "lock":
+    case "unlock":
+      return { locked: change.action === "lock" };
+    case "close":
+    case "reopen":
+      return { archived: change.action === "close" };
+    case "pin":
+    case "unpin":
+      return { pinned: change.action === "pin" };
+  }
 }
 
 function buttons(body: MessageBody): DiscordButton[] {

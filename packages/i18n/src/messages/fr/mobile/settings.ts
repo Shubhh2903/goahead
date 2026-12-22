@@ -30,21 +30,13 @@ export const messages = {
   "mobile.settings.billing.noPlans": "Aucune formule",
   "mobile.settings.billing.loading": "Chargement de la facturation…",
   "mobile.settings.billing.loadFailed": "Impossible de charger la facturation. Réessayez.",
-  "mobile.settings.billing.empty": "Ce compte n’a aucune formule.",
-  "mobile.settings.billing.plan": "Formule",
   "mobile.settings.billing.period": "Période de facturation",
-  "mobile.settings.billing.renewsOn": "Renouvellement le",
-  "mobile.settings.billing.endsOn": "Se termine le",
-  "mobile.settings.billing.price": "Prix",
   "mobile.settings.billing.pricePerMonth": "{price} / mois",
   "mobile.settings.billing.pricePerYear": "{price} / an",
-  "mobile.settings.billing.statusLabel": "État",
   "mobile.settings.billing.status.trialing": "Essai",
   "mobile.settings.billing.status.pastDue": "Échec du paiement",
   "mobile.settings.billing.status.unpaid": "Impayé",
   "mobile.settings.billing.status.paused": "En pause",
-  "mobile.settings.billing.footer":
-    "Pour changer de formule ou de moyen de paiement, ou voir les factures, ouvrez Réglages → Facturation dans GoAhead sur votre ordinateur.",
   "mobile.settings.support.help": "Obtenir de l’aide",
   "mobile.settings.support.discord": "Ouvrir un ticket sur Discord",
   "mobile.settings.support.discordHint": "Le moyen le plus rapide d’obtenir de l’aide",
@@ -72,8 +64,6 @@ export const messages = {
   "mobile.settings.sessions.title": "Appareils connectés",
   "mobile.settings.sessions.loading": "Chargement des sessions…",
   "mobile.settings.sessions.refresh": "Actualiser les sessions",
-  "mobile.settings.sessions.updateFailed":
-    "Impossible de mettre à jour les sessions du compte. Actualisez et réessayez.",
   "mobile.settings.sessions.empty": "Aucune session de compte active.",
   "mobile.settings.sessions.row": "{kind} · Dernière activité le {date}",
   "mobile.settings.sessions.rowCurrent": "{kind} · Dernière activité le {date} · Cet appareil",
@@ -203,23 +193,13 @@ export const messages = {
   "mobile.settings.liveActivities.retry": "Réessayer d’enregistrer le réglage des activités en direct",
   "mobile.settings.notifications.title": "Notifications",
   "mobile.settings.notifications.toggle": "Autoriser les notifications",
-  "mobile.settings.notifications.footer":
-    "Les agents vous préviennent quand ils terminent, s’arrêtent sur une erreur ou attendent votre réponse, une approbation ou une étape dans le navigateur. Rien n’arrive pendant que vous utilisez GoAhead ici ou dans l’app de bureau. Tant que l’activité en direct s’affiche, elle montre l’événement à la place.",
-  "mobile.settings.notifications.footerAndroid":
-    "Les agents vous préviennent quand ils terminent, s’arrêtent sur une erreur ou attendent votre réponse, une approbation ou une étape dans le navigateur. Rien n’arrive pendant que vous utilisez GoAhead ici ou dans l’app de bureau.",
   "mobile.settings.notifications.denied": "Les notifications d’GoAhead sont désactivées dans les Réglages d’iOS.",
   "mobile.settings.notifications.deniedAndroid":
     "Les notifications d’GoAhead sont désactivées dans les paramètres d’Android.",
   "mobile.settings.notifications.openSettings": "Ouvrir les Réglages d’iOS",
   "mobile.settings.notifications.openSettingsAndroid": "Ouvrir les paramètres d’Android",
   "mobile.settings.notifications.preview": "Afficher l’aperçu de la réponse",
-  "mobile.settings.notifications.previewFooter":
-    "Affiche le début d’une réponse, une question ou l’action à approuver. Apple et le service de compte GoAhead ne peuvent pas le lire.",
-  "mobile.settings.notifications.previewFooterAndroid":
-    "Affiche le début d’une réponse, une question ou l’action à approuver. Google et le service de compte GoAhead ne peuvent pas le lire.",
   "mobile.settings.notifications.threadReplies": "Réponses dans les fils",
-  "mobile.settings.notifications.threadRepliesFooter":
-    "Les réponses dans les fils vous préviennent quand un agent termine ou s’arrête sur une erreur dans un fil. Sans elles, un fil vous prévient toujours quand il attend votre réponse ou une approbation.",
   "mobile.settings.notifications.sound": "Son",
   "mobile.settings.notifications.playSound": "Jouer un son",
   "mobile.settings.notifications.sound.openbot": "GoAhead",
@@ -229,10 +209,6 @@ export const messages = {
   "mobile.settings.notifications.sound.press": "Clavier",
   "mobile.settings.notifications.sound.default": "Son par défaut d’iOS",
   "mobile.settings.notifications.sound.defaultAndroid": "Son par défaut d’Android",
-  "mobile.settings.notifications.soundFooter":
-    "Les notifications et l’activité en direct jouent ce son. L’activité en direct allume aussi l’écran. Le son GoAhead est celui que l’app de bureau joue quand une tâche se termine. Les quatre sons suivants sont ceux des thèmes sonores de l’app de bureau.",
-  "mobile.settings.notifications.soundFooterAndroid":
-    "Les notifications jouent ce son. Le son GoAhead est celui que l’app de bureau joue quand une tâche se termine. Les quatre sons suivants sont ceux des thèmes sonores de l’app de bureau.",
   "mobile.settings.notifications.level.all": "Toute l’activité",
   "mobile.settings.notifications.level.needsMe": "Seulement quand on a besoin de moi",
   "mobile.settings.notifications.level.nothing": "Rien",
@@ -366,16 +342,9 @@ export const messages = {
     "Cette version de l’app ne peut pas lire les réponses à voix haute. Mettez l’app à jour pour la conversation vocale.",
   "mobile.settings.voice.removeFailed": "Suppression impossible. Réessayez.",
   "mobile.settings.voice.engine.title": "Voix des réponses",
-  "mobile.settings.voice.engine.footer": "La voix cochée lit les réponses de l’agent pendant une conversation vocale.",
   "mobile.settings.voice.engine.supertonic": "Supertonic 3",
-  "mobile.settings.voice.engine.elevenLabs": "ElevenLabs",
   "mobile.settings.voice.supertonic.title": "Supertonic 3",
-  "mobile.settings.voice.supertonic.footer":
-    "Téléchargez le modèle une fois, de préférence en Wi-Fi. Il reste sur ce téléphone jusqu’à sa suppression.",
-  "mobile.settings.voice.supertonic.model": "Modèle vocal",
   "mobile.settings.voice.supertonic.downloading": "Téléchargement… {percent}",
-  "mobile.settings.voice.supertonic.ready": "Téléchargé · {size}",
-  "mobile.settings.voice.supertonic.missing": "Non téléchargé · {size}",
   "mobile.settings.voice.supertonic.verifyFailed": "Un fichier téléchargé était endommagé. Téléchargez à nouveau.",
   "mobile.settings.voice.supertonic.downloadFailed":
     "Le téléchargement s’est arrêté. Vérifiez la connexion et téléchargez à nouveau.",
@@ -403,9 +372,6 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.testFailed": "ElevenLabs n’a pas répondu. Réessayez.",
   "mobile.settings.voice.elevenLabs.refused": "ElevenLabs a refusé la demande : {reason}",
   "mobile.settings.voice.elevenLabs.getKey": "Obtenir une clé d’API",
-  "mobile.settings.voice.engine.supertonicReady": "Sur ce téléphone · {voice}",
-  "mobile.settings.voice.engine.supertonicMissing": "Téléchargement requis · {size}",
-  "mobile.settings.voice.engine.elevenLabsNoKey": "Ajoutez une clé d’API pour l’utiliser",
   "mobile.settings.voice.choiceFooter": "Touchez une voix pour l’utiliser. Touchez lecture pour l’écouter d’abord.",
   "mobile.settings.voice.choiceDownloadFirst": "Téléchargez Supertonic 3 dans Réglages > Voix pour écouter les voix.",
   "mobile.settings.voice.playVoice": "Lire {name}",
@@ -422,26 +388,12 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.permissionsFooter":
     "Dans ElevenLabs, ouvrez Developers > API keys et créez une clé. Si vous activez Restrict key, accordez ces autorisations et laissez les autres désactivées. Une clé sans restriction fonctionne aussi.",
   "mobile.settings.voice.recognition.title": "Reconnaissance vocale",
-  "mobile.settings.voice.recognition.footer":
-    "Le moteur coché reconnaît ce que vous dites dans une conversation vocale et en dictée.",
   "mobile.settings.voice.recognition.system": "Reconnaissance du téléphone",
-  "mobile.settings.voice.recognition.systemHint": "Aucun téléchargement · une langue à la fois",
   "mobile.settings.voice.recognition.parakeet": "Parakeet v3",
-  "mobile.settings.voice.recognition.parakeetReady": "Sur ce téléphone · trouve la langue seul",
   "mobile.settings.voice.recognition.parakeetUnsupported": "Nécessite un téléphone avec au moins 6 Go de mémoire",
-  "mobile.settings.voice.recognition.parakeetFooter":
-    "Parakeet fonctionne sur ce téléphone, comme sur l’ordinateur. Il trouve la langue que vous parlez, parmi 25 langues européennes, et votre voix reste sur le téléphone. Tant que le modèle n’est pas téléchargé, la reconnaissance du téléphone écoute.",
   "mobile.settings.voice.recognition.parakeetUnified": "Parakeet Unified (anglais)",
-  "mobile.settings.voice.recognition.parakeetUnifiedReady": "Sur ce téléphone · anglais uniquement",
-  "mobile.settings.voice.recognition.parakeetUnifiedFooter":
-    "Parakeet Unified fonctionne sur ce téléphone, comme sur l’ordinateur. Il comprend uniquement l’anglais, avec la ponctuation et moins d’erreurs que Parakeet v3, et votre voix reste sur le téléphone. Tant que le modèle n’est pas téléchargé, la reconnaissance du téléphone écoute.",
   "mobile.settings.voice.recognition.qwen": "Qwen3-ASR",
-  "mobile.settings.voice.recognition.qwenReady": "Sur ce téléphone · aussi le chinois mêlé à l’anglais",
-  "mobile.settings.voice.recognition.qwenFooter":
-    "Qwen3-ASR fonctionne sur ce téléphone. Il reconnaît la langue que vous parlez, parmi 30 langues et 22 dialectes chinois, même quand vous mêlez chinois et anglais dans une phrase. Votre voix reste sur le téléphone. Tant que le modèle n’est pas téléchargé, la reconnaissance du téléphone écoute.",
   "mobile.settings.voice.recognition.elevenLabs": "ElevenLabs Scribe",
-  "mobile.settings.voice.recognition.elevenLabsHint": "Plus de 90 langues · envoie votre voix à ElevenLabs",
-  "mobile.settings.voice.recognition.model": "Modèle vocal",
   "mobile.settings.voice.recognition.removeTitle": "Supprimer le modèle vocal ?",
   "mobile.settings.voice.recognition.removeBody":
     "La reconnaissance du téléphone écoute jusqu’à ce que vous téléchargiez de nouveau le modèle.",
@@ -449,17 +401,10 @@ export const messages = {
   "mobile.settings.voice.elevenLabs.permissionTranscriptionHint":
     "Reconnaît votre voix quand ElevenLabs Scribe est coché.",
   "mobile.settings.voice.elevenLabs.keyPlaceholder": "sk_…",
-  "mobile.settings.voice.tab.listening": "Écoute",
-  "mobile.settings.voice.tab.speaking": "Parole",
-  "mobile.settings.voice.tab.gptLive": "GPT en direct",
   "mobile.settings.voice.pause.title": "Pause avant l’envoi",
   "mobile.settings.voice.pause.label": "Attendre de nouveaux mots",
-  "mobile.settings.voice.pause.footer":
-    "Dans une conversation vocale, GoAhead envoie vos mots quand il ne reconnaît aucun nouveau mot pendant cette durée. Le bruit sans mots ne le fait pas continuer à écouter. Choisissez une pause plus longue si vous parlez lentement ou vous arrêtez pour réfléchir.",
   "mobile.settings.voice.pause.seconds": "{seconds} s",
   "mobile.settings.voice.speed.title": "Vitesse des réponses",
-  "mobile.settings.voice.speed.footer":
-    "La vitesse des réponses qu’GoAhead lit à voix haute, aussi dans une conversation vocale.",
   "mobile.settings.voice.speed.value": "{speed}×",
   "mobile.settings.voice.gptLive.title": "GPT Live Voice",
   "mobile.settings.voice.gptLive.footer":
@@ -477,15 +422,9 @@ export const messages = {
   "mobile.settings.voice.gptLive.status.update": "Nécessite un GoAhead plus récent sur son ordinateur",
   "mobile.settings.voice.gptLive.status.signIn": "Connectez-vous à Codex avec ChatGPT",
   "mobile.settings.voice.server.title": "Serveur vocal",
-  "mobile.settings.voice.server.row": "Serveur compatible OpenAI",
-  "mobile.settings.voice.server.notSetUp": "Non configuré",
   "mobile.settings.voice.server.footer":
     "Votre propre serveur avec les routes /v1/audio d’OpenAI, comme Speaches ou Kokoro-FastAPI, comme sur l’ordinateur. GoAhead envoie vos enregistrements et le texte des réponses uniquement à son adresse, et le téléphone doit pouvoir la joindre, par exemple sur le même réseau.",
   "mobile.settings.voice.server.choice": "Votre serveur vocal",
-  "mobile.settings.voice.server.dictationReady": "Sur votre serveur vocal · {model}",
-  "mobile.settings.voice.server.dictationOff": "Configurez la dictée sur votre serveur vocal",
-  "mobile.settings.voice.server.speechReady": "Sur votre serveur vocal · {model} · {voice}",
-  "mobile.settings.voice.server.speechOff": "Configurez les réponses parlées sur votre serveur vocal",
   "mobile.settings.voice.server.address": "Adresse",
   "mobile.settings.voice.server.addressHint": "L’adresse de base de l’API, comme http://studio.local:8000/v1.",
   "mobile.settings.voice.server.apiKey": "Clé API (facultative)",
@@ -507,22 +446,9 @@ export const messages = {
   "mobile.settings.voice.server.removeFailed": "Impossible de retirer le serveur vocal.",
   "mobile.settings.voice.elevenLabs.recognitionFooter":
     "GoAhead envoie votre voix en continu à ElevenLabs avec un jeton à usage unique, et ElevenLabs le facture sur votre compte. La clé reste sur ce téléphone.",
-  "mobile.settings.voice.elevenLabs.model.title": "Modèle",
-  "mobile.settings.voice.elevenLabs.model.footer":
-    "Chaque modèle a son propre prix chez ElevenLabs. Le changement s’applique à la prochaine réponse.",
-  "mobile.settings.voice.elevenLabs.model.flash": "Le plus rapide",
-  "mobile.settings.voice.elevenLabs.model.multilingual": "Plus naturel · plus lent",
-  "mobile.settings.voice.elevenLabs.model.v3": "Expressif · lent",
-  "mobile.settings.voice.elevenLabs.model.v4Turbo": "Plus de 90 langues · rapide",
-  "mobile.settings.voice.elevenLabs.model.v4": "Meilleure qualité · plus de 90 langues · lent",
-  "mobile.settings.agents.title": "Agents",
-  "mobile.settings.agents.serversFooter":
-    "Choisissez un serveur. Seuls les serveurs dont vous êtes propriétaire ou administrateur s’affichent ici.",
   "mobile.settings.agents.offline": "Connectez-vous à ce serveur pour modifier les réglages de ses agents.",
   "mobile.settings.agents.loadFailed": "Impossible de lire les agents.",
   "mobile.settings.agents.defaults": "Valeurs par défaut",
-  "mobile.settings.agents.defaultsFooter": "Les agents suivent ces valeurs, sauf si vous les modifiez pour un agent.",
-  "mobile.settings.agents.value": "Par défaut : {value}",
   "mobile.settings.agents.on": "Activé",
   "mobile.settings.agents.off": "Désactivé",
   "mobile.settings.agents.count": "Activé pour {on} sur {total}",
@@ -588,8 +514,6 @@ export const messages = {
   "mobile.settings.shortcuts.card.locked.action": "Ouvrir GoAhead",
   "mobile.settings.shortcuts.card.message": "Envoyer un message à {name}",
   "mobile.settings.shortcuts.card.messagePrompt": "Message pour {name}",
-  "mobile.settings.shortcuts.footer":
-    "Send Message dans l’app Raccourcis envoie à cet agent. L’app ne s’ouvre pas. Open Agent ouvre sa discussion.",
   "mobile.settings.shortcuts.send.sent": "Envoyé",
   "mobile.settings.shortcuts.send.failed": "GoAhead n’a pas pu envoyer ce message.",
   "mobile.settings.shortcuts.send.unconfirmed": "Pas de réponse du serveur. Le message est peut-être dans le chat.",

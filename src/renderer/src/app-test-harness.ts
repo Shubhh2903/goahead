@@ -220,6 +220,7 @@ const COMPUTER_USE_STATE: ComputerUseState = {
     { id: "accessibility", granted: false },
   ],
   message: null,
+  browserProfileAccess: false,
 };
 
 const defaultMatchMedia = window.matchMedia;
@@ -1318,6 +1319,8 @@ export function installOpenbotStub(): void {
     browserDock: stubPath("browserDock", {}),
     credits: stubPath("credits", {}),
     crm: stubPath("crm", {}),
+    email: stubPath("email", {}),
+    emailLinks: stubPath("emailLinks", {}),
     events: stubPath("events", {}),
     instanceTransfer: stubPath("instanceTransfer", {}),
     license: stubPath("license", {}),
@@ -1325,9 +1328,14 @@ export function installOpenbotStub(): void {
     localServers: stubPath("localServers", {}),
     macAutomation: stubPath("macAutomation", {}),
     marketplace: stubPath("marketplace", {}),
+    nearWallet: stubPath("nearWallet", {}),
     passwordManagers: stubPath("passwordManagers", {}),
     referral: stubPath("referral", {}),
     routineResults: stubPath("routineResults", {}),
+    screenAsk: stubPath("screenAsk", {}),
+    selectionSpeech: stubPath("selectionSpeech", {}),
+    t3Code: stubPath("t3Code", {}),
+    terminal: stubPath("terminal", {}),
     vault: stubPath("vault", {}),
     workflows: stubPath("workflows", {}),
     // `providerRuntimes` stays out: the renderer shows the sign-in and Refresh flow when it is

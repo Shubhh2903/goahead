@@ -21,7 +21,6 @@ export const messages = {
   "update.provider.updating": "{name} をアップデートしています",
   "update.provider.downloading": "{name} をダウンロードしています",
   "update.provider.downloaded": "{name} をダウンロードしました",
-  "update.provider.downloadFailed": "{name} のダウンロードに失敗しました",
   "update.provider.downloadFailedRetry": "ダウンロードに失敗しました。もう一度お試しください。",
   "update.provider.waiting": "{name} のアップデートを待機中",
   "update.provider.failed": "{name} のアップデートに失敗しました",

@@ -36,13 +36,19 @@ files:
   - "!node_modules/@anthropic-ai/claude-agent-sdk-linux-*/**/*"
   - "!node_modules/@anthropic-ai/claude-agent-sdk-win32-*/**/*"
   - "!node_modules/effect/src/**/*"
+  - "!node_modules/tinyld/playground/**/*"
+  - "!node_modules/tinyld/tests-integration/**/*"
+  - "!node_modules/tinyld/dist/tinyld.{heavy,light}.*"
+  - "!node_modules/tinyld/dist/tinyld.normal.browser.*"
   - "!node_modules/**/*.map"
 asarUnpack:
   - out/main/agent-database-host.js
   - out/main/voice-transcription-host.js
   - out/main/voice-speech-host.js
+  - out/main/process-launcher-host.js
   - node_modules/effect/**/*
   - node_modules/@koromix/koffi-*/**/*
+  - node_modules/@lydell/node-pty*/**/*
 extraResources:
   - from: resources/managed-skills
     to: managed-skills
@@ -126,6 +132,8 @@ mac:
     CFBundleIconName: Icon
     ElectronTeamID: S29HD2MDR4
     NSMicrophoneUsageDescription: GoAhead uses the microphone to transcribe voice prompts locally on this Mac.
+    NSLocationUsageDescription: GoAhead shares the location of this Mac with a page in the GoAhead browser only when you allow it.
+    NSLocationWhenInUseUsageDescription: GoAhead shares the location of this Mac with a page in the GoAhead browser only when you allow it.
     NSScreenCaptureUsageDescription: GoAhead captures the screen so an agent can see the app windows you ask it to control.
     NSAppleEventsUsageDescription: GoAhead sends Automation events so an agent can control the apps you ask it to control.
     NSCalendarsFullAccessUsageDescription: GoAhead lets the commands that an agent runs read and change your calendar events.

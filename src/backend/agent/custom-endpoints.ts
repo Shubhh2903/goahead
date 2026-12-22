@@ -1,4 +1,11 @@
-import type { AgentModelOption, AgentReasoningEffort, AgentSummary, UpdateAgentInput } from "@openbot/contracts/ipc";
+import type {
+  AgentModelChoice,
+  AgentModelOption,
+  AgentReasoningEffort,
+  AgentSummary,
+  AgentUsageLimitReturn,
+  UpdateAgentInput,
+} from "@openbot/contracts/ipc";
 import {
   CUSTOM_AGENT_DEFAULT_MODEL,
   CUSTOM_PROVIDER_HARNESSES,
@@ -21,19 +28,29 @@ import type { ConversationRuntime } from "./conversation-runtime";
 import { type ProviderPreference, startingModel } from "./model-choice";
 import { newestOfFamily } from "./provider-models";
 import type { ProviderRuntime } from "./provider-runtime";
-import { providerForAgent } from "./thread-items";
+import { agentProviderAccount, providerForAgent } from "./thread-items";
+import type { UsageLimitKey } from "./usage-limit-gate";
 
 export interface CustomEndpointsHooks {
   applyAgentUpdate(input: UpdateAgentInput): Effect.Effect<AgentSummary, EndpointChangeFailed>;
+  moveOffRemovedModel(
+    input: UpdateAgentInput,
+    returnTo: AgentUsageLimitReturn,
+  ): Effect.Effect<AgentSummary, EndpointChangeFailed>;
   queueAgentUpdate(input: UpdateAgentInput): Effect.Effect<AgentSummary, EndpointChangeFailed>;
   endpointHarness(endpointId: string): CustomProviderHarness | null;
   savedEndpoints(): ReadonlyMap<string, SavedEndpoint>;
   modelsChanged(): void;
   stopProfileClients(): Effect.Effect<void>;
   emitError(code: string, error: unknown, agentId?: string): void;
+  removedModelBackup(agent: AgentSummary): UpdateAgentInput | null;
+  noteModelRemoved(agent: AgentSummary, removed: AgentModelChoice): void;
   providerAvailable(provider: AgentProvider): boolean;
   preference(): ProviderPreference;
+  offersNoMore(limit: UsageLimitKey): boolean;
 }
+
+export const MODEL_REMOVED_RETURN_CAUSE = "model-removed";
 
 interface SavedEndpoint {
   readonly harness: CustomProviderHarness;
@@ -69,6 +86,7 @@ export class CustomEndpoints {
   #committedRevision = 0;
   readonly #chain = Semaphore.makeUnsafe(1);
   readonly #pendingMoves = new Map<string, { endpointId: string; harness: CustomProviderHarness }>();
+  readonly #unlistedAtLastStart = new Map<string, string>();
 
   constructor(options: CustomEndpointsOptions) {
     this.#store = options.store;
@@ -115,6 +133,12 @@ export class CustomEndpoints {
         if (choice) keys.add(choiceKey(choice.provider, choice.model));
     }
     return keys;
+  }
+
+  isEndpointModel(modelId: string, provider: AgentProvider): boolean {
+    if (!isCustomProviderHarness(provider)) return false;
+    const separator = modelId.indexOf("/");
+    return separator > 0 && this.#hooks.endpointHarness(modelId.slice(0, separator)) === provider;
   }
 
   serves(modelId: string, provider: AgentProvider): boolean {
@@ -483,20 +507,16 @@ export class CustomEndpoints {
   }, Effect.uninterruptible);
 
   hasAgentsOffList(provider: AgentProvider): boolean {
-    const models = this.available().filter((model) => model.provider === provider);
-    return models.length > 0 && this.#agentsOffList(provider, models).length > 0;
+    const offered = this.available().filter((entry) => entry.provider === provider);
+    if (offered.length === 0) return false;
+    return this.#store.list().filter((agent) => this.#missingModel(agent, provider, offered)).length > 0;
   }
 
-  #agentsOffList(
-    provider: AgentProvider,
-    models: readonly AgentModelOption[],
-    agentIds?: ReadonlySet<string>,
-  ): AgentSummary[] {
-    return this.#store.list().filter((agent) => {
-      if (providerForAgent(agent) !== provider || (agentIds !== undefined && !agentIds.has(agent.id))) return false;
-      const listed = this.#agentModels(provider, agent, models);
-      return listed !== null && !listed.some((model) => model.id === agent.model) && this.#pendingMove(agent) === null;
-    });
+  #missingModel(agent: AgentSummary, provider: AgentProvider, models: readonly AgentModelOption[]): boolean {
+    if (providerForAgent(agent) !== provider) return false;
+    const listed = this.#agentModels(provider, agent, models);
+    if (listed === null || listed.some(({ id }) => id === agent.model)) return false;
+    return this.#pendingMove(agent) === null;
   }
 
   #agentModels(
@@ -504,10 +524,35 @@ export class CustomEndpoints {
     agent: AgentSummary,
     models: readonly AgentModelOption[],
   ): readonly AgentModelOption[] | null {
-    if (!this.#providers.hasProviderAccount(provider, agent.providerAccountId ?? "")) return models;
+    const offered = (list: readonly AgentModelOption[]) =>
+      list.filter((model) => this.#offered(provider, agent, model));
+    if (!this.#providers.hasProviderAccount(provider, agent.providerAccountId ?? "")) return offered(models);
     const own = this.#providers.listedAccountModels(provider, agent.providerAccountId);
     if (!own?.length) return null;
-    return [...models, ...own.filter((model) => !models.some((listed) => listed.id === model.id))];
+    return offered([...models, ...own.filter((model) => !models.some((listed) => listed.id === model.id))]);
+  }
+
+  #offered(provider: AgentProvider, agent: AgentSummary, model: AgentModelOption): boolean {
+    return !this.#hooks.offersNoMore({ provider, accountId: agentProviderAccount(agent), model: model.id });
+  }
+
+  moveAgentsOffRefusedModel(limit: UsageLimitKey): Effect.Effect<void> {
+    return this.runExclusive(() =>
+      Effect.suspend(() => {
+        const agentIds = new Set(
+          this.#store
+            .list()
+            .filter(
+              (agent) =>
+                providerForAgent(agent) === limit.provider &&
+                agentProviderAccount(agent) === limit.accountId &&
+                agent.model === limit.model,
+            )
+            .map((agent) => agent.id),
+        );
+        return agentIds.size ? this.moveAgentsOffUnlistedModels(limit.provider, agentIds, true) : Effect.void;
+      }),
+    );
   }
 
   moveAccountAgentsOffUnlistedModels(provider: AgentProvider, accountId: string): Effect.Effect<void> {
@@ -524,42 +569,100 @@ export class CustomEndpoints {
     );
   }
 
+  moveAgentsOffModelsUnlistedTwice(provider: AgentProvider): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const models = this.available().filter((model) => model.provider === provider);
+      if (models.length === 0) return Effect.void;
+      const unlisted = new Map(
+        this.#store
+          .list()
+          .filter((agent) => this.#missingModel(agent, provider, models))
+          .map((agent) => [agent.id, agent.model] as const),
+      );
+      const twice = new Set<string>();
+      for (const agent of this.#store.list()) {
+        if (providerForAgent(agent) !== provider) continue;
+        const model = unlisted.get(agent.id);
+        if (model === undefined) this.#unlistedAtLastStart.delete(agent.id);
+        else if (this.#unlistedAtLastStart.get(agent.id) === model) twice.add(agent.id);
+        else this.#unlistedAtLastStart.set(agent.id, model);
+      }
+      if (twice.size === 0) return Effect.void;
+      for (const agentId of twice) this.#unlistedAtLastStart.delete(agentId);
+      return this.moveAgentsOffUnlistedModels(provider, twice, true);
+    });
+  }
+
   readonly moveAgentsOffUnlistedModels = Effect.fn("CustomEndpoints.moveAgentsOffUnlistedModels")(function* (
     this: CustomEndpoints,
     provider: AgentProvider,
     agentIds?: ReadonlySet<string>,
+    returnWhenListed = false,
   ) {
     const models = this.available().filter((model) => model.provider === provider);
-    const providerFallback = models.find((model) => model.id === defaultProviderModel(provider)) ?? models[0];
-    if (!providerFallback) return;
-    for (const agent of this.#agentsOffList(provider, models, agentIds)) {
-      const listed = this.#agentModels(provider, agent, models) ?? models;
+    if (models.length === 0) return;
+    const candidates = this.#store
+      .list()
+      .filter((agent) => (!agentIds || agentIds.has(agent.id)) && this.#missingModel(agent, provider, models));
+    for (const agent of candidates) {
+      const offered = models.filter((model) => this.#offered(provider, agent, model));
+      const providerFallback = offered.find((model) => model.id === defaultProviderModel(provider)) ?? offered[0];
+      const listed = this.#agentModels(provider, agent, models) ?? offered;
       const variant = provider === "acp" ? null : effortVariant(listed, agent.model);
       const family = provider === "acp" || variant ? null : newestOfFamily(listed, agent.model);
-      const fallback =
+      const nearest =
         variant?.model ??
         family ??
         (provider === "acp"
           ? listed.find((model) => sameCustomAgent(model.id, agent.model) && !isCustomAgentDefaultModel(model.id))
-          : providerFallback);
-      if (!fallback) continue;
+          : undefined);
+      const backup = nearest || provider === "acp" ? null : this.#hooks.removedModelBackup(agent);
+      const fallback = nearest ?? (provider === "acp" ? undefined : providerFallback);
       const keptEffort =
         family && family.reasoningEffortConfigurable !== false
           ? ([effortInModelId(agent.model), agent.reasoningEffort].find(
               (effort) => effort !== null && family.supportedReasoningEfforts.includes(effort),
             ) ?? null)
           : null;
-      yield* this.#hooks
-        .applyAgentUpdate({
-          agentId: agent.id,
-          model: fallback.id,
-          reasoningEffort: variant?.effort ?? keptEffort ?? fallback.defaultReasoningEffort,
-        })
+      const moves = [
+        ...(backup ? [backup] : []),
+        ...(fallback
+          ? [
+              {
+                agentId: agent.id,
+                model: fallback.id,
+                reasoningEffort: variant?.effort ?? keptEffort ?? fallback.defaultReasoningEffort,
+              },
+            ]
+          : []),
+      ];
+      if (moves.length === 0) continue;
+      const removed: AgentModelChoice = {
+        provider,
+        model: agent.model,
+        ...(agent.providerAccountId ? { providerAccountId: agent.providerAccountId } : {}),
+      };
+      const returnTo: AgentUsageLimitReturn | null =
+        returnWhenListed && !variant
+          ? {
+              ...removed,
+              reasoningEffort: agent.reasoningEffort,
+              cause: MODEL_REMOVED_RETURN_CAUSE,
+              ...(agent.fastMode ? { fastMode: true } : {}),
+              ...(agent.fastMode && agent.ultrafast ? { ultrafast: true } : {}),
+            }
+          : null;
+      const apply = (move: UpdateAgentInput) =>
+        returnTo ? this.#hooks.moveOffRemovedModel(move, returnTo) : this.#hooks.applyAgentUpdate(move);
+      yield* Effect.firstSuccessOf(moves.map((move) => Effect.suspend(() => apply(move))))
         .pipe(toEndpointChangeFailed)
         .pipe(
-          Effect.catch((failure) =>
-            Effect.sync(() => this.#hooks.emitError("agent_model_fallback_failed", failure.cause, agent.id)),
-          ),
+          Effect.match({
+            onFailure: (failure) => this.#hooks.emitError("agent_model_fallback_failed", failure.cause, agent.id),
+            onSuccess: (moved) => {
+              if (!variant) this.#hooks.noteModelRemoved(moved, removed);
+            },
+          }),
         );
     }
   }, Effect.uninterruptible).bind(this);

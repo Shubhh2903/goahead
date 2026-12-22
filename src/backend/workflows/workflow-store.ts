@@ -6,10 +6,15 @@ import {
   nodeAgentId,
   type RoutineSchedule,
   WORKFLOW_AUTO_VERSION_INTERVAL_MS,
+  WORKFLOW_CONCURRENCY_DEFAULT_LIMIT,
+  WORKFLOW_CONCURRENCY_LIMIT_MAX,
+  WORKFLOW_CONCURRENCY_LIMIT_MIN,
+  WORKFLOW_CONCURRENCY_MODES,
   WORKFLOW_FORMAT,
   WORKFLOW_MAX_VERSIONS,
   WORKFLOW_RUN_STATUSES,
   WORKFLOW_VERSION_KINDS,
+  type WorkflowConcurrency,
   type WorkflowDetail,
   type WorkflowEdge,
   type WorkflowGraph,
@@ -44,8 +49,14 @@ export class WorkflowStoreError extends Schema.TaggedError<WorkflowStoreError>()
   message: Schema.String,
 }) {}
 
-const NO_OPEN_RUN = `NOT EXISTS (SELECT 1 FROM workflow_runs AS r WHERE r.workflow_id = t.workflow_id
-  AND r.status IN ('running', 'approval', 'stopping'))`;
+const HAS_RUN_CAPACITY = `(
+  SELECT COUNT(*) FROM workflow_runs AS r
+  WHERE r.workflow_id = t.workflow_id AND r.status IN ('running', 'approval', 'stopping')
+) < (
+  SELECT CASE WHEN w.concurrency_mode = 'parallel' THEN w.concurrency_limit ELSE 1 END
+  FROM workflows AS w WHERE w.workflow_id = t.workflow_id
+)`;
+const NOT_PAUSED = `NOT EXISTS (SELECT 1 FROM workflows AS w WHERE w.workflow_id = t.workflow_id AND w.paused = 1)`;
 
 const STORED_TRIGGER_KINDS = ["manual", "schedule", "webhook"] as const;
 type StoredTriggerKind = (typeof STORED_TRIGGER_KINDS)[number];
@@ -64,6 +75,15 @@ export interface DueWorkflowTrigger {
   schedule: RoutineSchedule;
   timezone: string | null;
   dueAt: string;
+}
+
+export interface ScheduledWorkflowTrigger {
+  workflowId: string;
+  nodeId: string;
+  title: string;
+  schedule: RoutineSchedule;
+  timezone: string | null;
+  nextDueAt: string;
 }
 
 export interface WorkflowStoreOptions {
@@ -158,11 +178,56 @@ export class WorkflowStore {
   }
 
   setPaused(workflowId: string, paused: boolean, now = new Date()): WorkflowSummary {
-    const result = this.#database.connection
-      .prepare("UPDATE workflows SET paused = ?, updated_at = ? WHERE workflow_id = ?")
-      .run(paused ? 1 : 0, now.toISOString(), workflowId);
-    if (Number(result.changes) === 0) throw missing();
-    return this.#requireDetail(workflowId).summary;
+    return this.#transaction(() => {
+      const db = this.#database.connection;
+      const before = databaseRow(db.prepare("SELECT paused FROM workflows WHERE workflow_id = ?").get(workflowId));
+      if (!before) throw missing();
+      db.prepare("UPDATE workflows SET paused = ?, updated_at = ? WHERE workflow_id = ?").run(
+        paused ? 1 : 0,
+        now.toISOString(),
+        workflowId,
+      );
+      if (!paused && requiredNumberColumn(before, "paused") === 1) this.#planSchedulesFrom(workflowId, now);
+      return this.#requireDetail(workflowId).summary;
+    });
+  }
+
+  setConcurrency(workflowId: string, concurrency: WorkflowConcurrency, now = new Date()): WorkflowSummary {
+    return this.#transaction(() => {
+      const db = this.#database.connection;
+      const existing = databaseRow(
+        db.prepare("SELECT concurrency_limit FROM workflows WHERE workflow_id = ?").get(workflowId),
+      );
+      if (!existing) throw missing();
+      const storedLimit = requiredNumberColumn(existing, "concurrency_limit");
+      const rawLimit = concurrency.limit ?? storedLimit;
+      const nextLimit = Math.max(
+        WORKFLOW_CONCURRENCY_LIMIT_MIN,
+        Math.min(WORKFLOW_CONCURRENCY_LIMIT_MAX, Math.trunc(rawLimit)),
+      );
+      db.prepare(
+        "UPDATE workflows SET concurrency_mode = ?, concurrency_limit = ?, updated_at = ? WHERE workflow_id = ?",
+      ).run(concurrency.mode, nextLimit, now.toISOString(), workflowId);
+      return this.#requireDetail(workflowId).summary;
+    });
+  }
+
+  #planSchedulesFrom(workflowId: string, now: Date): void {
+    const db = this.#database.connection;
+    const plan = db.prepare(
+      "UPDATE workflow_triggers SET next_due_at = ?, updated_at = ? WHERE workflow_id = ? AND node_id = ?",
+    );
+    for (const row of databaseRows(
+      db
+        .prepare(
+          "SELECT node_id, schedule_json, timezone FROM workflow_triggers WHERE workflow_id = ? AND kind = 'schedule'",
+        )
+        .all(workflowId),
+    )) {
+      const schedule = readJson(row.schedule_json, isRoutineSchedule);
+      const nextDueAt = schedule ? this.#nextDueAt(schedule, optionalStringColumn(row, "timezone"), now) : null;
+      plan.run(nextDueAt, now.toISOString(), workflowId, requiredStringColumn(row, "node_id"));
+    }
   }
 
   remove(workflowId: string, now = new Date()): boolean {
@@ -200,11 +265,37 @@ export class WorkflowStore {
       this.#database.connection
         .prepare(
           `SELECT MIN(t.next_due_at) AS due FROM workflow_triggers AS t
-           WHERE t.kind = 'schedule' AND t.next_due_at IS NOT NULL AND ${NO_OPEN_RUN}`,
+           WHERE t.kind = 'schedule' AND t.next_due_at IS NOT NULL AND ${HAS_RUN_CAPACITY} AND ${NOT_PAUSED}`,
         )
         .get(),
     );
     return row ? optionalStringColumn(row, "due") : null;
+  }
+
+  scheduledTriggers(): ScheduledWorkflowTrigger[] {
+    return databaseRows(
+      this.#database.connection
+        .prepare(
+          `SELECT t.workflow_id, t.node_id, t.schedule_json, t.timezone, t.next_due_at, w.title
+           FROM workflow_triggers AS t JOIN workflows AS w ON w.workflow_id = t.workflow_id
+           WHERE t.kind = 'schedule' AND t.next_due_at IS NOT NULL AND w.paused = 0
+           ORDER BY w.title, t.workflow_id, t.node_id`,
+        )
+        .all(),
+    ).flatMap((row) => {
+      const schedule = readJson(row.schedule_json, isRoutineSchedule);
+      if (!schedule) return [];
+      return [
+        {
+          workflowId: requiredStringColumn(row, "workflow_id"),
+          nodeId: requiredStringColumn(row, "node_id"),
+          title: requiredStringColumn(row, "title"),
+          schedule,
+          timezone: optionalStringColumn(row, "timezone"),
+          nextDueAt: requiredStringColumn(row, "next_due_at"),
+        },
+      ];
+    });
   }
 
   dueTriggers(now: Date): DueWorkflowTrigger[] {
@@ -212,7 +303,8 @@ export class WorkflowStore {
       this.#database.connection
         .prepare(
           `SELECT t.workflow_id, t.node_id, t.schedule_json, t.timezone, t.next_due_at FROM workflow_triggers AS t
-           WHERE t.kind = 'schedule' AND t.next_due_at IS NOT NULL AND t.next_due_at <= ? AND ${NO_OPEN_RUN}
+           WHERE t.kind = 'schedule' AND t.next_due_at IS NOT NULL AND t.next_due_at <= ? AND ${HAS_RUN_CAPACITY}
+             AND ${NOT_PAUSED}
            ORDER BY t.next_due_at, t.workflow_id, t.node_id`,
         )
         .all(now.toISOString()),
@@ -320,7 +412,9 @@ export class WorkflowStore {
     return databaseRows(
       this.#database.connection
         .prepare(
-          `SELECT t.node_id, t.kind, t.next_due_at, h.url FROM workflow_triggers AS t
+          `SELECT t.node_id, t.kind, CASE WHEN w.paused = 1 THEN NULL ELSE t.next_due_at END AS next_due_at, h.url
+           FROM workflow_triggers AS t
+           JOIN workflows AS w ON w.workflow_id = t.workflow_id
            LEFT JOIN workflow_trigger_webhooks AS h ON h.workflow_id = t.workflow_id AND h.node_id = t.node_id
            WHERE t.workflow_id = ? ORDER BY t.node_id`,
         )
@@ -496,6 +590,7 @@ export class WorkflowStore {
 
 const SUMMARY_SELECT = `
   SELECT w.workflow_id, w.title, w.graph_revision, w.strokes_json, w.updated_at, w.paused,
+    w.concurrency_mode, w.concurrency_limit,
     (SELECT COUNT(*) FROM workflow_nodes AS n
       WHERE n.workflow_id = w.workflow_id AND n.kind NOT IN ('text', 'note', 'shape')) AS steps,
     (SELECT r.status FROM workflow_runs AS r WHERE r.workflow_id = w.workflow_id
@@ -649,9 +744,19 @@ function toEdge(row: DynamicRecord): WorkflowEdge | null {
   return isWorkflowEdge(edge) ? edge : null;
 }
 
+function toConcurrency(row: DynamicRecord): WorkflowConcurrency | undefined {
+  const rawMode = optionalStringColumn(row, "concurrency_mode");
+  if (!rawMode || !isOneOf(WORKFLOW_CONCURRENCY_MODES, rawMode) || rawMode === "skip") return undefined;
+  if (rawMode === "queue") return { mode: "queue" };
+  const rawLimit = optionalNumber(row, "concurrency_limit") ?? WORKFLOW_CONCURRENCY_DEFAULT_LIMIT;
+  const limit = Math.max(WORKFLOW_CONCURRENCY_LIMIT_MIN, Math.min(WORKFLOW_CONCURRENCY_LIMIT_MAX, rawLimit));
+  return { mode: "parallel", limit };
+}
+
 function toSummary(row: DynamicRecord): WorkflowSummary {
   const status = row.last_run_status;
   const at = optionalStringColumn(row, "last_run_at");
+  const concurrency = toConcurrency(row);
   return {
     id: requiredStringColumn(row, "workflow_id"),
     title: requiredStringColumn(row, "title"),
@@ -659,6 +764,7 @@ function toSummary(row: DynamicRecord): WorkflowSummary {
     updatedAt: requiredStringColumn(row, "updated_at"),
     lastRun: isOneOf(WORKFLOW_RUN_STATUSES, status) && at !== null ? { status, at } : null,
     ...(requiredNumberColumn(row, "paused") === 1 ? { paused: true } : {}),
+    ...(concurrency ? { concurrency } : {}),
   };
 }
 

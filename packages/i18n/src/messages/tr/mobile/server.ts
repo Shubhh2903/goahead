@@ -102,19 +102,7 @@ export const messages = {
   "mobile.server.hosted.intro.title": "Ajanlarınız her zaman açık",
   "mobile.server.hosted.intro.description":
     "Bulut sunucusu, bilgisayarınız kapalıyken ajanlarınızı ve rutinlerinizi çalıştırır. GoAhead onu kurar ve çalışır durumda tutar.",
-  "mobile.server.hosted.planFacts": "{members} · {storage} · {sites} · {speed}",
-  "mobile.server.hosted.steps.title": "Bilgisayarınızda ekleyin",
-  "mobile.server.hosted.steps.open": "Bilgisayarınızda GoAhead'u açın.",
-  "mobile.server.hosted.steps.settings": "Ayarlar → Barındırılan sunucular bölümüne gidin.",
-  "mobile.server.hosted.steps.add": "“Sunucu ekle”yi seçin ve bir plan seçin.",
-  "mobile.server.hosted.plansToggle": "Her planın içeriği",
-  "mobile.server.hosted.computer.add": "Bulut sunucusu ekleyin",
-  "mobile.server.hosted.computer.addHint":
-    "GoAhead'ta Ayarlar → Barındırılan sunucular bölümünü açın ve “Sunucu ekle” seçeneğini seçin.",
-  "mobile.server.hosted.computer.change": "Planı değiştirin",
-  "mobile.server.hosted.computer.changeHint": "GoAhead'ta Ayarlar → Faturalandırma bölümünü açın.",
   "mobile.server.hosted.yourServers": "Sunucularınız",
-  "mobile.server.hosted.currentPlan": "Planınız",
   "mobile.server.hosted.soldOut": "Tükendi",
   "mobile.server.hosted.serverPlan": "{plan} · {interval}",
   "mobile.server.hosted.serverPlanEnds": "{plan} · {interval} · {date} tarihinde sona erer",
@@ -202,15 +190,8 @@ export const messages = {
   "mobile.server.routines.status.completed": "Tamamlandı",
   "mobile.server.threads.unsupported":
     "Bu ana bilgisayar mesaj dizilerini desteklemiyor. Ana bilgisayardaki GoAhead'u güncelleyin.",
-  "mobile.server.threads.ask": "Ne yapılsın?",
-  "mobile.server.threads.chooseAgent": "Diziyi şununla başlat",
   "mobile.server.threads.agentLabel": "Diziyi {name} ile başlat",
-  "mobile.server.threads.start": "Diziyi başlat",
   "mobile.server.threads.section.needsYou": "Seni bekliyor",
-  "mobile.server.threads.section.working": "Çalışıyor",
-  "mobile.server.threads.section.waiting": "Bekliyor",
-  "mobile.server.threads.section.unread": "Okunmamış",
-  "mobile.server.threads.section.read": "Okunmuş",
   "mobile.server.threads.section.closed": "Arşivlendi",
   "mobile.server.threads.showAll": { one: "Tümünü göster ({count})", other: "Tümünü göster ({count})" },
   "mobile.server.drawer.threadsUnread": { one: "{count} okunmamış", other: "{count} okunmamış" },
@@ -331,10 +312,8 @@ export const messages = {
     one: "{count} / {limit} üye",
     other: "{count} / {limit} üye",
   },
-  "mobile.server.members.loadFailed": "Üyeler yüklenemedi. Yenileyip tekrar deneyin.",
   "mobile.server.members.empty": "Üye yok.",
   "mobile.server.members.loading": "Üyeler yükleniyor…",
-  "mobile.server.members.invitationsLoadFailed": "Davetler yüklenemedi. Yenileyip tekrar deneyin.",
   "mobile.server.members.permanentInviteRow": "{role} · Süre sınırı yok · {uses} katılım · İptal etmek için dokunun",
   "mobile.server.members.inviteRow": "{role} · İptal etmek için dokunun",
   "mobile.server.members.revokeTitle": "Davet iptal edilsin mi?",
@@ -367,7 +346,6 @@ export const messages = {
   "mobile.server.storage.measuring": "Ölçülüyor…",
   "mobile.server.storage.measureAgain": "Tekrar ölç",
   "mobile.server.storage.loadFailed": "Depolama alanı ölçülemedi.",
-  "mobile.server.storage.retry": "Tekrar dene",
   "mobile.server.storage.removedAgent": "Kaldırılan ajan",
   "mobile.server.storage.chatCount": { one: "{count} sohbet", other: "{count} sohbet" },
   "mobile.server.storage.agents": "Ajanlar",
@@ -434,7 +412,6 @@ export const messages = {
   "mobile.server.members.rowLabel": "{name}, {role}",
   "mobile.server.members.you": "{name} (siz)",
   "mobile.server.members.invited": "Davet edildi",
-  "mobile.server.members.retry": "Tekrar dene",
   "mobile.server.members.inviteNotAllowed": "Yalnızca sahip veya yönetici kişi davet edebilir.",
   "mobile.server.members.inviting": "Davet ediliyor…",
   "mobile.server.members.newLink": "Yeni bağlantı",
@@ -450,7 +427,6 @@ export const messages = {
   "mobile.server.members.removeBody": "{server} erişimini kaybeder. Yeniden katılmak için yeni bir davet gerekir.",
   "mobile.server.members.expires": "Sona erer",
   "mobile.server.members.revokeInvitation": "Daveti iptal et",
-  "mobile.server.settings.yourRole": "Rolünüz",
   "mobile.server.settings.memberCount": { one: "{count} / {limit}", other: "{count} / {limit}" },
   "mobile.server.settings.aiSection": "Yapay zekâ ve araçlar",
   "mobile.server.settings.dataSection": "Veriler",
@@ -469,8 +445,6 @@ export const messages = {
   "mobile.server.settings.timezoneLoading": "Saat dilimi yükleniyor…",
   "mobile.server.settings.timezoneLoadFailed": "Sunucunun saat dilimi yüklenemedi.",
   "mobile.server.settings.timezoneSaveFailed": "Saat dilimi kaydedilemedi. Tekrar deneyin.",
-  "mobile.server.settings.timezoneUnavailable":
-    "Saat dilimini değiştirmek için bu sunucuya sahip veya yönetici olarak bağlanın.",
   "mobile.server.settings.timezoneUnsupported":
     "Saat dilimini burada değiştirmek için bu sunucudaki GoAhead'u güncelleyin.",
   "mobile.server.settings.signalHomeAutomatic": "Otomatik",
@@ -478,8 +452,6 @@ export const messages = {
   "mobile.server.settings.signalHomeInUse": "Kullanımda: {name}",
   "mobile.server.settings.signalHomeLoading": "Signal sunucuları ölçülüyor…",
   "mobile.server.settings.signalHomeSaveFailed": "Signal sunucusu değiştirilemedi. Yeniden deneyin.",
-  "mobile.server.settings.signalHomeUnavailable":
-    "Signal sunucusunu değiştirmek için bu sunucuya sahip veya yönetici olarak bağlanın.",
   "mobile.server.settings.signalHomeUnsupported":
     "Signal sunucusunu buradan değiştirmek için bu sunucudaki GoAhead'u güncelleyin.",
   "mobile.server.settings.signalHomeDescription":
@@ -493,7 +465,6 @@ export const messages = {
   "mobile.server.settings.signalHomeNoAnswer": "Yanıt yok",
   "mobile.server.settings.signalHomePlaceHelsinki1": "Helsinki 1",
   "mobile.server.settings.signalHomePlaceHelsinki2": "Helsinki 2",
-  "mobile.server.settings.signalHomePlaceSanJose": "San Jose",
   "mobile.server.settings.signalHomePlaceSydney": "Sidney",
   "mobile.server.settings.signalHomePlaceSingapore": "Singapur",
   "mobile.server.settings.voiceModelDescription":
@@ -509,7 +480,6 @@ export const messages = {
   "mobile.server.settings.voiceModelDownload": "İndir",
   "mobile.server.settings.voiceModelCancel": "İndirmeyi durdur",
   "mobile.server.settings.voiceModelRemove": "Kaldır",
-  "mobile.server.settings.keySection": "Sunucu anahtarı",
   "mobile.server.settings.keyChanged": "Son değişiklik",
   "mobile.server.settings.keyChange": "Anahtarı değiştir",
   "mobile.server.settings.keyChanging": "Anahtar değiştiriliyor…",
@@ -517,9 +487,6 @@ export const messages = {
   "mobile.server.settings.keyConfirmBody":
     "Sunucu yeni bir anahtar oluşturur. Geçerli anahtar ve yeni anahtar değişikliği birlikte imzalar; bu yüzden eşlenmiş uygulamalar eşli kalır ve yeniden bağlandıklarında yeni anahtara geçer. Değişiklikten önceki Mobile Connect bağlantıları çalışmaz. Sunucunun anahtar dosyası kopyalandıysa veya açığa çıktıysa bunu yapın.",
   "mobile.server.settings.keyConfirm": "Değiştir",
-  "mobile.server.settings.keyDescription":
-    "Sunucunun anahtar dosyası kopyalandıysa veya açığa çıktıysa anahtarı değiştirin. Üyeler eşli kalır.",
-  "mobile.server.settings.keySigned": "Önceki anahtar ve yeni anahtar bu değişikliği imzaladı.",
   "mobile.server.settings.keyChangedNow":
     "Sunucu anahtarı değiştirildi. Üyelerin uygulamaları yeniden bağlandıklarında yeni anahtara geçer.",
   "mobile.server.settings.keyFollowing":
@@ -560,8 +527,6 @@ export const messages = {
   "mobile.server.settings.personalitySaveFailed": "Yanıt stili kaydedilemedi. Tekrar deneyin.",
   "mobile.server.settings.personalityUnsupported":
     "Yanıt stilini burada değiştirmek için bu sunucudaki GoAhead'u güncelleyin.",
-  "mobile.server.settings.agentsUnavailable":
-    "Ajan ayarlarını değiştirmek için bu sunucuya sahip veya yönetici olarak bağlanın.",
   "mobile.server.route.browserProfiles": "Tarayıcı profilleri",
   "mobile.server.browserProfiles.unavailable":
     "Çevrimiçi bir sunucunun tarayıcı profillerini yalnızca sahibi veya bir yönetici yönetebilir.",
@@ -1257,7 +1222,6 @@ export const messages = {
   "mobile.server.providers.startsWith": "Yeni ajanlar {name} ile başlar.",
   "mobile.server.providers.connectFirst": "Önce {name} bağlantısını kurun.",
   "mobile.server.mcp.unsupported": "MCP sunucularını burada yönetmek için bu sunucudaki GoAhead'u güncelleyin.",
-  "mobile.server.mcp.unavailable": "MCP sunucularını yönetmek için bu sunucuya sahip veya yönetici olarak bağlanın.",
   "mobile.server.mcp.accessUnsupported":
     "MCP sunucularını kimin alacağını seçmek için bu sunucudaki GoAhead'u güncelleyin.",
   "mobile.server.mcp.loading": "MCP sunucuları yükleniyor…",
@@ -1336,8 +1300,6 @@ export const messages = {
   "mobile.server.mcp.access.hint":
     "Bir üye, Herkes ve rollerinin en yüksek düzeyini alır. Sahipler, yöneticiler ve sunucuyu ekleyen kişi onu her zaman yönetebilir.",
   "mobile.server.mcp.access.loadFailed": "Bu MCP sunucusunu kimin aldığı yüklenemedi.",
-  "mobile.server.mcp.access.unavailable":
-    "Bu MCP sunucusunu kimin alacağını yalnızca çevrimiçi bir sunucunun sahibi veya yöneticisi seçebilir.",
   "mobile.server.usage.agents": "Ajanlar",
   "mobile.server.usage.agentLine": "{tokens} token · {cost} · {percent}",
   "mobile.server.usage.noAgents": "Bu aralıkta ajan kullanımı kaydedilmedi.",
@@ -1461,7 +1423,6 @@ export const messages = {
   "mobile.server.sites.empty": "Bu sunucunun henüz barındırılan bir sitesi yok. Bir ajandan yayımlamasını isteyin.",
   "mobile.server.sites.loading": "Siteler yükleniyor…",
   "mobile.server.sites.loadFailed": "Barındırılan siteler yüklenemedi.",
-  "mobile.server.sites.retry": "Tekrar dene",
   "mobile.server.sites.expires": "Sona erme tarihi: {date}",
   "mobile.server.sites.blocked": "Engellendi",
   "mobile.server.sites.unlinked": "Bir sunucuya bağlı değil",
@@ -1476,30 +1437,22 @@ export const messages = {
   "mobile.server.roles.description":
     "Üyelerin kullanabileceği ajanları seçin. Sahipler ve yöneticiler tüm ajanları kullanabilir.",
   "mobile.server.roles.unsupported": "Rolleri yönetmek için bu sunucudaki GoAhead'u güncelleyin.",
-  "mobile.server.roles.unavailable": "Rolleri yalnızca çevrimiçi bir sunucunun sahibi veya yöneticisi yönetebilir.",
   "mobile.server.roles.loading": "Roller yükleniyor…",
   "mobile.server.roles.loadFailed": "Bu sunucunun rolleri yüklenemedi.",
   "mobile.server.roles.saveFailed": "Roller kaydedilemedi. Tekrar deneyin.",
   "mobile.server.roles.gone": "Bu rol artık yok.",
   "mobile.server.roles.everyone": "Herkes",
   "mobile.server.roles.everyoneHint": "Her üye her ajana bu erişime sahip olur.",
-  "mobile.server.roles.roleHint":
-    "Bu role sahip üyeler de bu erişime sahip olur. Bir üye, Herkes ve kendi rolleri arasındaki en yüksek erişimi alır.",
   "mobile.server.roles.title": "Roller",
   "mobile.server.roles.empty": "Rol yok. Rol oluşturmak için + simgesine dokunun.",
   "mobile.server.roles.assignHint": "Bir üyeye rol vermek için onu Üyeler'de açın.",
   "mobile.server.roles.create": "Rol oluştur",
-  "mobile.server.roles.newRole": "Yeni rol",
   "mobile.server.roles.name": "Rol adı",
   "mobile.server.roles.agents": "Ajanlar",
   "mobile.server.roles.noAgents": "Bu sunucuda ajan yok.",
   "mobile.server.roles.agentCount": { one: "{count} ajan", other: "{count} ajan" },
   "mobile.server.roles.memberCount": { one: "{count} üye", other: "{count} üye" },
   "mobile.server.roles.agentLevel": "{role} rolünün {agent} erişimi",
-  "mobile.server.roles.changeInEveryone": "Herkes'te değiştir",
-  "mobile.server.roles.setAll": "Tümünü ayarla",
-  "mobile.server.roles.setAllLabel": "Tümünü ayarla: {role} rolünün tüm ajanlara erişimi",
-  "mobile.server.roles.mixed": "Karışık",
   "mobile.server.roles.delete": "Rolü sil",
   "mobile.server.roles.deleteTitle": "{name} silinsin mi?",
   "mobile.server.roles.deleteBody": "Bu role sahip üyeler, rolün verdiği ajanları kaybeder.",
@@ -1516,8 +1469,6 @@ export const messages = {
   "mobile.server.audit.description":
     "Bu sunucunun üyelerinde, rollerinde ve ajan erişiminde yapılan değişiklikler, en yenisi önce. Sunucu en yeni 500 değişikliği tutar.",
   "mobile.server.audit.unsupported": "Denetim günlüğünü görmek için bu sunucudaki GoAhead’u güncelleyin.",
-  "mobile.server.audit.unavailable":
-    "Denetim günlüğünü yalnızca çevrim içi bir sunucunun sahibi veya yöneticisi görebilir.",
   "mobile.server.audit.loading": "Değişiklikler yükleniyor…",
   "mobile.server.audit.loadFailed": "Bu sunucunun denetim günlüğü yüklenemedi.",
   "mobile.server.audit.filter": "Değişiklik türü",
@@ -1630,7 +1581,6 @@ export const messages = {
     "API anahtarları, açık oturumlar, bağlayıcılar, uygulama tercihleri ve sohbet geçmişi taşınmaz. Bunları yeni sunucuda yeniden ayarlayın.",
   "mobile.server.transfer.loading": "Ajanlar okunuyor…",
   "mobile.server.transfer.loadFailed": "Bu sunucunun ajanları okunamadı.",
-  "mobile.server.transfer.retry": "Tekrar dene",
   "mobile.server.transfer.contains": "Dosyanın içeriği",
   "mobile.server.transfer.filesSize": "Dosyalar: {size}",
   "mobile.server.transfer.noFiles": "Dosya yok",

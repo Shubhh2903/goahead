@@ -1,6 +1,9 @@
 import { TEAM_API_ROUTES } from "../team-api-routes";
 import { decodeAgentCreateOperation } from "./agent-create-operation-v1";
+import { decodeApprovalAnswerScope } from "./approval-request-scope-v1";
 import { isAgentCreateRoute } from "./current";
+import { withQueueResponseWelcome } from "./queue-welcome-v1";
+import { teamRoutePathname } from "./route-pathname";
 import {
   decodeTeamProtocolV1CurrentHttpRequest,
   decodeTeamProtocolV1CurrentHttpResponse,
@@ -63,10 +66,13 @@ export interface TeamHttpCodecOptions {
   usageTertiary?: boolean;
   usageGroups?: boolean;
   usageReadFailed?: boolean;
+  usageReadFailedReason?: boolean;
   agentPendingRuntime?: boolean;
   memoryChanges?: boolean;
+  turnStartedAt?: boolean;
   queueHold?: boolean;
   queueHoldSignIn?: boolean;
+  queueWelcome?: boolean;
 }
 
 type DecodedRequest =
@@ -88,7 +94,7 @@ export interface TeamHttpCodec {
   encodeRequest(method: string, path: string, value: unknown, options: TeamHttpCodecOptions): string;
   decodeRequest(method: string, path: string, value: unknown, options: TeamHttpCodecOptions): DecodedRequest;
   encodeResponse(method: string, path: string, status: number, value: unknown, options: TeamHttpCodecOptions): string;
-  decodeResponse(method: string, path: string, status: number, value: unknown): DecodedResponse;
+  decodeResponse(method: string, path: string, status: number, value: unknown, queueWelcome?: boolean): DecodedResponse;
 }
 
 const V1_CODEC: TeamHttpCodec = {
@@ -158,22 +164,28 @@ const V9_CODEC: TeamHttpCodec = {
 
 const V10_CODEC: TeamHttpCodec = {
   ...V9_CODEC,
+  encodeRequest: (method, path, value, options) => {
+    const scope = decodeApprovalAnswerScope(method, path, value);
+    const encoded = V9_CODEC.encodeRequest(method, path, value, options);
+    return scope.scope ? JSON.stringify({ ...JSON.parse(encoded), ...scope }) : encoded;
+  },
+  decodeRequest: (method, path, value, options) => ({
+    ...V9_CODEC.decodeRequest(method, path, value, options),
+    ...decodeApprovalAnswerScope(method, path, value),
+  }),
   encodeResponse: (method, path, status, value, options) =>
     isCompatibilityRead(method, path, status)
       ? JSON.stringify(decodeTeamProtocolSupportV10(value))
       : V9_CODEC.encodeResponse(method, path, status, value, options),
-  decodeResponse: (method, path, status, value) =>
-    isCompatibilityRead(method, path, status)
-      ? { ...decodeTeamProtocolSupportV10(value) }
-      : V9_CODEC.decodeResponse(method, path, status, value),
+  decodeResponse: (method, path, status, value, queueWelcome) => {
+    if (isCompatibilityRead(method, path, status)) return { ...decodeTeamProtocolSupportV10(value) };
+    const decoded = V9_CODEC.decodeResponse(method, path, status, value);
+    return queueWelcome ? withQueueResponseWelcome(method, path, status, decoded, value) : decoded;
+  },
 };
 
 function isCompatibilityRead(method: string, path: string, status: number): boolean {
-  return (
-    method === "GET" &&
-    status === 200 &&
-    new URL(path, "http://openbot.invalid").pathname === TEAM_API_ROUTES.compatibility
-  );
+  return method === "GET" && status === 200 && teamRoutePathname(path) === TEAM_API_ROUTES.compatibility;
 }
 
 const V6_CODEC: TeamHttpCodec = {

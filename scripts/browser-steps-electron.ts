@@ -1,27 +1,30 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { redactText } from "@openbot/logging";
 import { Effect, Fiber } from "effect";
-import { app, BrowserWindow, webContents } from "electron";
+import { app, type BrowserWindow, webContents } from "electron";
 import { z } from "zod";
 import { BrowserHost } from "../src/backend/browser-host";
 import { BROWSER_DYNAMIC_TOOLS, BROWSER_SCRIPT_MAX_STEPS } from "../src/backend/browser-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
+import {
+  argument,
+  destroyFixture,
+  fixturePaths,
+  fixtureProgress,
+  hiddenFixtureWindow,
+  launchFixture,
+  listenOnLoopback,
+  writeFixtureReport,
+} from "./browser-electron-fixture";
 import { parseBrowserToolText } from "./browser-snapshot-text";
 
-const argument = (name: string) => {
-  const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
-  if (!value) throw new Error(`Missing ${name}.`);
-  return value;
-};
-const fixtureRoot = argument("fixture-root");
-const reportPath = argument("report-path");
+const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 
-const cases: string[] = [];
+const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
 const measurements: Record<string, number | boolean> = {};
 const snapshotSchema = z.object({ tabId: z.string(), revision: z.number(), url: z.string() });
 const scriptSchema = z.object({
@@ -38,6 +41,11 @@ const scriptSchema = z.object({
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   response.setHeader("Content-Type", "text/html; charset=utf-8");
+  if (url.pathname === "/stalled-image" || url.pathname === "/never-commit") return;
+  if (url.pathname === "/slow-instances") {
+    setTimeout(() => response.end("Instances: vm-1, vm-2"), 2_500);
+    return;
+  }
   if (url.pathname === "/list") response.end(listPage(Number(url.searchParams.get("page") ?? "1")));
   else if (url.pathname in PAGES) response.end(PAGES[url.pathname]);
   else response.end(formPage());
@@ -46,35 +54,17 @@ const server = createServer((request, response) => {
 let browser: BrowserHost | undefined;
 let window: BrowserWindow | undefined;
 let sequence = 0;
-let currentPhase = "entry";
 
-void main().catch((error) => {
-  process.stderr.write(`${redactText(String(error))}\n`);
-  app.exit(1);
-});
+void launchFixture(fixtureRoot, main);
 
 async function main(): Promise<void> {
-  app.setPath("userData", join(fixtureRoot, "profile"));
-  app.setPath("sessionData", join(fixtureRoot, "session"));
-  if (process.platform === "darwin") app.setActivationPolicy("accessory");
   phase("entry-start");
   try {
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", resolve);
-    });
-    const address = server.address();
-    assert(address && typeof address === "object", "Fixture server address missing.");
-    const origin = `http://127.0.0.1:${address.port}`;
+    const fixturePort = await listenOnLoopback(server);
+    const origin = `http://127.0.0.1:${fixturePort}`;
     await app.whenReady();
     phase("electron-ready");
-    window = new BrowserWindow({
-      show: false,
-      width: 1024,
-      height: 768,
-      focusable: false,
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
-    });
+    window = hiddenFixtureWindow();
     const siteMemoryReads: { agentId: string; hostname: string }[] = [];
     let siteMemoriesOn = false;
     browser = new BrowserHost(window, join(fixtureRoot, "downloads"), join(fixtureRoot, "tabs.json"), {
@@ -233,22 +223,23 @@ async function main(): Promise<void> {
       .parse(parseBrowserToolText(text(await call("snapshot", { tabId: protectedTab.id, image: "never" }))));
     const passwordRef = protectedSnapshot.elements.find((element) => element.name === "Password")?.ref;
     assert(passwordRef, "Protection fixture ref missing.");
-    const protection = await runCauseEffect(
-      host.prepareSecret(
-        params("submit_secret", {
-          tabId: protectedTab.id,
-          method: "password",
-          submission: "on_input",
-          targets: [{ kind: "ref", ref: passwordRef, revision: protectedSnapshot.revision }],
-        }),
-      ),
-    );
-    const refusedScript = await call("run_script", { tabId: protectedTab.id, script: "return 1;" });
-    assert.equal(refusedScript.success, false, "A protected tab ran a script.");
-    protection.cancel();
-    await close(protectedTab.id);
-    await seed.contents.session.protocol.unhandle("https");
-    await close(seed.tab.id);
+    const target = { kind: "ref", revision: protectedSnapshot.revision, ref: passwordRef };
+    const prepare = params("submit_secret", {
+      targets: [target],
+      submission: "on_input",
+      method: "password",
+      tabId: protectedTab.id,
+    });
+    const pending = await runCauseEffect(host.prepareSecret(prepare));
+    try {
+      const refusal = await call("run_script", { tabId: protectedTab.id, script: "return 1;" });
+      assert.equal(refusal.success, false, "A protected tab ran a script.");
+    } finally {
+      pending.cancel();
+      await close(protectedTab.id);
+      await seed.contents.session.protocol.unhandle("https");
+      await close(seed.tab.id);
+    }
     recordCases("script-refuses-protected-tab");
 
     phase("run-script");
@@ -515,7 +506,7 @@ async function main(): Promise<void> {
     measurements.skeletonNavigateMs = skeleton.ms;
     recordCases("snapshot-waits-for-skeleton");
     await readPage("navigate", { tabId: settleTab.id, url: `${origin}/stuck-skeleton` });
-    const stuckAgain = await readPage("snapshot", { tabId: settleTab.id, image: "never" });
+    const stuckAgain = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
     assert(stuckAgain.ms < 1_500, `A page that keeps its skeleton waited again: ${stuckAgain.ms} ms.`);
     measurements.stuckSkeletonSecondSnapshotMs = stuckAgain.ms;
     recordCases("snapshot-waits-once-per-document");
@@ -539,16 +530,22 @@ async function main(): Promise<void> {
     assert(captcha.ms < 5_000, `An interactive check waited: ${captcha.ms} ms.`);
     const ordinary = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/article` });
     assert.equal(ordinary.page.challenge, undefined, "A long page that mentions a captcha read as a check.");
-    recordCases("snapshot-reports-interactive-check", "snapshot-ignores-long-page");
+    const accessDenied = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/access-denied` });
+    assert.equal(
+      accessDenied.page.challenge,
+      undefined,
+      "A permission page with an Access denied title read as a block.",
+    );
+    recordCases("snapshot-reports-interactive-check", "snapshot-ignores-long-page", "snapshot-ignores-permission-page");
     const stuckCheck = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/stuck-challenge` });
     assert.equal(stuckCheck.page.challenge?.status, "checking", "A check with wait time left asked for a person.");
-    const stuckCheckRest = await readPage("snapshot", { tabId: settleTab.id, image: "never" });
+    const stuckCheckRest = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
     assert.equal(stuckCheckRest.page.challenge?.status, "needs-user", "A check that stayed did not ask for a person.");
     assert(
       stuckCheck.ms + stuckCheckRest.ms < 20_000,
       `The reads of one check waited more than once: ${stuckCheck.ms} + ${stuckCheckRest.ms} ms.`,
     );
-    const stuckCheckAgain = await readPage("snapshot", { tabId: settleTab.id, image: "never" });
+    const stuckCheckAgain = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
     assert.equal(stuckCheckAgain.page.challenge?.status, "needs-user");
     assert(stuckCheckAgain.ms < 3_000, `A check that stayed waited again: ${stuckCheckAgain.ms} ms.`);
     measurements.stuckChallengeSecondSnapshotMs = stuckCheckAgain.ms;
@@ -559,7 +556,7 @@ async function main(): Promise<void> {
     const offer = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/checkbox-captcha` });
     assert.equal(offer.page.challenge?.status, "click-once", "A checkbox check did not offer its click.");
     await call("click", { tabId: settleTab.id, target: offerSchema.parse(offer.raw).challenge.target });
-    const passed = await readPage("snapshot", { tabId: settleTab.id, image: "never" });
+    const passed = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
     assert(
       passed.page.challenge === undefined || passed.page.challenge.status === "cleared",
       `The clicked checkbox did not pass the check: ${passed.page.challenge?.status}`,
@@ -573,7 +570,7 @@ async function main(): Promise<void> {
       "A Turnstile frame in a closed shadow root did not offer its click.",
     );
     await call("click", { tabId: settleTab.id, target: offerSchema.parse(shadowOffer.raw).challenge.target });
-    const shadowPassed = await readPage("snapshot", { tabId: settleTab.id, image: "never" });
+    const shadowPassed = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
     assert(
       shadowPassed.page.challenge === undefined || shadowPassed.page.challenge.status === "cleared",
       `The clicked checkbox in a closed shadow root did not pass the check: ${shadowPassed.page.challenge?.status}`,
@@ -589,14 +586,14 @@ async function main(): Promise<void> {
     const stuckOffer = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/stuck-checkbox-captcha` });
     assert.equal(stuckOffer.page.challenge?.status, "click-once");
     await call("click", { tabId: settleTab.id, target: offerSchema.parse(stuckOffer.raw).challenge.target });
-    const stuckClick = await readPage("snapshot", { tabId: settleTab.id, image: "never" });
+    const stuckClick = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
     assert.equal(
       stuckClick.page.challenge?.status,
       "needs-user",
       "A check that stayed after its click did not ask for a person.",
     );
     assert(stuckClick.ms < 10_000, `The read after the click waited too long: ${stuckClick.ms} ms.`);
-    const stuckClickAgain = await readPage("snapshot", { tabId: settleTab.id, image: "never" });
+    const stuckClickAgain = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
     assert.equal(stuckClickAgain.page.challenge?.status, "needs-user", "A document offered its click twice.");
     assert(stuckClickAgain.ms < 3_000, `A check that stayed after its click waited again: ${stuckClickAgain.ms} ms.`);
     measurements.stuckCheckboxSecondSnapshotMs = stuckClickAgain.ms;
@@ -628,7 +625,7 @@ async function main(): Promise<void> {
     assert.equal(again, undefined, "A second page of the same site showed its memories again in one turn.");
     recordCases("site-memories-once-per-turn");
     turnId = "site-turn-2";
-    const nextTurn = await siteMemoriesOf("snapshot", { tabId: settleTab.id, image: "never" });
+    const nextTurn = await siteMemoriesOf("snapshot", { tabId: settleTab.id, image: "never", full: true });
     assert.equal(nextTurn?.length, 1, "A new turn did not show the site memories.");
     recordCases("site-memories-again-next-turn");
     siteMemoriesOn = false;
@@ -640,7 +637,7 @@ async function main(): Promise<void> {
     const gone = new Promise<void>((resolve) => crashing.contents.once("render-process-gone", () => resolve()));
     crashing.contents.forcefullyCrashRenderer();
     await gone;
-    const recovered = await readPage("snapshot", { tabId: crashing.tab.id, image: "never" });
+    const recovered = await readPage("snapshot", { tabId: crashing.tab.id, image: "never", full: true });
     assert.equal(recovered.page.url, `${origin}/form`);
     assert(names(recovered.page).includes("Search"), "The crashed page did not load again.");
     assert(
@@ -669,7 +666,68 @@ async function main(): Promise<void> {
     measurements.crashedScriptMs = Date.now() - crashStarted;
     assert(measurements.crashedScriptMs < 15_000, "A crashed script waited for its deadline.");
     recordCases("crashed-script-stops");
+
+    const toolCrashStarted = Date.now();
+    const pendingEvaluate = call("evaluate", {
+      tabId: crashing.tab.id,
+      expression: "new Promise((resolve) => { window.fixtureEvaluate = resolve; })",
+      awaitPromise: true,
+    });
+    await crashing.contents.executeJavaScript(
+      "new Promise((resolve) => { const ready = () => (window.fixtureEvaluate ? resolve() : requestAnimationFrame(ready)); ready(); })",
+    );
+    crashing.contents.forcefullyCrashRenderer();
+    const crashedEvaluate = await pendingEvaluate;
+    measurements.crashedToolMs = Date.now() - toolCrashStarted;
+    assert.equal(crashedEvaluate.success, false, "A tool call on a crashed page did not fail.");
+    assert(text(crashedEvaluate).includes("The page crashed"), text(crashedEvaluate));
+    assert(measurements.crashedToolMs < 15_000, "A tool call on a crashed page waited for its deadline.");
+    recordCases("crashed-tool-call-stops");
     await close(crashing.tab.id);
+
+    phase("busy-page-after-navigation");
+    const busy = await open("/form");
+    const busyStarted = Date.now();
+    const busyNavigate = await call("navigate", {
+      tabId: busy.tab.id,
+      url: `${origin}/busy-on-load`,
+      timeoutMs: 3_000,
+    });
+    measurements.busyNavigateMs = Date.now() - busyStarted;
+    assert.equal(busyNavigate.success, false, "A navigation to a page that never answers did not fail.");
+    assert(text(busyNavigate).includes("GoAhead stopped the page"), text(busyNavigate));
+    assert(busy.contents.isCrashed(), "The page that never answers kept its renderer.");
+    assert(measurements.busyNavigateMs < 30_000, "Stopping the page that never answers took too long.");
+    const afterBusy = await readPage("navigate", { tabId: busy.tab.id, url: `${origin}/form` });
+    assert(names(afterBusy.page).includes("Search"), "The tab did not load a page after the stopped page.");
+    recordCases("navigation-timeout-stops-busy-page", "tab-loads-after-busy-page-stops");
+    await close(busy.tab.id);
+
+    phase("slow-committed-page");
+    const slow = await open("/form");
+    const slowNavigate = await call("navigate", {
+      tabId: slow.tab.id,
+      url: `${origin}/slow-console`,
+      timeoutMs: 1_000,
+    });
+    assert.equal(slowNavigate.success, true, text(slowNavigate));
+    const slowPage = z
+      .object({ url: z.string(), loading: z.boolean() })
+      .parse(parseBrowserToolText(text(slowNavigate)));
+    assert.equal(slowPage.url, `${origin}/slow-console`);
+    assert.equal(slowPage.loading, true, "A committed page that still loads did not report loading.");
+    const listed = await call("wait_for", { tabId: slow.tab.id, text: "Instances: vm-1", timeoutMs: 10_000 });
+    assert.equal(listed.success, true, text(listed));
+    recordCases("navigate-keeps-committed-page-loading", "committed-page-finishes-its-requests");
+    const neverCommits = await call("navigate", {
+      tabId: slow.tab.id,
+      url: `${origin}/never-commit`,
+      timeoutMs: 1_000,
+    });
+    assert.equal(neverCommits.success, false, "A navigation that never committed did not fail.");
+    assert.equal(slow.contents.isLoading(), false, "A navigation that never committed kept loading.");
+    recordCases("navigate-stops-uncommitted-page");
+    await close(slow.tab.id);
 
     phase("tab-sleep");
     await runCauseEffect(host.destroy());
@@ -683,6 +741,7 @@ async function main(): Promise<void> {
         : new Promise<void>((resolve) => contents.once("destroyed", () => resolve()));
     const loaded: Electron.WebContents[] = [];
     let firstTabId: string | undefined;
+    await runCauseEffect(sleepy.setVisible({ visible: true, bounds: { x: 0, y: 0, width: 800, height: 600 } }));
     for (const index of [1, 2, 3, 4, 5]) {
       const url = `${origin}/form?tab=${index}`;
       const tab = await runCauseEffect(sleepy.open(url, "fixture-thread", "fixture-agent"));
@@ -691,7 +750,6 @@ async function main(): Promise<void> {
       assert(contents, `Missing contents of sleep tab ${index}.`);
       loaded.push(contents);
     }
-    await runCauseEffect(sleepy.setVisible({ visible: true, bounds: { x: 0, y: 0, width: 800, height: 600 } }));
     const [first, second, ...newest] = loaded;
     assert(first && second, "Missing sleep tabs.");
     await unloaded(first);
@@ -721,6 +779,50 @@ async function main(): Promise<void> {
     );
     recordCases("slept-tab-wakes-on-next-call");
 
+    const openSleepTab = async (path: string) => {
+      const url = `${origin}${path}`;
+      const tab = await runCauseEffect(sleepy.open(url, "fixture-thread", "fixture-agent"));
+      const contents = webContents.getAllWebContents().find((item) => !item.isDestroyed() && item.getURL() === url);
+      assert(contents, `Missing contents of ${path}.`);
+      return { tab, contents };
+    };
+    const draft = await openSleepTab("/draft");
+    const typedDraft = await runCauseEffect(
+      sleepy.handleDynamicTool(
+        params("type", { tabId: draft.tab.id, target: { kind: "css", selector: "#draft" }, text: "Unsent post" }),
+      ),
+    );
+    assert.equal(typedDraft.success, true, text(typedDraft));
+    const typedQuery = await runCauseEffect(
+      sleepy.handleDynamicTool(
+        params("type", { tabId: draft.tab.id, target: { kind: "css", selector: "#query" }, text: "group rules" }),
+      ),
+    );
+    assert.equal(typedQuery.success, true, text(typedQuery));
+    const later: Electron.WebContents[] = [];
+    for (const index of [1, 2, 3, 4, 5, 6]) later.push((await openSleepTab(`/form?later=${index}`)).contents);
+    const [firstLater, secondLater] = later;
+    assert(firstLater && secondLater, "Missing later sleep tabs.");
+    await unloaded(firstLater);
+    await unloaded(secondLater);
+    assert(!draft.contents.isDestroyed(), "A tab with unsent text slept.");
+    assert.equal(
+      await draft.contents.executeJavaScript("document.querySelector('#draft').textContent"),
+      "Unsent post",
+      "A tab with unsent text lost its text.",
+    );
+    assert.equal(
+      await draft.contents.executeJavaScript(
+        "Object.getOwnPropertyNames(globalThis).some((name) => name.toLowerCase().includes('openbot'))",
+      ),
+      false,
+      "The page can see the edit watcher.",
+    );
+    recordCases("tab-with-unsent-text-stays-loaded", "page-cannot-see-the-edit-watcher");
+    await draft.contents.executeJavaScript("document.querySelector('#draft').textContent = ''");
+    await unloaded(draft.contents);
+    recordCases("tab-sleeps-after-its-text-is-cleared", "search-text-does-not-keep-a-tab-loaded");
+
     const report = {
       status: "passed",
       runId,
@@ -733,44 +835,47 @@ async function main(): Promise<void> {
       scope:
         "Owned hidden native process, temporary profile, and loopback pages. BrowserHost.handleDynamicTool for run_script. No provider calls.",
     };
-    await mkdir(dirname(reportPath), { recursive: true });
-    await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+    await writeFixtureReport(reportPath, report);
   } catch (error) {
-    await mkdir(dirname(reportPath), { recursive: true });
-    await writeFile(
-      reportPath,
-      `${JSON.stringify({ status: "failed", runId, sourceSha: argument("source-sha"), phase: currentPhase, cases, reason: redactText(String(error)) }, null, 2)}\n`,
-    );
+    process.stderr.write(`Browser steps fixture failed in ${currentPhase()}: ${redactText(String(error))}\n`);
+    await writeFixtureReport(reportPath, {
+      status: "failed",
+      runId,
+      sourceSha: argument("source-sha"),
+      phase: currentPhase(),
+      cases,
+      reason: redactText(String(error)),
+    });
     process.exitCode = 1;
   } finally {
     phase("native-cleanup");
-    if (browser) await runCauseEffect(browser.destroy());
-    if (window && !window.isDestroyed()) window.destroy();
+    await destroyFixture(browser, window);
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     app.exit(Number(process.exitCode ?? 0));
   }
 }
 
-function phase(name: string): void {
-  currentPhase = name;
-  process.stdout.write(`${JSON.stringify({ runId, phase: name, status: "running" })}\n`);
-}
-
-function recordCases(...names: string[]): void {
-  for (const name of names) {
-    cases.push(name);
-    process.stdout.write(`${JSON.stringify({ runId, case: name, status: "passed" })}\n`);
-  }
-}
-
 const PAGES: Record<string, string> = {
+  "/draft": `<!doctype html><meta charset="utf-8"><title>Draft</title>
+    <form role="search"><input id="query" aria-label="Search"></form>
+    <div id="draft" contenteditable="true" role="textbox" aria-label="Post"></div>`,
+  "/busy-on-load": `<!doctype html><meta charset="utf-8"><title>Busy</title><script>for (;;) {}</script>`,
   "/skeleton": `<!doctype html><meta charset="utf-8"><title>Skeleton</title>
     <main><div class="skeleton" aria-busy="true" style="width:240px;height:40px;background:#ddd"></div></main>
     <script>
       setTimeout(() => {
         document.querySelector("main").innerHTML = "<button type='button'>Loaded</button>";
       }, 1200);
+    </script>`,
+  "/slow-console": `<!doctype html><meta charset="utf-8"><title>Console</title>
+    <header>Console header</header><main id="list">Loading instances</main>
+    <img src="/stalled-image" alt="">
+    <script>
+      fetch("/slow-instances")
+        .then((response) => response.text())
+        .then((list) => (document.querySelector("#list").textContent = list))
+        .catch(() => (document.querySelector("#list").textContent = "Instances failed"));
     </script>`,
   "/stuck-skeleton": `<!doctype html><meta charset="utf-8"><title>Stuck</title>
     <div class="skeleton" style="width:240px;height:40px;background:#ddd"></div><button type="button">Stay</button>`,
@@ -789,6 +894,9 @@ const PAGES: Record<string, string> = {
   "/captcha": `<!doctype html><meta charset="utf-8"><title>Security check</title>
     <p>Please complete the security check to continue.</p>
     <iframe src="/hcaptcha.com/checkbox" style="width:300px;height:80px"></iframe>`,
+  "/access-denied": `<!doctype html><meta charset="utf-8"><title>Access denied</title>
+    <h1>You need access</h1><p>Request access, or switch to an account with access.</p>
+    <button type="button">Request access</button>`,
   "/hcaptcha.com/checkbox": `<!doctype html><meta charset="utf-8"><label><input type="checkbox">I am human</label>`,
   "/checkbox-captcha": checkboxCaptchaPage(true),
   "/stuck-checkbox-captcha": checkboxCaptchaPage(false),

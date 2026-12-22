@@ -27,6 +27,7 @@ const storyGeneralSettings: GeneralSettingsValue = {
   ...DEFAULT_GENERAL_SETTINGS,
   launchAtLogin: true,
   keepRunningInBackground: false,
+  showInDock: true,
   keepAwake: false,
   keepAwakeOnBattery: false,
   quitGuard: "working",
@@ -97,6 +98,7 @@ function SettingsModalStory(props: {
   voice?: MockVoiceOptions;
   codexLiveAccess?: CodexLiveAccess;
   agentDock?: boolean;
+  telemetryOff?: boolean;
 }) {
   const previousApi = window.openbot;
   const billingApi = createMockBilling();
@@ -116,6 +118,7 @@ function SettingsModalStory(props: {
   };
   const [open, setOpen] = createSignal(props.initialOpen);
   const [value, setValue] = createSignal({ ...storyGeneralSettings });
+  const [telemetryOff, setTelemetryOff] = createSignal(props.telemetryOff === true);
   const [updateStatus, setUpdateStatus] = createSignal<UpdateStatus>(storyInitialUpdateStatus(props));
   const [account, setAccount] = createSignal<CentralAuthUser>({ ...storyAccount });
   const [servers, setServers] = createSignal<readonly ServerSummary[]>(STORY_SERVERS);
@@ -204,6 +207,12 @@ function SettingsModalStory(props: {
               openTab={props.openTab}
               codexLiveAccess={props.codexLiveAccess}
               onConnectCodex={() => setOpen(false)}
+              telemetry={{
+                off: telemetryOff(),
+                setOff: async (off) => {
+                  setTelemetryOff(off);
+                },
+              }}
               open={open()}
               value={value()}
               onValueChange={(next) => {
@@ -333,6 +342,10 @@ export const Keyboard: Story = {
   render: () => <SettingsModalStory initialOpen initialTab="keyboard" />,
 };
 
+export const Updates: Story = {
+  render: () => <SettingsModalStory initialOpen initialTab="updates" />,
+};
+
 export const VoiceWhisperHungarian: Story = {
   render: () => (
     <SettingsModalStory
@@ -340,7 +353,7 @@ export const VoiceWhisperHungarian: Story = {
       initialTab="voice"
       voice={{
         voiceModelsReady: ["parakeet-tdt-0.6b-v3", "whisper-turbo"],
-        voiceSettings: { modelId: "whisper-turbo", language: "hu" },
+        voiceSettings: { modelId: "whisper-turbo", language: "hu", preferredLanguages: ["hu", "en"] },
       }}
     />
   ),
@@ -353,7 +366,7 @@ export const VoiceCohereLanguages: Story = {
       initialTab="voice"
       voice={{
         voiceModelsReady: ["parakeet-tdt-0.6b-v3", "cohere-transcribe-03-2026"],
-        voiceSettings: { modelId: "cohere-transcribe-03-2026", language: "hu" },
+        voiceSettings: { modelId: "cohere-transcribe-03-2026", language: "hu", preferredLanguages: ["hu", "en"] },
       }}
     />
   ),
@@ -366,7 +379,7 @@ export const VoiceRetiredBarkInUse: Story = {
       initialTab="voice"
       voice={{
         voiceModelsReady: ["parakeet-tdt-0.6b-v3", "bark-3.0-plus"],
-        voiceSettings: { modelId: "bark-3.0-plus", language: "automatic" },
+        voiceSettings: { modelId: "bark-3.0-plus", language: "automatic", preferredLanguages: null },
       }}
     />
   ),
@@ -378,6 +391,33 @@ export const VoiceModelsDownloaded: Story = {
       initialOpen
       initialTab="voice"
       voice={{ voiceModelsReady: ["parakeet-tdt-0.6b-v3", "parakeet-unified-en-0.6b"], speechModelReady: true }}
+    />
+  ),
+};
+
+export const VoiceNewModelsThreeLanguages: Story = {
+  render: () => (
+    <SettingsModalStory
+      initialOpen
+      initialTab="voice"
+      voice={{
+        voiceModelsReady: ["parakeet-ultra", "qwen3-asr-0.6b"],
+        voiceSettings: { modelId: "parakeet-ultra", language: "automatic", preferredLanguages: ["en", "pl", "de"] },
+        speechModelReady: true,
+      }}
+    />
+  ),
+};
+
+export const VoiceFirstRun: Story = {
+  render: () => (
+    <SettingsModalStory
+      initialOpen
+      initialTab="voice"
+      voice={{
+        voiceModelsReady: [],
+        voiceSettings: { modelId: "parakeet-ultra", language: "automatic", preferredLanguages: ["en", "pl"] },
+      }}
     />
   ),
 };
@@ -430,6 +470,10 @@ export const StagedRollout: Story = {
 
 export const UpdateNotInstalled: Story = {
   render: () => <SettingsModalStory initialOpen initialTab="updates" notInstalled />,
+};
+
+export const TelemetryOff: Story = {
+  render: () => <SettingsModalStory initialOpen telemetryOff />,
 };
 
 export const Interactive: Story = {

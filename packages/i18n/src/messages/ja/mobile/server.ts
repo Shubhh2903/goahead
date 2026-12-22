@@ -99,19 +99,7 @@ export const messages = {
   "mobile.server.hosted.intro.title": "エージェントを常に稼働",
   "mobile.server.hosted.intro.description":
     "クラウドサーバーは、コンピューターの電源が切れていてもエージェントとルーティンを実行します。セットアップと運用は GoAhead が行います。",
-  "mobile.server.hosted.planFacts": "{members} · {storage} · {sites} · {speed}",
-  "mobile.server.hosted.steps.title": "コンピューターで追加",
-  "mobile.server.hosted.steps.open": "コンピューターで GoAhead を開きます。",
-  "mobile.server.hosted.steps.settings": "「設定」→「ホスト型サーバー」に移動します。",
-  "mobile.server.hosted.steps.add": "「サーバーを追加」を選択し、プランを選びます。",
-  "mobile.server.hosted.plansToggle": "各プランの内容",
-  "mobile.server.hosted.computer.add": "クラウドサーバーを追加",
-  "mobile.server.hosted.computer.addHint":
-    "GoAhead で「設定」→「ホスト型サーバー」を開き、「サーバーを追加」を選択します。",
-  "mobile.server.hosted.computer.change": "プランを変更",
-  "mobile.server.hosted.computer.changeHint": "GoAhead で「設定」→「お支払い」を開きます。",
   "mobile.server.hosted.yourServers": "あなたのサーバー",
-  "mobile.server.hosted.currentPlan": "ご利用中のプラン",
   "mobile.server.hosted.soldOut": "売り切れ",
   "mobile.server.hosted.serverPlan": "{plan} · {interval}",
   "mobile.server.hosted.serverPlanEnds": "{plan} · {interval} · {date} に終了",
@@ -195,15 +183,8 @@ export const messages = {
   "mobile.server.routines.status.failed": "失敗",
   "mobile.server.routines.status.completed": "完了",
   "mobile.server.threads.unsupported": "このホストはスレッドに対応していません。ホストの GoAhead を更新してください。",
-  "mobile.server.threads.ask": "何をしてほしいですか？",
-  "mobile.server.threads.chooseAgent": "スレッドを始める相手",
   "mobile.server.threads.agentLabel": "{name} とスレッドを始める",
-  "mobile.server.threads.start": "スレッドを開始",
   "mobile.server.threads.section.needsYou": "要対応",
-  "mobile.server.threads.section.working": "作業中",
-  "mobile.server.threads.section.waiting": "待機中",
-  "mobile.server.threads.section.unread": "未読",
-  "mobile.server.threads.section.read": "既読",
   "mobile.server.threads.section.closed": "アーカイブ済み",
   "mobile.server.threads.showAll": { one: "すべて表示（{count}）", other: "すべて表示（{count}）" },
   "mobile.server.drawer.threadsUnread": { other: "未読 {count} 件" },
@@ -320,10 +301,8 @@ export const messages = {
   "mobile.server.members.linkHint": "1 回限りのリンクを共有して、このサーバーにユーザーを招待します。",
   "mobile.server.members.updateFailed": "このメンバーを更新できませんでした。もう一度お試しください。",
   "mobile.server.members.limitCount": { other: "メンバー {count} / {limit} 人" },
-  "mobile.server.members.loadFailed": "メンバーを読み込めませんでした。更新してもう一度お試しください。",
   "mobile.server.members.empty": "メンバーはいません。",
   "mobile.server.members.loading": "メンバーを読み込んでいます…",
-  "mobile.server.members.invitationsLoadFailed": "招待を読み込めませんでした。更新してもう一度お試しください。",
   "mobile.server.members.permanentInviteRow": "{role} · 有効期限なし · 参加 {uses} 件 · タップして取り消す",
   "mobile.server.members.inviteRow": "{role} · タップして取り消す",
   "mobile.server.members.revokeTitle": "招待を取り消しますか？",
@@ -356,7 +335,6 @@ export const messages = {
   "mobile.server.storage.measuring": "計測中…",
   "mobile.server.storage.measureAgain": "もう一度計測",
   "mobile.server.storage.loadFailed": "ストレージを計測できませんでした。",
-  "mobile.server.storage.retry": "もう一度試す",
   "mobile.server.storage.removedAgent": "削除されたエージェント",
   "mobile.server.storage.chatCount": { other: "{count} 件のチャット" },
   "mobile.server.storage.agents": "エージェント",
@@ -423,7 +401,6 @@ export const messages = {
   "mobile.server.members.rowLabel": "{name}、{role}",
   "mobile.server.members.you": "{name}（あなた）",
   "mobile.server.members.invited": "招待済み",
-  "mobile.server.members.retry": "再試行",
   "mobile.server.members.inviteNotAllowed": "ユーザーを招待できるのはオーナーまたは管理者のみです。",
   "mobile.server.members.inviting": "招待しています…",
   "mobile.server.members.newLink": "新しいリンク",
@@ -439,7 +416,6 @@ export const messages = {
   "mobile.server.members.removeBody": "{server} にアクセスできなくなります。再び参加するには新しい招待が必要です。",
   "mobile.server.members.expires": "有効期限",
   "mobile.server.members.revokeInvitation": "招待を取り消す",
-  "mobile.server.settings.yourRole": "あなたのロール",
   "mobile.server.settings.memberCount": { other: "{count} / {limit}" },
   "mobile.server.settings.aiSection": "AI とツール",
   "mobile.server.settings.dataSection": "データ",
@@ -458,8 +434,6 @@ export const messages = {
   "mobile.server.settings.timezoneLoading": "タイムゾーンを読み込んでいます…",
   "mobile.server.settings.timezoneLoadFailed": "サーバーのタイムゾーンを読み込めませんでした。",
   "mobile.server.settings.timezoneSaveFailed": "タイムゾーンを保存できませんでした。もう一度お試しください。",
-  "mobile.server.settings.timezoneUnavailable":
-    "タイムゾーンを変更するには、オーナーまたは管理者としてこのサーバーに接続してください。",
   "mobile.server.settings.timezoneUnsupported":
     "ここでタイムゾーンを変更するには、このサーバーの GoAhead を更新してください。",
   "mobile.server.settings.signalHomeAutomatic": "自動",
@@ -467,8 +441,6 @@ export const messages = {
   "mobile.server.settings.signalHomeInUse": "使用中: {name}",
   "mobile.server.settings.signalHomeLoading": "Signal サーバーを測定しています…",
   "mobile.server.settings.signalHomeSaveFailed": "Signal サーバーを変更できませんでした。もう一度お試しください。",
-  "mobile.server.settings.signalHomeUnavailable":
-    "Signal サーバーを変更するには、オーナーまたは管理者としてこのサーバーに接続してください。",
   "mobile.server.settings.signalHomeUnsupported":
     "ここで Signal サーバーを変更するには、このサーバーの GoAhead を更新してください。",
   "mobile.server.settings.signalHomeDescription":
@@ -481,7 +453,6 @@ export const messages = {
   "mobile.server.settings.signalHomeNoAnswer": "応答なし",
   "mobile.server.settings.signalHomePlaceHelsinki1": "ヘルシンキ 1",
   "mobile.server.settings.signalHomePlaceHelsinki2": "ヘルシンキ 2",
-  "mobile.server.settings.signalHomePlaceSanJose": "サンノゼ",
   "mobile.server.settings.signalHomePlaceSydney": "シドニー",
   "mobile.server.settings.signalHomePlaceSingapore": "シンガポール",
   "mobile.server.settings.voiceModelDescription":
@@ -497,7 +468,6 @@ export const messages = {
   "mobile.server.settings.voiceModelDownload": "ダウンロード",
   "mobile.server.settings.voiceModelCancel": "ダウンロードを停止",
   "mobile.server.settings.voiceModelRemove": "削除",
-  "mobile.server.settings.keySection": "サーバーキー",
   "mobile.server.settings.keyChanged": "最終変更",
   "mobile.server.settings.keyChange": "キーを変更",
   "mobile.server.settings.keyChanging": "キーを変更しています…",
@@ -505,9 +475,6 @@ export const messages = {
   "mobile.server.settings.keyConfirmBody":
     "サーバーが新しいキーを作成します。現在のキーと新しいキーの両方が変更に署名するため、ペアリング済みのアプリはペアリングを保ったまま、次に接続したときに新しいキーへ切り替わります。変更前の Mobile Connect リンクは使えなくなります。サーバーのキーファイルがコピーまたは漏えいした場合に実行してください。",
   "mobile.server.settings.keyConfirm": "変更",
-  "mobile.server.settings.keyDescription":
-    "サーバーのキーファイルがコピーまたは漏えいした場合はキーを変更してください。メンバーのペアリングは保たれます。",
-  "mobile.server.settings.keySigned": "以前のキーと新しいキーの両方がこの変更に署名しました。",
   "mobile.server.settings.keyChangedNow":
     "サーバーキーを変更しました。メンバーのアプリは次に接続したときに新しいキーへ切り替わります。",
   "mobile.server.settings.keyFollowing":
@@ -550,8 +517,6 @@ export const messages = {
   "mobile.server.settings.personalitySaveFailed": "応答スタイルを保存できませんでした。もう一度お試しください。",
   "mobile.server.settings.personalityUnsupported":
     "ここで応答スタイルを変更するには、このサーバーの GoAhead を更新してください。",
-  "mobile.server.settings.agentsUnavailable":
-    "エージェントの設定を変更するには、オーナーまたは管理者としてこのサーバーに接続してください。",
   "mobile.server.route.browserProfiles": "ブラウザープロファイル",
   "mobile.server.browserProfiles.unavailable":
     "オンラインのサーバーのオーナーまたは管理者だけが、そのブラウザープロファイルを管理できます。",
@@ -1232,8 +1197,6 @@ export const messages = {
   "mobile.server.providers.startsWith": "新しいエージェントは {name} で開始します。",
   "mobile.server.providers.connectFirst": "先に {name} を接続してください。",
   "mobile.server.mcp.unsupported": "ここで MCP サーバーを管理するには、このサーバーの GoAhead を更新してください。",
-  "mobile.server.mcp.unavailable":
-    "MCP サーバーを管理するには、オーナーまたは管理者としてこのサーバーに接続してください。",
   "mobile.server.mcp.accessUnsupported":
     "MCP サーバーを受け取る相手を選ぶには、このサーバーの GoAhead を更新してください。",
   "mobile.server.mcp.loading": "MCP サーバーを読み込み中…",
@@ -1312,8 +1275,6 @@ export const messages = {
   "mobile.server.mcp.access.hint":
     "メンバーには、全員と自分のロールのうち最も高いレベルが適用されます。オーナー、管理者、サーバーを追加した人は常に管理できます。",
   "mobile.server.mcp.access.loadFailed": "この MCP サーバーのアクセスを読み込めませんでした。",
-  "mobile.server.mcp.access.unavailable":
-    "この MCP サーバーを受け取る相手を選べるのは、オンラインのサーバーのオーナーまたは管理者だけです。",
   "mobile.server.usage.agents": "エージェント",
   "mobile.server.usage.agentLine": "トークン数 {tokens} · {cost} · {percent}",
   "mobile.server.usage.noAgents": "この期間にはエージェントの使用量が記録されていません。",
@@ -1439,7 +1400,6 @@ export const messages = {
   "mobile.server.sites.empty": "このサーバーには公開サイトがまだありません。エージェントに公開を依頼してください。",
   "mobile.server.sites.loading": "サイトを読み込んでいます…",
   "mobile.server.sites.loadFailed": "公開サイトを読み込めませんでした。",
-  "mobile.server.sites.retry": "再試行",
   "mobile.server.sites.expires": "有効期限 {date}",
   "mobile.server.sites.blocked": "ブロック済み",
   "mobile.server.sites.unlinked": "サーバーに未リンク",
@@ -1454,30 +1414,22 @@ export const messages = {
   "mobile.server.roles.description":
     "メンバーが使えるエージェントを選びます。オーナーと管理者はすべてのエージェントを使えます。",
   "mobile.server.roles.unsupported": "ロールを管理するには、このサーバーの GoAhead を更新してください。",
-  "mobile.server.roles.unavailable": "ロールを管理できるのは、オンラインのサーバーのオーナーまたは管理者だけです。",
   "mobile.server.roles.loading": "ロールを読み込み中…",
   "mobile.server.roles.loadFailed": "このサーバーのロールを読み込めませんでした。",
   "mobile.server.roles.saveFailed": "ロールを保存できませんでした。もう一度お試しください。",
   "mobile.server.roles.gone": "このロールはもうありません。",
   "mobile.server.roles.everyone": "全員",
   "mobile.server.roles.everyoneHint": "すべてのメンバーが各エージェントにこのアクセス権を持ちます。",
-  "mobile.server.roles.roleHint":
-    "このロールのメンバーもこのアクセス権を持ちます。メンバーには、全員と自分のロールのうち最も高いアクセス権が適用されます。",
   "mobile.server.roles.title": "ロール",
   "mobile.server.roles.empty": "ロールはありません。+ をタップして作成します。",
   "mobile.server.roles.assignHint": "メンバーにロールを付与するには、メンバーでその人を開きます。",
   "mobile.server.roles.create": "ロールを作成",
-  "mobile.server.roles.newRole": "新しいロール",
   "mobile.server.roles.name": "ロール名",
   "mobile.server.roles.agents": "エージェント",
   "mobile.server.roles.noAgents": "このサーバーにはエージェントがいません。",
   "mobile.server.roles.agentCount": { other: "{count} 体のエージェント" },
   "mobile.server.roles.memberCount": { other: "メンバー {count} 人" },
   "mobile.server.roles.agentLevel": "{role} の {agent} へのアクセス",
-  "mobile.server.roles.changeInEveryone": "全員で変更",
-  "mobile.server.roles.setAll": "すべて設定",
-  "mobile.server.roles.setAllLabel": "すべて設定: {role} のすべてのエージェントへのアクセス",
-  "mobile.server.roles.mixed": "混在",
   "mobile.server.roles.delete": "ロールを削除",
   "mobile.server.roles.deleteTitle": "{name} を削除しますか？",
   "mobile.server.roles.deleteBody": "このロールのメンバーは、このロールで使えたエージェントを使えなくなります。",
@@ -1494,7 +1446,6 @@ export const messages = {
   "mobile.server.audit.description":
     "このサーバーのメンバー、ロール、エージェントアクセスの変更を新しい順に表示します。ホストは最新の500件を保持します。",
   "mobile.server.audit.unsupported": "監査ログを見るには、このサーバーの GoAhead を更新してください。",
-  "mobile.server.audit.unavailable": "監査ログを見られるのは、オンラインのサーバーのオーナーか管理者だけです。",
   "mobile.server.audit.loading": "変更を読み込み中…",
   "mobile.server.audit.loadFailed": "このサーバーの監査ログを読み込めませんでした。",
   "mobile.server.audit.filter": "変更の種類",
@@ -1613,7 +1564,6 @@ export const messages = {
     "API キー、サインイン、コネクター、アプリの環境設定、チャット履歴は移動されません。新しいサーバーで設定し直してください。",
   "mobile.server.transfer.loading": "エージェントを読み込んでいます…",
   "mobile.server.transfer.loadFailed": "このサーバーのエージェントを読み込めませんでした。",
-  "mobile.server.transfer.retry": "もう一度試す",
   "mobile.server.transfer.contains": "ファイルの内容",
   "mobile.server.transfer.filesSize": "{size} のファイル",
   "mobile.server.transfer.noFiles": "ファイルなし",

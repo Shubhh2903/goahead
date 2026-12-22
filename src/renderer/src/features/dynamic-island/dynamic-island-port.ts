@@ -11,9 +11,11 @@ export interface DynamicIslandPort {
     | "onGeometry"
     | "onPreference"
     | "onPresentation"
+    | "onPublishWake"
     | "performAction"
     | "performHaptic"
     | "publishPresentation"
+    | "requestPublishWake"
     | "setInteractive"
     | "setInputRegion"
   >;

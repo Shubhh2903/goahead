@@ -13,6 +13,8 @@ import { SiteHeader } from "../landing/SiteHeader";
 import { useSitePath } from "../landing/SiteText";
 import { ButtonLink } from "../ui/button";
 import { CONSENT_POLICY_MARKER, CONSENT_TERMS_MARKER, type PricingPageText } from "./pricing-page-text";
+import "@openbot/ui/styles.css";
+import "@openbot/ui/styles/action-menu.css";
 import "./PricingPage.css";
 
 const RARITY = [
@@ -62,18 +64,19 @@ function Consent(props: {
   );
 }
 
-function OrderAction(props: {
-  order: Accessor<OrderFormOrder>;
-  consent: PricingPageText["consent"];
-  accepted: Accessor<boolean>;
-  onAccept: (accepted: boolean) => void;
-}) {
+function OrderAction(props: { order: Accessor<OrderFormOrder>; consent: PricingPageText["consent"] }) {
   const { t } = useText();
+  const [accepted, setAccepted] = createSignal(false);
   const id = `pricing-consent-${createUniqueId()}`;
   const buying = () => props.order().server !== null || props.order().license !== null;
   const start = () => (props.order().server === null ? "license" : "server");
-  const label = () => (props.order().server === null ? t("billing.order.cta.license") : t("billing.order.cta.server"));
-  const blocked = () => !props.accepted();
+  const label = () =>
+    props.order().configuration
+      ? t("billing.custom.checkout")
+      : props.order().server === null
+        ? t("billing.order.cta.license")
+        : t("billing.order.cta.server");
+  const blocked = () => !accepted();
   const download = () => (
     <ButtonLink to="/download" variant="secondary" size="md" icon="download" class="pricing-cta">
       {t("billing.order.cta.download")}
@@ -82,7 +85,7 @@ function OrderAction(props: {
   return (
     <Show when={buying()} fallback={download()}>
       <div class="pricing-consent-action">
-        <Consent id={id} text={props.consent} checked={props.accepted()} onChange={props.onAccept} />
+        <Consent id={id} text={props.consent} checked={accepted()} onChange={setAccepted} />
         <ButtonLink
           to="/app"
           search={{ start: start(), ...pricingOrderSearch(props.order()) }}
@@ -121,7 +124,6 @@ export function PricingPage(props: {
     server: FIRST_SERVER,
     license: FIRST_LICENSE,
   });
-  const [accepted, setAccepted] = createSignal(false);
 
   const path = useSitePath();
 
@@ -137,9 +139,7 @@ export function PricingPage(props: {
       <h1 id="pricing-title">{props.text.heading}</h1>
     </div>
   );
-  const action = (current: Accessor<OrderFormOrder>) => (
-    <OrderAction order={current} consent={props.text.consent} accepted={accepted} onAccept={setAccepted} />
-  );
+  const action = (current: Accessor<OrderFormOrder>) => <OrderAction order={current} consent={props.text.consent} />;
   const contact = () => <ContactAction />;
   const remember = (next: OrderFormOrder) => setOrder({ server: next.server, license: next.license?.tier ?? null });
 
@@ -165,6 +165,7 @@ export function PricingPage(props: {
           <TextProvider locale={props.locale}>
             <OrderForm
               plans={props.offer.plans}
+              customServer={{}}
               inEu={props.offer.inEu}
               licenseTrialEnd={props.offer.licenseTrialEnd}
               initialServer={FIRST_SERVER}

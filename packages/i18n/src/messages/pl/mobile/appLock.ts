@@ -73,7 +73,6 @@ export const messages = {
   "mobile.appLock.lock.signOutTitle": "Wylogować się z GoAhead?",
   "mobile.appLock.lock.signOutBody":
     "Spowoduje to usunięcie blokady aplikacji i wylogowanie na tym telefonie. Połącz się ponownie, skanując nowy kod z GoAhead na komputerze.",
-  "mobile.appLock.lock.signedOut": "Zbyt wiele nieprawidłowych PIN-ów. GoAhead wylogował cię na tym telefonie.",
   "mobile.appLock.lock.delete": "Usuń cyfrę",
   "mobile.appLock.lock.progress": {
     one: "Wpisano {count} z 4 cyfr",

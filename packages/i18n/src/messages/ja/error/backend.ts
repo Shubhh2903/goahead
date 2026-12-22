@@ -161,7 +161,6 @@ export const messages = {
   "error.backend.draftAttachmentLimit": "下書きの添付ファイルは {limit} 個までにしてください。",
   "error.backend.recipientRequired": "受信者が 1 人以上必要です。",
   "error.backend.recipientLimit": "1 つのメッセージの受信者は {limit} 人までです。",
-  "error.backend.attachmentDraftGone": "添付ファイルの下書きはもう存在しません: {id}",
   "error.backend.attachmentInQueueEdit": "添付ファイルがキューの編集に属しています。",
   "error.backend.messageEmpty": "メッセージを空にすることはできません。",
   "error.backend.attachLimit": "添付できるファイルは {limit} 個までです。",
@@ -332,8 +331,6 @@ export const messages = {
     "GoAhead はこのサーバーのローカルサインイン接続を開始できませんでした。GoAhead を再起動してから、もう一度お試しください。",
   "error.backend.mcpOAuthSignInNeeded":
     "この MCP サーバーへのサインインは終了しました。ユーザーは GoAhead でもう一度サインインする必要があります。",
-  "error.backend.mcpOAuthRenewalFailed":
-    "GoAhead は今この MCP サーバーのサインインを更新できませんでした。サインインは保持され、次のリクエストで再試行します。このエラーが続く場合、ユーザーは GoAhead でこのサーバーからサインアウトし、もう一度サインインできます。",
   "error.backend.mcpServerUnreachable":
     "GoAhead はサーバーに接続できませんでした。URL とネットワークを確認してください。",
   "error.backend.mcpLocalServerOff":

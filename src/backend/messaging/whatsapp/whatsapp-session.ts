@@ -24,8 +24,15 @@ import {
   type WAVersion,
 } from "@openbot/whatsapp/baileys";
 import { Effect } from "effect";
-import { MessagingAdapterError, WhatsAppRefusedError } from "../messaging-types";
+import {
+  MessagingAdapterError,
+  WhatsAppFailureSend,
+  WhatsAppPostNeedsConfirmation,
+  WhatsAppPostUnconfirmed,
+  WhatsAppRefusedError,
+} from "../messaging-types";
 import type { WhatsAppUpsertWindow } from "./whatsapp-events";
+import { FAILURE_NOTICE_SUFFIX } from "./whatsapp-loop-guard";
 
 const logger = createOpenBotLogger("whatsapp");
 
@@ -180,6 +187,7 @@ export class WhatsAppSession {
   #restartedOnce = false;
   #codeShown = false;
   #openedAt = 0;
+  #socketOpenedAt = 0;
   #historySent = false;
   #historySentAtOpen = false;
   #lastFrameAt = 0;
@@ -291,7 +299,11 @@ export class WhatsAppSession {
 
   isOwnPost(messageId: string): boolean {
     const at = this.#echoes.get(messageId);
-    return (at !== undefined && this.#now() - at < ECHO_TTL_MS) || this.#store.hasOutbound(messageId);
+    return (
+      (at !== undefined && this.#now() - at < ECHO_TTL_MS) ||
+      this.#store.hasOutbound(messageId) ||
+      this.#store.getPost(messageId)?.own === true
+    );
   }
 
   send(
@@ -299,9 +311,13 @@ export class WhatsAppSession {
     content: AnyMessageContent,
     options?: MiscMessageGenerationOptions,
   ): Effect.Effect<WAMessage, MessagingAdapterError> {
-    return Effect.tryPromise({
-      try: () => this.#queue(jid, () => this.#sendNow(jid, content, options)),
-      catch: (cause) => new MessagingAdapterError({ cause }),
+    return Effect.gen({ self: this }, function* () {
+      const needsConfirmation = yield* WhatsAppPostNeedsConfirmation;
+      const canSendFailure = yield* WhatsAppFailureSend;
+      return yield* Effect.tryPromise({
+        try: () => this.#queue(jid, () => this.#sendNow(jid, content, needsConfirmation, canSendFailure, options)),
+        catch: (cause) => new MessagingAdapterError({ cause }),
+      });
     });
   }
 
@@ -407,6 +423,7 @@ export class WhatsAppSession {
     }
     if (update.connection === "open") {
       this.#openedAt = this.#now();
+      this.#socketOpenedAt = this.#openedAt;
       this.#historySentAtOpen = this.#historySent;
       if (this.#store.linked) this.#historySent = true;
       this.#lastFrameAt = this.#openedAt;
@@ -418,7 +435,7 @@ export class WhatsAppSession {
     if (update.connection !== "close") return;
     const code = statusCode(update.lastDisconnect?.error);
     const decision = closeDecision(code, this.#pairing && !this.#store.linked, this.#restartedOnce, this.#codeShown);
-    if (this.#openedAt && this.#now() - this.#openedAt >= STABLE_MS) this.#attempt = 0;
+    if (this.#socketOpenedAt && this.#now() - this.#socketOpenedAt >= STABLE_MS) this.#attempt = 0;
     this.#dropSocket();
     const error = update.lastDisconnect?.error;
     logger.warn("A WhatsApp socket closed.", {
@@ -495,6 +512,7 @@ export class WhatsAppSession {
     if (this.#watchdog) clearInterval(this.#watchdog);
     this.#watchdog = null;
     this.#handling.clear();
+    this.#socketOpenedAt = 0;
     const socket = this.#socket;
     this.#socket = null;
     if (!socket) return;
@@ -531,7 +549,13 @@ export class WhatsAppSession {
     return next;
   }
 
-  async #sendNow(jid: string, content: AnyMessageContent, options?: MiscMessageGenerationOptions): Promise<WAMessage> {
+  async #sendNow(
+    jid: string,
+    content: AnyMessageContent,
+    needsConfirmation: boolean,
+    canSendFailure: (() => boolean) | null,
+    options?: MiscMessageGenerationOptions,
+  ): Promise<WAMessage> {
     let messageId = options?.messageId;
     const deadline = this.#now() + SEND_DEADLINE_MS;
     for (let attempt = 1; ; attempt += 1) {
@@ -540,7 +564,10 @@ export class WhatsAppSession {
       const gap = CHAT_PACING_MS * (1 + Math.random() / 2) - (this.#now() - (this.#lastSend.get(jid) ?? 0));
       if (gap > 0) await new Promise((resume) => setTimeout(resume, gap));
       if (this.#readOnly(jid)) throw new Error("place_read_only");
-      messageId ??= generateMessageIDV2(socket.user?.id);
+      if (canSendFailure && ("text" in content || ("react" in content && content.react.text)) && !canSendFailure())
+        throw new Error("failure_destination_changed");
+      messageId ??=
+        generateMessageIDV2(socket.user?.id) + (canSendFailure && "text" in content ? FAILURE_NOTICE_SUFFIX : "");
       this.#remember(messageId);
       const ack = this.#ackOf(messageId);
       try {
@@ -567,6 +594,7 @@ export class WhatsAppSession {
           throw attempt > 1 ? new Error("not_confirmed") : new WhatsAppRefusedError(result.error);
         if (sent.message) this.#store.putOutbound(sent.key.id, sent.message);
         if (isPnUser(jid)) remember(this.#postChats, messageId, address);
+        if (result === "timeout" && needsConfirmation) throw new WhatsAppPostUnconfirmed(sent.key.id);
         return sent;
       } finally {
         ack.cancel();
@@ -707,5 +735,13 @@ const baileysLogger: SocketConfig["logger"] = {
 
 function fixedText(object: unknown, message?: string): string {
   const text = typeof message === "string" ? message : typeof object === "string" ? object : "event";
-  return text.replace(/[0-9]{5,}/gu, "…").slice(0, 200);
+  const reason = LINES_WITH_REASON.has(text) ? errorReason(object) : undefined;
+  return (reason ? `${text}: ${reason}` : text).replace(/[0-9]{5,}/gu, "…").slice(0, 200);
+}
+
+const LINES_WITH_REASON = new Set(["failed to decrypt message"]);
+
+function errorReason(object: unknown): string | undefined {
+  if (typeof object !== "object" || object === null || !("err" in object)) return undefined;
+  return object.err instanceof Error ? object.err.message : undefined;
 }

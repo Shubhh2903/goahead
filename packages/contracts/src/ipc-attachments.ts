@@ -1,8 +1,11 @@
+import type { DisplayList, SheetInfo, Viewport } from "@betteroffice/xlsx";
 import { isDocxMimeType, isXlsxMimeType, playableMediaKind } from "./attachment-files";
+import { isImageSizeValue } from "./image-size";
 import { INPUT_LIMITS } from "./input-limits";
 import { isBoundedString, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
 import { guardedDecoder } from "./ipc-decoding";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf } from "./runtime-values";
+import { isAttachmentThumbhash } from "./team-protocol/attachment-thumbhash-v1";
 
 export type AttachmentKind = "image" | "file";
 export type AttachmentPreviewKind = "image" | "pdf" | "text" | "none";
@@ -15,6 +18,9 @@ export interface AttachmentSummary {
   mimeType: string;
   previewKind: AttachmentPreviewKind;
   previewUrl: string | null;
+  width?: number;
+  height?: number;
+  thumbhash?: string;
 }
 
 export function isAttachmentSummary(value: unknown): value is AttachmentSummary {
@@ -27,7 +33,10 @@ export function isAttachmentSummary(value: unknown): value is AttachmentSummary 
     isOneOf(["image", "file"] as const, value.kind) &&
     isBoundedString(value.mimeType, INPUT_LIMITS.mimeType) &&
     isOneOf(["image", "pdf", "text", "none"] as const, value.previewKind) &&
-    (value.previewUrl === null || isBoundedString(value.previewUrl, INPUT_LIMITS.avatarUrl))
+    (value.previewUrl === null || isBoundedString(value.previewUrl, INPUT_LIMITS.avatarUrl)) &&
+    (value.width === undefined || isImageSizeValue(value.width)) &&
+    (value.height === undefined || isImageSizeValue(value.height)) &&
+    (value.thumbhash === undefined || isAttachmentThumbhash(value.thumbhash))
   );
 }
 
@@ -59,6 +68,7 @@ export interface ImportAttachmentsInput {
 }
 
 export interface AttachmentImportFile {
+  preview?: Promise<string | null> | undefined;
   name: string;
   size: number;
 }
@@ -163,6 +173,151 @@ export function isWorkspaceDirectory(value: unknown): value is WorkspaceDirector
 
 export const decodeWorkspaceDirectory = guardedDecoder(isWorkspaceDirectory, "workspace directory");
 
+export const SPREADSHEET_CELL_LIMITS = {
+  input: 32_767,
+  sheetName: 255,
+  rows: 1_048_576,
+  columns: 16_384,
+} as const;
+
+export type SpreadsheetFileTarget =
+  | { kind: "workspace"; agentId: string; path: string }
+  | { kind: "shared"; path: string };
+
+export interface SpreadsheetCellInput {
+  file: SpreadsheetFileTarget;
+  sheet: string;
+  row: number;
+  column: number;
+}
+
+export interface EditSpreadsheetCellInput extends SpreadsheetCellInput {
+  input: string;
+}
+
+export interface SpreadsheetCellValue {
+  input: string;
+  formula: boolean;
+}
+
+function isSpreadsheetCellValue(value: unknown): value is SpreadsheetCellValue {
+  return (
+    isDynamicRecord(value) && isBoundedString(value.input, SPREADSHEET_CELL_LIMITS.input) && isBoolean(value.formula)
+  );
+}
+
+export const decodeSpreadsheetCellValue = guardedDecoder(isSpreadsheetCellValue, "spreadsheet cell");
+
+export const SPREADSHEET_PREVIEW_LIMITS = {
+  bytes: 50 * 1024 * 1024,
+  sheets: 1_000,
+  viewportExtent: 16_384,
+  viewportOffset: 100_000_000,
+  assetId: 512,
+  handleId: 128,
+} as const;
+
+export interface SpreadsheetPreviewSession {
+  handleId: string;
+  sheetInfo: SheetInfo;
+}
+
+export interface SpreadsheetViewportInput {
+  handleId: string;
+  sheetIndex: number;
+  viewport: Viewport;
+}
+
+export interface SpreadsheetViewportFrame {
+  sheetInfo: SheetInfo;
+  displayList: DisplayList;
+}
+
+export interface SpreadsheetMediaInput {
+  handleId: string;
+  assetId: string;
+}
+
+export interface SpreadsheetPreviewCellInput {
+  handleId: string;
+  sheetIndex: number;
+  row: number;
+  column: number;
+}
+
+function isNonNegativeFinite(value: unknown): value is number {
+  return isNumber(value) && Number.isFinite(value) && value >= 0;
+}
+
+function isSpreadsheetSheetInfo(value: unknown): value is SheetInfo {
+  return (
+    isDynamicRecord(value) &&
+    Array.isArray(value.sheetIds) &&
+    value.sheetIds.length <= SPREADSHEET_PREVIEW_LIMITS.sheets &&
+    value.sheetIds.every((id) => isBoundedString(id, SPREADSHEET_CELL_LIMITS.sheetName)) &&
+    Array.isArray(value.sheetNames) &&
+    value.sheetNames.length <= SPREADSHEET_PREVIEW_LIMITS.sheets &&
+    value.sheetNames.every((name) => isBoundedString(name, SPREADSHEET_CELL_LIMITS.sheetName)) &&
+    isNonNegativeFinite(value.activeSheet) &&
+    isNonNegativeFinite(value.contentWidth) &&
+    isNonNegativeFinite(value.contentHeight) &&
+    isNonNegativeFinite(value.frozenRows) &&
+    isNonNegativeFinite(value.frozenCols) &&
+    isNonNegativeFinite(value.initialScrollX) &&
+    isNonNegativeFinite(value.initialScrollY)
+  );
+}
+
+function isSpreadsheetDisplayList(value: unknown): value is DisplayList {
+  if (!isDynamicRecord(value)) return false;
+  if (!isNonNegativeFinite(value.width) || !isNonNegativeFinite(value.height) || !Array.isArray(value.commands))
+    return false;
+  if (value.grid !== undefined) {
+    if (!isDynamicRecord(value.grid)) return false;
+    if (
+      !isNonNegativeFinite(value.grid.startRow) ||
+      !isNonNegativeFinite(value.grid.startCol) ||
+      !Array.isArray(value.grid.rowOffsets) ||
+      !Array.isArray(value.grid.colOffsets)
+    )
+      return false;
+  }
+  return true;
+}
+
+function isSpreadsheetPreviewSession(value: unknown): value is SpreadsheetPreviewSession {
+  return (
+    isDynamicRecord(value) &&
+    isBoundedString(value.handleId, SPREADSHEET_PREVIEW_LIMITS.handleId) &&
+    isSpreadsheetSheetInfo(value.sheetInfo)
+  );
+}
+
+function isSpreadsheetViewportFrame(value: unknown): value is SpreadsheetViewportFrame {
+  return (
+    isDynamicRecord(value) && isSpreadsheetSheetInfo(value.sheetInfo) && isSpreadsheetDisplayList(value.displayList)
+  );
+}
+
+function isOptionalSpreadsheetBytes(value: unknown): value is Uint8Array | null {
+  return value === null || value instanceof Uint8Array;
+}
+
+function isOptionalSpreadsheetCellValue(value: unknown): value is SpreadsheetCellValue | null {
+  return value === null || isSpreadsheetCellValue(value);
+}
+
+export const decodeSpreadsheetPreviewSession = guardedDecoder(
+  isSpreadsheetPreviewSession,
+  "spreadsheet preview session",
+);
+export const decodeSpreadsheetViewportFrame = guardedDecoder(isSpreadsheetViewportFrame, "spreadsheet viewport frame");
+export const decodeOptionalSpreadsheetBytes = guardedDecoder(isOptionalSpreadsheetBytes, "spreadsheet media bytes");
+export const decodeOptionalSpreadsheetCellValue = guardedDecoder(
+  isOptionalSpreadsheetCellValue,
+  "spreadsheet preview cell",
+);
+
 export const FILE_PREVIEW_KINDS = [
   "markdown",
   "text",
@@ -190,11 +345,12 @@ export interface FilePreview {
   pageUrl?: string;
 }
 
+const previewOrigin = "openbot-visual://preview/";
+const previewIdentifier = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+
 export function isFilePreviewPageUrl(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    /^openbot-visual:\/\/preview\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(value)
-  );
+  if (typeof value !== "string" || !value.startsWith(previewOrigin)) return false;
+  return previewIdentifier.test(value.slice(previewOrigin.length));
 }
 
 export function filePreviewKindForFile(name: string, mimeType: string): FilePreviewKind {

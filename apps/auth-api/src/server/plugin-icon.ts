@@ -1,3 +1,4 @@
+import { PRODUCT_IDENTITY } from "@openbot/contracts/product-identity";
 import { Effect, Result, Schema } from "effect";
 
 class PluginIconError extends Schema.TaggedError<PluginIconError>()("PluginIconError", {}) {}
@@ -39,7 +40,10 @@ export const pluginIconResponse = Effect.fn("PluginIcon.response")(function* (sl
     Effect.tryPromise({
       try: (signal) =>
         fetch(url, {
-          headers: { Accept: "image/*" },
+          headers: {
+            Accept: "image/*",
+            "User-Agent": `${PRODUCT_IDENTITY.name}/1.0 (+${PRODUCT_IDENTITY.siteOrigin})`,
+          },
           redirect: "follow",
           signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
         }),

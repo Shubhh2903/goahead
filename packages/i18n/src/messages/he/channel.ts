@@ -7,7 +7,6 @@ export const messages = {
   "channel.activity.status": "{sentence}: {label}",
   "channel.stoppedTask.label": "משימה שנעצרה עבור {name}",
   "channel.stoppedTask.reassignLabel": "הקצאה מחדש של המשימה שנעצרה של {name}",
-  "channel.stoppedTask.reassign": "הקצאה מחדש",
   "channel.stoppedTask.cancel": "ביטול המשימה",
   "channel.stoppedTask.assignmentLoop": "{names} העבירו את המשימה ביניהם יותר מדי פעמים. היא נעצרה כדי למנוע לולאה.",
   "channel.stoppedTask.assignmentLoopMembers":

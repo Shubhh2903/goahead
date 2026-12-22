@@ -546,9 +546,6 @@ export const messages = {
   "settings.profile.sessions.disconnectConfirm.description":
     "Это устройство выйдет из аккаунта. Чтобы подключиться, ему нужно снова войти.",
   "settings.updates.title": "Обновления GoAhead",
-  "settings.updates.track.title": "Канал обновлений",
-  "settings.updates.track.description": "Stable получает проверенные релизы GoAhead.",
-  "settings.updates.track.stable": "Stable",
   "settings.updates.version": "Версия {version}",
   "settings.updates.versionUnknown": "Неизвестно",
   "settings.updates.followsStable": "Обновления идут по каналу Stable.",
@@ -708,8 +705,6 @@ export const messages = {
   "settings.voice.language.description": "Язык, на котором вы говорите. «Автоматически» определяет его по записи.",
   "settings.voice.language.modelLanguages":
     "Язык, на котором вы говорите. Эта модель знает только эти языки и не определяет язык сама.",
-  "settings.voice.language.modelDetects":
-    "Parakeet сам определяет язык речи. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
   "settings.voice.language.englishOnly":
     "Bark распознаёт только английский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
   "settings.voice.language.parakeetUnifiedEnglishOnly":

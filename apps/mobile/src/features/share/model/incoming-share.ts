@@ -26,6 +26,7 @@ export interface IncomingShare {
 }
 
 const SHARE_FOLDER = "incoming-share";
+const SHARE_EXTENSION_ITEMS_FOLDER = "share-items";
 
 const LINKED_IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
   "image/jpeg": "jpg",
@@ -111,11 +112,32 @@ async function sharedFile(file: File, name: string, folder: Directory): Promise<
   }
 }
 
+function newItemFolder(folder: Directory): Directory {
+  const item = new Directory(folder, Crypto.randomUUID());
+  item.create({ intermediates: true });
+  return item;
+}
+
+function shareExtensionCopyFolder(uri: string): Directory | null {
+  return uri.split("/").at(-3) === SHARE_EXTENSION_ITEMS_FOLDER ? new File(uri).parentDirectory : null;
+}
+
+function deleteSharedCopy(uri: string): void {
+  const copyFolder = shareExtensionCopyFolder(uri);
+  if (copyFolder) copyFolder.delete();
+  else new File(uri).delete();
+}
+
 async function moveInto(folder: Directory, source: { uri: string; name: string }): Promise<SharedFile> {
   const name = source.name.replace(/[/\\]/gu, "_") || "shared-file";
   const file = new File(source.uri);
-  await file.move(new File(folder, name), { overwrite: true });
-  return sharedFile(file, name, folder);
+  const copyFolder = shareExtensionCopyFolder(source.uri);
+  const item = newItemFolder(folder);
+  await file.move(new File(item, name), { overwrite: true });
+  try {
+    copyFolder?.delete();
+  } catch {}
+  return sharedFile(file, name, item);
 }
 
 function linkedImageName(originalName: string | null, extension: string): string {
@@ -145,39 +167,44 @@ async function linkedImages(payloads: SharePayload[]): Promise<LinkedImage[]> {
 
 async function download(folder: Directory, image: LinkedImage): Promise<SharedFile> {
   const controller = new AbortController();
-  const file = await File.downloadFileAsync(image.uri, new File(folder, image.name), {
+  const item = newItemFolder(folder);
+  const file = await File.downloadFileAsync(image.uri, new File(item, image.name), {
     idempotent: true,
     signal: controller.signal,
     onProgress: ({ bytesWritten }) => {
       if (bytesWritten > MOBILE_ATTACHMENT_BYTES) controller.abort();
     },
   });
-  return sharedFile(file, image.name, folder);
+  return sharedFile(file, image.name, item);
 }
 
 export async function takeIncomingShare(): Promise<IncomingShare> {
   const payloads = sharedPayloads();
   const sources = await sourceFiles(payloads);
   const images = await linkedImages(payloads);
-  clearShare();
-  const root = new Directory(Paths.cache, SHARE_FOLDER);
-  if (root.exists) root.delete();
-  const folder = new Directory(root, Crypto.randomUUID());
-  folder.create({ intermediates: true });
   const files: SharedFile[] = [];
-  for (const source of sources) {
-    try {
-      files.push(await moveInto(folder, source));
-    } catch {
-      files.push({ uri: source.uri, name: source.name, size: null });
-    }
-  }
   const replacedLinks = new Set<string>();
-  for (const image of images) {
-    try {
-      files.push(await download(folder, image));
-      replacedLinks.add(image.link);
-    } catch {}
+  let folder: Directory;
+  try {
+    const root = new Directory(Paths.cache, SHARE_FOLDER);
+    if (root.exists) root.delete();
+    folder = new Directory(root, Crypto.randomUUID());
+    folder.create({ intermediates: true });
+    for (const source of sources) {
+      try {
+        files.push(await moveInto(folder, source));
+      } catch {
+        files.push({ uri: source.uri, name: source.name, size: null });
+      }
+    }
+    for (const image of images) {
+      try {
+        files.push(await download(folder, image));
+        replacedLinks.add(image.link);
+      } catch {}
+    }
+  } finally {
+    clearShare();
   }
   const text = [
     ...new Set(
@@ -197,7 +224,7 @@ export function discardWaitingShare(): void {
   for (const payload of payloads) {
     if (isTextPayload(payload)) continue;
     try {
-      new File(payload.value).delete();
+      deleteSharedCopy(payload.value);
     } catch {}
   }
 }

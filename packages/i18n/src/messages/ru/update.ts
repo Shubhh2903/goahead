@@ -19,7 +19,6 @@ export const messages = {
   "update.provider.updating": "Обновление {name}",
   "update.provider.downloading": "Загрузка {name}",
   "update.provider.downloaded": "{name}: загрузка завершена",
-  "update.provider.downloadFailed": "Не удалось загрузить {name}",
   "update.provider.downloadFailedRetry": "Не удалось загрузить. Повторите попытку.",
   "update.provider.waiting": "Обновление {name} ожидает",
   "update.provider.failed": "Не удалось обновить {name}",

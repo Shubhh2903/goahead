@@ -6,12 +6,13 @@ import {
   DEFAULT_AGENT_MEMORY_LIMIT,
   DEFAULT_BUSY_MESSAGE_MODE,
   DEFAULT_EXTERNAL_LINK_PREFERENCE,
+  DEFAULT_REMOTE_SESSION_REUSE_PREFERENCE,
   type ExternalLinkTarget,
   type QuitGuard,
 } from "@openbot/contracts/ipc";
-import type { SendShortcutMode } from "../conversation/send-shortcut";
+import { SEND_SHORTCUT_MODES } from "../conversation/send-shortcut";
 
-export type { SendShortcutMode };
+export type SendShortcutMode = (typeof SEND_SHORTCUT_MODES)[number];
 
 export const SOUND_THEMES = ["default", "mech", "bubble", "press"] as const;
 export type SoundTheme = (typeof SOUND_THEMES)[number];
@@ -23,10 +24,13 @@ export const ACTION_SOUND_CHOICES = ["off", ...SOUND_THEMES] as const satisfies 
 export interface GeneralSettingsValue {
   launchAtLogin: boolean | null;
   keepRunningInBackground: boolean | null;
+  showInDock: boolean | null;
   keepAwake: boolean | null;
   keepAwakeOnBattery: boolean | null;
   restoreLastWorkspace: boolean;
   quitGuard: QuitGuard | null;
+  useGpu: boolean | null;
+  useGpuAtStart: boolean | null;
   externalLinkTarget: ExternalLinkTarget;
   desktopNotifications: boolean;
   notificationPreview: boolean;
@@ -47,22 +51,26 @@ export interface GeneralSettingsValue {
   busyMessageMode: BusyMessageMode;
   agentDefaults: AgentDefaults;
   agentMemoryLimit: AgentMemoryLimit;
-  keepRemoteSessions: boolean;
+  keepRemoteSessions: typeof DEFAULT_REMOTE_SESSION_REUSE_PREFERENCE.keepBetweenRuns;
   soundFeedback: boolean;
   soundTheme: SoundTheme;
   autoDownloadUpdates: boolean;
   allowRemoteUpdates: boolean;
   autoInstallUpdates: boolean;
+  earlyAccessUpdates: boolean;
   productAnalytics: boolean;
 }
 
 export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsValue = {
   launchAtLogin: null,
   keepRunningInBackground: null,
+  showInDock: null,
   keepAwake: null,
   keepAwakeOnBattery: null,
   restoreLastWorkspace: true,
   quitGuard: null,
+  useGpu: null,
+  useGpuAtStart: null,
   externalLinkTarget: DEFAULT_EXTERNAL_LINK_PREFERENCE.target,
   desktopNotifications: true,
   notificationPreview: true,
@@ -76,17 +84,18 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsValue = {
   macBookNotchServers: {},
   macBookNotchNewServers: true,
   taskSound: "classic",
-  sendShortcut: "enter",
+  sendShortcut: SEND_SHORTCUT_MODES[0],
   showAgentSteps: false,
   compactMessageActions: true,
   busyMessageMode: DEFAULT_BUSY_MESSAGE_MODE,
   agentDefaults: DEFAULT_AGENT_DEFAULTS,
   agentMemoryLimit: DEFAULT_AGENT_MEMORY_LIMIT,
-  keepRemoteSessions: true,
+  keepRemoteSessions: DEFAULT_REMOTE_SESSION_REUSE_PREFERENCE.keepBetweenRuns,
   soundFeedback: false,
   soundTheme: "default",
   autoDownloadUpdates: true,
   allowRemoteUpdates: true,
   autoInstallUpdates: false,
+  earlyAccessUpdates: false,
   productAnalytics: false,
 };

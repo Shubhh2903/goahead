@@ -1,3 +1,4 @@
+import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { FirstRunWizardDialog } from "@openbot/ui/features/onboarding/FirstRunWizardDialog";
 import { SettingsMobileConnectTab } from "@openbot/ui/features/settings/SettingsMobileConnectTab";
 import { createSettingsMobileConnectStore } from "@openbot/ui/features/settings/stores/mobile-connect-store";
@@ -87,7 +88,7 @@ export function FirstRunWizard(props: { google: GoogleConnectorController; slack
         return step() === "phone";
       },
       onCreateMobileConnect: auth.createMobileConnect,
-      onListMobileConnectedDevices: auth.listMobileConnectedDevices,
+      onListMobileConnectedDevices: () => auth.listMobileConnectedDevices(LOCAL_SERVER_ID),
       onRevokeMobileConnectedDevice: auth.revokeMobileConnectedDevice,
     },
     () => step() === "phone",

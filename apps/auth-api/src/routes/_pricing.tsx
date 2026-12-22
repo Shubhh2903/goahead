@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, useMatch } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 import { PricingPage } from "../components/pricing/PricingPage";
+import { requireCloudPage } from "../lib/cloud-page";
 import { readPricingOffer } from "../lib/pricing-offer";
 
 const PAGE_ROUTES = [
@@ -22,6 +23,7 @@ const PAGE_ROUTES = [
 ] as const;
 
 export const Route = createFileRoute("/_pricing")({
+  beforeLoad: requireCloudPage,
   loader: () => readPricingOffer(),
   shouldReload: false,
   headers: () => ({ "Cache-Control": "no-store" }),

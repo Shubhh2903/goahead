@@ -28,7 +28,12 @@ Preset options:
   --environment <name>    environment property (default production; "any" for all)
   --print-sql             print the SQL and do not run it`;
 
-const SSH_HOST = process.env.OPENPANEL_SSH_HOST || "sui-alexandria";
+function requiredSshHost(): string {
+  const value = process.env.OPENPANEL_SSH_HOST?.trim();
+  if (!value) throw new Error("Set OPENPANEL_SSH_HOST to the SSH name of your own OpenPanel server.");
+  return value;
+}
+
 const CONTAINER = "self-hosting-op-ch-1";
 const CLICKHOUSE_HTTP_PORT = 8123;
 const TUNNEL_TIMEOUT_MS = 15_000;
@@ -79,6 +84,8 @@ const PRESETS: Record<string, Preset> = {
       "main_loop_delay_ms_p95",
       "main_loop_delay_ms_max",
       "total_rss_mb_p95",
+      "main_js_heap_mb_p95",
+      "main_js_heap_mb_max",
       "total_cpu_pct_p95",
       "window_rss_mb_p95",
       "window_js_heap_mb_p95",
@@ -158,14 +165,14 @@ async function openTunnel(): Promise<Connection> {
     [
       "-o",
       "BatchMode=yes",
-      SSH_HOST,
+      requiredSshHost(),
       `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' ${CONTAINER}`,
     ],
     { timeout: TUNNEL_TIMEOUT_MS },
   );
   const containerIp = stdout.trim();
   if (!/^\d{1,3}(\.\d{1,3}){3}$/u.test(containerIp)) {
-    throw new Error(`Cannot find the IP address of ${CONTAINER} on ${SSH_HOST}.`);
+    throw new Error(`Cannot find the IP address of ${CONTAINER} on ${requiredSshHost()}.`);
   }
   const port = await freePort();
   const tunnel = spawn(
@@ -178,7 +185,7 @@ async function openTunnel(): Promise<Connection> {
       "ExitOnForwardFailure=yes",
       "-L",
       `127.0.0.1:${port}:${containerIp}:${CLICKHOUSE_HTTP_PORT}`,
-      SSH_HOST,
+      requiredSshHost(),
     ],
     { stdio: ["ignore", "ignore", "pipe"] },
   );
@@ -197,7 +204,7 @@ async function openTunnel(): Promise<Connection> {
   while (!(await canConnect(port))) {
     if (exited || Date.now() > deadline) {
       close();
-      throw new Error(`The SSH tunnel to ${SSH_HOST} did not open. ${redactText(stderr.trim())}`);
+      throw new Error(`The SSH tunnel to ${requiredSshHost()} did not open. ${redactText(stderr.trim())}`);
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -371,9 +378,7 @@ export async function credentials(): Promise<{ user: string; password: string }>
     password ||= shared.OPENPANEL_CLICKHOUSE_PASSWORD;
   }
   if (!user || !password) {
-    throw new Error(
-      "OPENPANEL_CLICKHOUSE_USER and OPENPANEL_CLICKHOUSE_PASSWORD are not available. See .agents/skills/openpanel/SKILL.md to load the key.",
-    );
+    throw new Error("OPENPANEL_CLICKHOUSE_USER and OPENPANEL_CLICKHOUSE_PASSWORD are not available.");
   }
   return { user, password };
 }

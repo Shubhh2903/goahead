@@ -5,6 +5,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "../database/database-rows";
+import { withTransaction } from "../database/sqlite-transaction";
 import type { OpenBotDatabase } from "../openbot-database";
 import { SlackCacheStore } from "./slack-client/cache-store";
 
@@ -142,10 +143,7 @@ export class MessagingInboxStore {
     const before = new Set(this.watched(connectionId).map((channel) => channel.platformChannelId));
     const next = new Map(channels.map((channel) => [channel.platformChannelId, channel]));
     const now = new Date().toISOString();
-    // Only when no caller holds a transaction already, as `dispatch` does: a nested BEGIN fails.
-    const own = !db.isTransaction;
-    if (own) db.exec("BEGIN IMMEDIATE");
-    try {
+    withTransaction(db, () => {
       for (const id of before) {
         if (next.has(id)) continue;
         db.prepare(
@@ -161,11 +159,7 @@ export class MessagingInboxStore {
            VALUES (?, ?, ?, ?)
            ON CONFLICT(connection_id, platform_channel_id) DO UPDATE SET name = excluded.name`,
         ).run(connectionId, channel.platformChannelId, channel.name, now);
-      if (own) db.exec("COMMIT");
-    } catch (error) {
-      if (own && db.isTransaction) db.exec("ROLLBACK");
-      throw error;
-    }
+    });
     return [...next.values()].filter((channel) => !before.has(channel.platformChannelId));
   }
 

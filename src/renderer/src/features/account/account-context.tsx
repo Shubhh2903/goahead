@@ -1,3 +1,4 @@
+import type { FollowUpPreferences } from "@openbot/contracts/follow-up-preferences";
 import {
   type AccountUsage,
   type AccountUsageLimit,
@@ -24,6 +25,7 @@ function authFailureCode(value: string | undefined): string {
     case "email_delivery_failed":
     case "email_delivery_not_configured":
     case "email_delivery_rate_limited":
+    case "email_undeliverable":
     case "email_sign_in_failed":
     case "email_sign_in_start_failed":
     case "invalid_email":
@@ -49,9 +51,10 @@ const Auth = createSimpleContext({
       refreshRevision: number;
     }>({ targetKey: null, data: null, refreshRevision: 0 });
     let accountUsageRequestGeneration = 0;
+    let accountUsageTarget: string | null = null;
     let accountUsageEventIds = new Set<string>();
     let authSuccessTimer: ReturnType<typeof setTimeout> | undefined;
-    let knownMobileDevices: ReadonlySet<string> | null = null;
+    let knownMobileDevices: { serverId: string; ids: ReadonlySet<string> } | null = null;
 
     onCleanup(() => {
       if (authSuccessTimer !== undefined) clearTimeout(authSuccessTimer);
@@ -117,6 +120,10 @@ const Auth = createSimpleContext({
       applyCentralAuthState(await accountPort().auth.openCompanySignIn());
     }
 
+    function openHumanCheck(): Promise<boolean> {
+      return accountPort().auth.openHumanCheck();
+    }
+
     async function retryCentralAccount(): Promise<void> {
       applyCentralAuthState({ status: "loading" });
       applyCentralAuthState(await accountPort().auth.retry());
@@ -167,6 +174,14 @@ const Auth = createSimpleContext({
       applyCentralAuthState(await accountPort().auth.updateName(name));
     }
 
+    async function setFollowUpPreferences(preferences: FollowUpPreferences) {
+      const next = await accountPort().auth.updateFollowUpPreferences(preferences);
+      if (next.status !== "signed_in" || !next.user.followUpPreferences || next.user.id !== signedInAccount()?.id)
+        throw new Error(currentText().t("error.agent.followUpsChange"));
+      applyCentralAuthState(next);
+      return next.user.followUpPreferences;
+    }
+
     async function setChatColor(color: AvatarColor | null): Promise<void> {
       applyCentralAuthState(await accountPort().auth.updateChatColor(color));
     }
@@ -176,7 +191,8 @@ const Auth = createSimpleContext({
     const accountUsageTargetKey = () => accountUsageState.targetKey;
 
     function selectAccountUsageTarget(targetKey: string | null): void {
-      if (accountUsageState.targetKey === targetKey) return;
+      if (accountUsageTarget === targetKey) return;
+      accountUsageTarget = targetKey;
       accountUsageRequestGeneration += 1;
       setAccountUsageState((state) => {
         state.targetKey = targetKey;
@@ -215,7 +231,7 @@ const Auth = createSimpleContext({
       const generation = ++accountUsageRequestGeneration;
       accountUsageEventIds = new Set();
       const usage = await accountPort().agent.getUsage();
-      if (generation === accountUsageRequestGeneration && accountUsageState.targetKey === targetKey) {
+      if (generation === accountUsageRequestGeneration && accountUsageTarget === targetKey) {
         setAccountUsageState((state) => {
           const byId = new Map(usage.limits.map((limit) => [usageLimitKey(limit), limit]));
           for (const limit of state.data?.limits ?? []) {
@@ -245,17 +261,17 @@ const Auth = createSimpleContext({
       return trackMobileConnect("code_shown", () => accountPort().auth.createMobileConnect());
     }
 
-    async function listMobileConnectedDevices() {
-      const devices = await accountPort().auth.listMobileConnectedDevices();
+    async function listMobileConnectedDevices(serverId: string) {
+      const devices = await accountPort().auth.listMobileConnectedDevices(serverId);
       const ids = new Set(devices.map((device) => device.sessionId));
       const known = knownMobileDevices;
-      if (known) {
+      if (known?.serverId === serverId) {
         for (const id of ids) {
-          if (!known.has(id))
+          if (!known.ids.has(id))
             desktopAnalytics.track("mobile_connect_action", { action: "connected", result: "succeeded" });
         }
       }
-      knownMobileDevices = ids;
+      knownMobileDevices = { serverId, ids };
       return devices;
     }
 
@@ -282,12 +298,14 @@ const Auth = createSimpleContext({
       refreshAccountUsage,
       requestEmailCode,
       openCompanySignIn,
+      openHumanCheck,
       retryCentralAccount,
       verifyEmailCode,
       logoutCentralAccount,
       updateAccountName,
       updateAccountAvatar,
       setChatColor,
+      setFollowUpPreferences,
       createMobileConnect,
       cancelMobileConnect: () => trackMobileConnect("cancelled", () => accountPort().auth.cancelMobileConnect()),
       getMobileConnectLink: () => accountPort().auth.getMobileConnectLink(),
@@ -299,6 +317,9 @@ const Auth = createSimpleContext({
       revokeMobileConnectedDevice,
       listAccountSessions: () => accountPort().auth.listAccountSessions(),
       revokeAccountSession: (sessionId: string) => accountPort().auth.revokeAccountSession(sessionId),
+      getAccountDeletion: () => accountPort().auth.getAccountDeletion(),
+      scheduleAccountDeletion: () => accountPort().auth.scheduleAccountDeletion(),
+      cancelAccountDeletion: () => accountPort().auth.cancelAccountDeletion(),
     };
   },
 });

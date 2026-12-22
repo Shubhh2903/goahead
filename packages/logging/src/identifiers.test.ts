@@ -23,7 +23,7 @@ describe("maskIdentifiers", () => {
       "Failed to resolve [host], then [host].",
     );
     const service =
-      "GET https://goahead-api.multicodegenius.com/v1/me and turn2.openbot.run and http://localhost:8081/status";
+      "GET https://goahead-api.multicodegenius.com/v1/me and goahead-turn.multicodegenius.com and http://localhost:8081/status";
     expect(maskIdentifiers(service)).toBe(service);
   });
 

@@ -1,10 +1,15 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.mcp", {
+  "error.mcp.managementFailed":
+    "GoAhead could not update MCP access. Check the connection name, permissions and limits, then try again.",
+  "error.mcp.linkUnavailable": "This server cannot link with other servers. Publish it to your account first.",
   "error.mcp.redirectByName": "This address is not reachable by name.",
   "error.mcp.redirectNotSignIn": "This address is not part of a sign-in.",
   "error.mcp.redirectRefused": "The sign-in was refused. Go back to GoAhead and try again.",
   "error.mcp.redirectNoSignIn": "This sign-in is no longer active. Go back to GoAhead and start the sign-in again.",
+  "error.mcp.redirectNotWaiting":
+    "GoAhead on this computer is not waiting for this sign-in. If you started it in the GoAhead web app, in the phone app or on another computer, copy the full address of this page from the address bar and paste it in the sign-in window there. If you started it on this computer, go back to GoAhead and start the sign-in again.",
   "error.mcp.redirectSignedIn": "GoAhead is signed in. You can close this window.",
   "error.mcp.redirectNotSaved": "The sign-in did not finish. Go back to GoAhead to see why.",
   "error.mcp.signInFileUnreadable": "The MCP sign-in file is unreadable.",

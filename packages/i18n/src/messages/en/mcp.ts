@@ -32,6 +32,8 @@ export const messages = defineMessages("mcp", {
   "mcp.signIn.pasteHint":
     "If you sign in on another device, copy the address that its browser shows at the end and paste it here.",
   "mcp.test.connected": { one: "Connected · {count} tool", other: "Connected · {count} tools" },
+  "mcp.test.noTools":
+    "Connected, but the server lists no tools. Check which tools are turned on in the service's own settings, then test again.",
   "mcp.status.testing": "Testing…",
   "mcp.status.failed": "Failed",
   "mcp.status.enabled": "Enabled",
@@ -39,6 +41,7 @@ export const messages = defineMessages("mcp", {
   "mcp.status.signedIn": "Signed in",
   "mcp.status.signingIn": "Signing in…",
   "mcp.status.signInNeeded": "Sign-in needed",
+  "mcp.status.signInAppNeeded": "Sign-in app needed",
   "mcp.status.refused": "Refused",
   "mcp.status.checkUrl": "Check the URL",
   "mcp.status.noAnswer": "No answer",
@@ -67,6 +70,8 @@ export const messages = defineMessages("mcp", {
   "mcp.panel.commandDescription":
     "The program only. The launch does not read this field as a command line, so a word such as serve-sqlite goes in Arguments below.",
   "mcp.panel.arguments": "Arguments",
+  "mcp.panel.argumentsDescription":
+    "Put each argument in its own row, for example -y in one row and the package name in the next. Keep a folder path with spaces in one row.",
   "mcp.panel.addArgument": "Add argument",
   "mcp.panel.argument": "Argument {position}",
   "mcp.panel.removeArgument": "Remove argument {position}",
@@ -94,7 +99,7 @@ export const messages = defineMessages("mcp", {
   "mcp.panel.value": "Value",
   "mcp.panel.testTitle": "Test",
   "mcp.panel.testDescription":
-    "Connects once with these settings and reports the tools it offers. Nothing is saved or kept.",
+    "Connects once with these settings and reports the tools it offers. It does not save the server settings.",
   "mcp.panel.testConnection": "Test connection",
   "mcp.panel.notTested": "Not tested yet.",
   "mcp.panel.signIn": "Sign in",
@@ -102,6 +107,7 @@ export const messages = defineMessages("mcp", {
   "mcp.panel.cancelSignIn": "Cancel sign-in",
   "mcp.panel.useAddress": "Use this address",
   "mcp.panel.signInTo": "Sign in to {name}",
+  "mcp.panel.noSignInNeeded": "{name} does not need a sign-in. It works as it is.",
   "mcp.panel.signInWaiting": {
     one: "Finish the sign-in in your browser. GoAhead stops waiting after {count} minute.",
     other: "Finish the sign-in in your browser. GoAhead stops waiting after {count} minutes.",
@@ -150,4 +156,22 @@ export const messages = defineMessages("mcp", {
   "mcp.signIn.relaySend": "Send",
   "mcp.panel.callbackUrlRelayed":
     "The sign-in page opens in your browser, and GoAhead on your computer sends the sign-in to {host}. Add this exact URL to the allowed redirect URLs of the app.",
+  "mcp.installLink.title": "Add an MCP server from a link",
+  "mcp.installLink.refusedTitle": "GoAhead cannot use this MCP link",
+  "mcp.installLink.description":
+    "An app outside GoAhead sent this link. GoAhead fills in the form. It saves nothing until you check the values and select Save.",
+  "mcp.installLink.noServer":
+    "You cannot add MCP servers on your GoAhead servers. Ask an admin of the server for access.",
+  "mcp.installLink.server": "Server to add it to",
+  "mcp.installLink.noticeTitle": "These values came from a link",
+  "mcp.installLink.notice":
+    "An app outside GoAhead sent this name and address. Check them before you save. Add only servers that you trust.",
+  "mcp.installLink.refused.config": "The link is damaged or incomplete.",
+  "mcp.installLink.refused.name": "The name in the link is missing or too long, or GoAhead already uses it.",
+  "mcp.installLink.refused.stdio":
+    "The link asks GoAhead to run a command. GoAhead adds only HTTP MCP servers from a link.",
+  "mcp.installLink.refused.transport": "The server uses SSE. GoAhead connects only to Streamable HTTP MCP servers.",
+  "mcp.installLink.refused.credentials":
+    "The link contains headers or environment variables. GoAhead does not take keys from a link. The server must use sign-in.",
+  "mcp.installLink.refused.url": "The server address in the link is not a valid http or https address.",
 });

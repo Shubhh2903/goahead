@@ -148,7 +148,6 @@ export const messages = {
   "error.backend.draftAttachmentLimit": "임시 저장 첨부 파일은 최대 {limit}개까지 둘 수 있어요.",
   "error.backend.recipientRequired": "받는 사람이 한 명 이상 필요해요.",
   "error.backend.recipientLimit": "메시지 하나에는 받는 사람을 최대 {limit}명까지 지정할 수 있어요.",
-  "error.backend.attachmentDraftGone": "첨부 파일 임시 저장본이 더 이상 없어요: {id}",
   "error.backend.attachmentInQueueEdit": "첨부 파일이 대기열 수정에 속해 있어요.",
   "error.backend.messageEmpty": "메시지를 비워 둘 수 없어요.",
   "error.backend.attachLimit": "파일은 최대 {limit}개까지 첨부할 수 있어요.",
@@ -310,8 +309,6 @@ export const messages = {
     "GoAhead이 이 서버용 로컬 로그인 연결을 시작할 수 없었어요. GoAhead을 다시 시작한 후 시도해 주세요.",
   "error.backend.mcpOAuthSignInNeeded":
     "이 MCP 서버의 로그인이 종료되었어요. 사용자가 GoAhead에서 다시 로그인해야 해요.",
-  "error.backend.mcpOAuthRenewalFailed":
-    "GoAhead이 지금 이 MCP 서버의 로그인을 갱신하지 못했어요. 로그인은 유지되며 다음 요청에서 다시 시도해요. 이 오류가 계속되면 사용자는 GoAhead에서 이 서버에서 로그아웃한 다음 다시 로그인할 수 있어요.",
   "error.backend.mcpServerUnreachable": "GoAhead이 서버에 연결할 수 없었어요. URL과 네트워크를 확인하세요.",
   "error.backend.mcpLocalServerOff":
     "이 컴퓨터의 {address}에서 응답하는 서버가 없어요. 서버를 시작하거나 서버를 실행하는 앱에서 켠 후 다시 시도해 주세요.",

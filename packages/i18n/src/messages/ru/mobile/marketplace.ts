@@ -64,8 +64,6 @@ export const messages = {
   "mobile.marketplace.facts.accessNone": "Без входа",
   "mobile.marketplace.facts.accessMac": "Только Mac",
   "mobile.marketplace.permission.admin": "Устанавливать из каталога могут только владельцы и администраторы.",
-  "mobile.marketplace.permission.unavailable":
-    "Этот сервер не в сети, или его версия GoAhead слишком старая для этого. Обновите GoAhead на компьютере, где он работает.",
   "mobile.marketplace.error.agentUnsupported": "Обновите GoAhead на сервере, чтобы добавлять агентов из каталога.",
   "mobile.marketplace.error.agentUpdateUnsupported":
     "Обновите GoAhead на сервере, чтобы обновлять агентов из каталога.",
@@ -120,8 +118,6 @@ export const messages = {
     "Этому приложению нужен вход в браузере. Обновите GoAhead на сервере или подключите приложение на компьютере.",
   "mobile.marketplace.app.waiting": "Ожидание страницы входа…",
   "mobile.marketplace.app.openAgain": "Снова открыть страницу входа",
-  "mobile.marketplace.app.pasteHint":
-    "В конце страница открывает адрес, который не загружается. Скопируйте этот адрес и вставьте его ниже.",
   "mobile.marketplace.app.pasteLabel": "Адрес после входа",
   "mobile.marketplace.app.pasteInvalid": "Этот адрес не является концом этого входа.",
   "mobile.marketplace.app.finishSignIn": "Завершить вход",

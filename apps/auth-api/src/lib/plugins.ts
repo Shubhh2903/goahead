@@ -3,7 +3,7 @@ import { createPluginShareUrl } from "@openbot/contracts/plugin-links";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { MARKETPLACE_APPS_ROUTE } from "./marketplace-routes";
 import { PLUGIN_CATALOG_DETAILS, PLUGIN_CATALOG_INDEX, type PluginCatalogDetail } from "./plugin-catalog.generated";
-import { OPENBOT_SITE_URL, type PageSocialImage } from "./site-metadata";
+import { OPENBOT_SITE_URL } from "./site-metadata";
 
 export interface SitePlugin extends PluginCatalogDetail {
   featured: boolean;
@@ -20,10 +20,6 @@ export const PLUGIN_DETAIL_ROUTE = "/plugins/$slug";
 
 export const PLUGINS_DESCRIPTION =
   "Apps and skills a GoAhead agent can use. Open a plugin in the app, and decide there what it connects to.";
-export const PLUGIN_PAGE_SOCIAL_IMAGE: PageSocialImage = {
-  path: "/social/plugin.jpg",
-  alt: "Plant an idea. Your agents do the rest. GoAhead agents among paper trees",
-};
 
 export const SITE_PLUGINS: readonly SitePlugin[] = PLUGIN_CATALOG_INDEX.plugins.flatMap((entry) => {
   const detail = PLUGIN_CATALOG_DETAILS[entry.slug];
@@ -104,6 +100,41 @@ function readConnectStep(app: string, entry: unknown): SitePluginConnectStep[] {
     return [{ kind, app, label, steps, note: readString(entry, "note"), docsUrl, docsLabel }];
   }
   return [];
+}
+
+export interface SitePluginMcpServer {
+  app: string;
+  where: string;
+  address: string;
+}
+
+const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "[::1]"];
+
+function isLoopbackUrl(address: string): boolean {
+  return URL.canParse(address) && LOOPBACK_HOSTS.includes(new URL(address).hostname);
+}
+
+export function pluginMcpServers(plugin: SitePlugin): SitePluginMcpServer[] {
+  return plugin.apps.map((app) =>
+    app.server.transport === "http"
+      ? {
+          app: app.name,
+          where: isLoopbackUrl(app.server.url)
+            ? "local MCP server on the computer that runs GoAhead, at"
+            : "remote MCP server at",
+          address: app.server.url,
+        }
+      : {
+          app: app.name,
+          where: "local MCP server that starts on the computer that runs GoAhead with",
+          address: [app.server.command, ...app.server.args].join(" "),
+        },
+  );
+}
+
+export function pluginMcpIntro(plugin: SitePlugin): string {
+  const servers = plugin.apps.length === 1 ? "this MCP server" : `these ${plugin.apps.length} MCP servers`;
+  return `The ${plugin.name} plugin is the GoAhead connector for ${plugin.name}. It gives your agents the tools of ${servers}:`;
 }
 
 export function pluginConnectSteps(plugin: SitePlugin): SitePluginConnectStep[] {

@@ -183,7 +183,6 @@ export const messages = {
     "Bir GoAhead ajanının kullanabileceği uygulamalar ve araçlar. Bir uygulamayı GoAhead'ta aç ve neye bağlanacağına orada karar ver.",
   "sitePage.marketplace.agentTitle": "{name} — GoAhead ajanı",
   "sitePage.marketplace.skillTitle": "{name} — GoAhead becerisi",
-  "sitePage.marketplace.agentImageAlt": "{name}, {creator} tarafından yapılan bir GoAhead ajanı",
   "sitePage.marketplace.skillImageAlt": "{name}, {creator} tarafından yapılan bir GoAhead becerisi",
   "sitePage.marketplace.categories": "Kategoriler",
   "sitePage.marketplace.allCategories": "Tümü",

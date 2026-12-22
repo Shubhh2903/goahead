@@ -532,9 +532,6 @@ export const messages = {
   "settings.profile.sessions.disconnectConfirm.description":
     "Bu cihazın hesabınızdaki oturumu kapatılır. Bağlanmak için yeniden oturum açması gerekir.",
   "settings.updates.title": "GoAhead güncellemeleri",
-  "settings.updates.track.title": "Güncelleme kanalı",
-  "settings.updates.track.description": "Kararlı kanal test edilmiş GoAhead sürümlerini alır.",
-  "settings.updates.track.stable": "Kararlı",
   "settings.updates.version": "Sürüm {version}",
   "settings.updates.versionUnknown": "Bilinmiyor",
   "settings.updates.followsStable": "Güncellemeler Kararlı kanalı takip eder.",
@@ -688,8 +685,6 @@ export const messages = {
   "settings.voice.language.description": "Konuştuğunuz dil. Otomatik, dili kayıttan bulur.",
   "settings.voice.language.modelLanguages":
     "Konuştuğunuz dil. Bu model yalnızca bu dilleri bilir ve dili kendisi bulmaz.",
-  "settings.voice.language.modelDetects":
-    "Parakeet konuşulan dili kendisi bulur. Bir dil belirlemek için Whisper, Cohere veya ElevenLabs kullanın.",
   "settings.voice.language.englishOnly":
     "Bark yalnızca İngilizceyi tanır. Bir dil belirlemek için Whisper, Cohere veya ElevenLabs kullanın.",
   "settings.voice.language.parakeetUnifiedEnglishOnly":

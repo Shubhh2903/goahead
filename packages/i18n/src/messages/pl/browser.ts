@@ -182,7 +182,6 @@ export const messages = {
   "browser.signIn.sent": "Zalogowano do {site} na {server}",
   "browser.signIn.notFound":
     "GoAhead nie znalazł logowania do {site}. Zaloguj się w oknie, a następnie wybierz Gotowe.",
-  "browser.signIn.stillSignedOut": "{server} nadal pokazuje stronę logowania do {site}. Dokończ logowanie w oknie.",
   "browser.signIn.failed": "GoAhead nie mógł wysłać logowania.",
   "browser.profiles.title": "Profile przeglądarki",
   "browser.profiles.subtitle":
