@@ -104,6 +104,8 @@ const WORKSPACE_PAGES = new Set([
   "server-workflows/versions",
   "server-workflows/version",
   "server-workflows/github-events",
+  "server-workflows/cases",
+  "server-workflows/case",
   "workflow-editor",
   "server-usage/index",
   "server-library",
@@ -613,6 +615,9 @@ function AuthenticatedStack() {
         <Stack.Screen name="server-workflows/versions" options={largeTitlePage} />
         <Stack.Screen name="server-workflows/version" options={largeTitlePage} />
         <Stack.Screen name="server-workflows/github-events" options={largeTitlePage} />
+        <Stack.Screen name="server-workflows/cases" options={largeTitlePage} />
+        <Stack.Screen name="server-workflows/case" options={largeTitlePage} />
+        <Stack.Screen name="workflow-case-form" options={formSheet([0.85])} />
         <Stack.Screen
           name="workflow-editor"
           options={{

@@ -173,6 +173,8 @@ import { VAULT_V2_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v2";
 import { VAULT_V3_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v3";
 import { WEBHOOK_AGENT_SECRET_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WHATSAPP_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
+import { WORKFLOW_REGRESSION_CASES_CAPABILITY } from "@openbot/contracts/team-protocol/workflow-regression-cases-v1";
+import { WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-v1";
 import { sourceText } from "@openbot/i18n/source";
 import {
   type ConnectionPath,
@@ -909,6 +911,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           queryKeys.decisions(queryScope, serverId),
           queryKeys.reportEvidence(queryScope, serverId),
           queryKeys.missionControl(queryScope, serverId),
+          queryKeys.workflowCases(queryScope, serverId),
           queryKeys.serverMembers(queryScope, serverId),
           queryKeys.agentVoices(queryScope, serverId),
           queryKeys.serverInvites(queryScope, serverId),
@@ -2617,8 +2620,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const changed = previous
           ? [...new Set([...previous.keys(), ...next.keys()])].filter((id) => previous.get(id) !== next.get(id))
           : [...next.keys()];
-        for (const workflowId of changed)
+        for (const workflowId of changed) {
           void queryClient.invalidateQueries({ queryKey: queryKeys.workflow(queryScope, serverId, workflowId) });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.workflowCases(queryScope, serverId, workflowId) });
+        }
       },
       queue: (serverId, agentId, snapshot) => {
         if (!kept(serverId)) return;
@@ -3629,6 +3634,9 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           administers(serverId, LOCAL_SERVERS_CAPABILITY),
         canRestartServerItself: (serverId) => administers(serverId, HOST_RESTART_CAPABILITY),
         canManageServerTimezone: (serverId) => administers(serverId, HOST_TIMEZONE_CAPABILITY),
+        canTestWorkflows: (serverId) =>
+          administers(serverId, WORKFLOW_REGRESSION_CASES_CAPABILITY) &&
+          hasCapability(capabilities, serverId, WORKFLOWS_CAPABILITY),
         canManageServerTurnLimits: (serverId) => administers(serverId, HOST_TURN_LIMITS_CAPABILITY),
         canManageServerAgentLimit: (serverId) => administers(serverId, HOST_AGENT_LIMIT_CAPABILITY),
         canManageServerVoiceModel: (serverId) => administers(serverId, HOST_VOICE_MODEL_CAPABILITY),

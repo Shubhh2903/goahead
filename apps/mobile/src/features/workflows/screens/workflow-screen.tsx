@@ -59,6 +59,7 @@ export function WorkflowScreen() {
   );
   const { deleteWorkflow } = useMobileWorkspaceActions();
   const canPause = useMobileWorkspaceSelector((current) => current.canPauseWorkflows(serverId));
+  const canTest = useMobileWorkspaceSelector((current) => current.canTestWorkflows(serverId));
   const commands = useWorkflowCommands(serverId);
   const [starting, setStarting] = useState(false);
   const { theme } = useUniwind();
@@ -407,6 +408,14 @@ export function WorkflowScreen() {
                 time: formatUpdatedAt(workflow.summary.updatedAt, format),
               })}
             >
+              {canTest ? (
+                <SettingsRow
+                  supportingText={t("mobile.workflow.cases.entryHint")}
+                  onPress={() => commands.openCases(workflowId)}
+                >
+                  <Typography.Paragraph>{t("mobile.workflow.cases.title")}</Typography.Paragraph>
+                </SettingsRow>
+              ) : null}
               <SettingsRow onPress={() => commands.openVersions(workflowId)}>
                 <Typography.Paragraph>{t("mobile.workflow.version.history")}</Typography.Paragraph>
               </SettingsRow>

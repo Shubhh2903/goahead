@@ -1,5 +1,14 @@
-import type { WorkflowGraph, WorkflowNodeSize } from "@openbot/contracts/ipc";
+import {
+  knownWorkflowCaseDraft,
+  type WorkflowCaseDraft,
+  type WorkflowGraph,
+  type WorkflowNodeSize,
+} from "@openbot/contracts/ipc";
 import type { TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
+import {
+  WORKFLOW_REGRESSION_CASES_CAPABILITY,
+  WORKFLOW_REGRESSION_CASES_ROUTES,
+} from "@openbot/contracts/team-protocol/workflow-regression-cases-v1";
 import {
   WORKFLOWS_GITHUB_CAPABILITY,
   WORKFLOWS_GITHUB_ROUTES,
@@ -14,6 +23,10 @@ import {
 } from "@openbot/contracts/team-protocol/workflows-pause-v1";
 import { WORKFLOWS_CAPABILITY, WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
 import {
+  decodeRemoteWorkflowCaseEvaluation,
+  decodeRemoteWorkflowCaseRemoved,
+  decodeRemoteWorkflowCaseSaved,
+  decodeRemoteWorkflowCases,
   decodeRemoteWorkflowDetail,
   decodeRemoteWorkflowGitHubCatalog,
   decodeRemoteWorkflowGitHubHistory,
@@ -72,6 +85,10 @@ type WorkflowActions = Pick<
   | "loadWorkflowGitHubHistory"
   | "runWorkflowGitHubLastEvent"
   | "keepWorkflowPicture"
+  | "loadWorkflowCases"
+  | "saveWorkflowCase"
+  | "removeWorkflowCase"
+  | "checkWorkflowCases"
 >;
 
 export function createWorkflowActions({
@@ -91,6 +108,15 @@ export function createWorkflowActions({
   };
   const sendGitHub = <T>(serverId: string, path: string, decode: (value: unknown) => T, body: TeamProtocolV2Json) => {
     requireCapability(capabilities, serverId, WORKFLOWS_GITHUB_CAPABILITY, "mobile.workflow.github.unsupported");
+    return send(serverId, path, decode, body);
+  };
+  const sendCases = <T>(serverId: string, path: string, decode: (value: unknown) => T, body: TeamProtocolV2Json) => {
+    requireCapability(
+      capabilities,
+      serverId,
+      WORKFLOW_REGRESSION_CASES_CAPABILITY,
+      "mobile.workflow.cases.unsupported",
+    );
     return send(serverId, path, decode, body);
   };
   return {
@@ -193,6 +219,43 @@ export function createWorkflowActions({
       const fileId = await send(serverId, WORKFLOWS_MEDIA_ROUTES.keepPicture, decodeRemoteWorkflowPicture, { draftId });
       return { fileId };
     },
+    loadWorkflowCases: (workflowId, serverId) =>
+      sendCases(serverId, WORKFLOW_REGRESSION_CASES_ROUTES.list, decodeRemoteWorkflowCases, { workflowId }),
+    saveWorkflowCase: (input, serverId) =>
+      sendCases(serverId, WORKFLOW_REGRESSION_CASES_ROUTES.save, decodeRemoteWorkflowCaseSaved, {
+        workflowId: input.workflowId,
+        caseId: input.caseId,
+        baseRevision: input.baseRevision,
+        draft: caseJson(input.draft),
+      }),
+    removeWorkflowCase: (input, serverId) =>
+      sendCases(serverId, WORKFLOW_REGRESSION_CASES_ROUTES.remove, decodeRemoteWorkflowCaseRemoved, {
+        workflowId: input.workflowId,
+        caseId: input.caseId,
+        baseRevision: input.baseRevision,
+      }),
+    checkWorkflowCases: (input, serverId) =>
+      sendCases(serverId, WORKFLOW_REGRESSION_CASES_ROUTES.evaluate, decodeRemoteWorkflowCaseEvaluation, {
+        workflowId: input.workflowId,
+        revision: input.revision,
+        cases: input.cases.map(({ caseId, revision }) => ({ caseId, revision })),
+      }),
+  };
+}
+
+function caseJson(input: WorkflowCaseDraft): TeamProtocolV2Json {
+  const draft = knownWorkflowCaseDraft(input);
+  return {
+    name: draft.name,
+    triggerNodeId: draft.triggerNodeId,
+    triggerFields: Object.fromEntries(
+      Object.entries(draft.triggerFields).map(([name, value]) => [
+        name,
+        typeof value === "object" ? [...value] : value,
+      ]),
+    ),
+    fixtures: draft.fixtures.map((fixture) => ({ ...fixture })),
+    assertions: draft.assertions.map((assertion) => ({ ...assertion })),
   };
 }
 

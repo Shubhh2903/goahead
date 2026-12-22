@@ -89,6 +89,7 @@ export function syncEventQueries(
   if (event.type === "agent-access-changed") {
     resetRoutineQueries(queryClient, scope, serverId);
     void queryClient.resetQueries({ queryKey: queryKeys.reportEvidence(scope, serverId) });
+    void queryClient.resetQueries({ queryKey: queryKeys.workflowCases(scope, serverId) });
     void queryClient.resetQueries({ queryKey: queryKeys.assistance(scope, serverId), exact: true });
     void queryClient.resetQueries({ queryKey: queryKeys.followUps(scope, serverId), exact: true });
     void queryClient.resetQueries({ queryKey: queryKeys.followUpServer(scope, serverId), exact: true });
@@ -212,6 +213,7 @@ export function syncEventQueries(
   if (event.type === "workflows-changed") {
     void queryClient.invalidateQueries({ queryKey: queryKeys.workflowList(scope, serverId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.workflow(scope, serverId, event.workflowId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.workflowCases(scope, serverId, event.workflowId) });
   }
   if (event.type === "agents-changed") scheduleAgentsChangedQueries(queryClient, scope, serverId);
 }
