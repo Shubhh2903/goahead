@@ -1,6 +1,6 @@
 import { isKeyOnlyProvider, isKnownAgentProvider } from "@openbot/contracts/agent-providers";
 import { providerCliSource } from "@openbot/contracts/cli-version";
-import { bugReportFormUrl } from "@openbot/contracts/feedback";
+import { bugReportFormUrl, featureRequestFormUrl } from "@openbot/contracts/feedback";
 import type {
   AgentProviderId,
   AgentStatus,
@@ -160,13 +160,10 @@ const CODE_LOGIN_POLL_MS = 3000;
 
 const WEB_EXTERNAL_DESTINATIONS: Partial<Record<ExternalDestination, string>> = {
   "opencode-auth": "https://opencode.ai/auth",
-  feedback: "https://x.com/intent/post?text=Feedback%20for%20OpenBot%20%40norbertbodziony%3A%20",
+  feedback: featureRequestFormUrl(),
   "report-problem": bugReportFormUrl({ platform: "Web client" }),
-  message: "https://x.com/norbertbodziony",
   changelog: "https://goahead.multicodegenius.com/changelog",
   guides: "https://goahead.multicodegenius.com/guides",
-  discord: "https://discord.openbot.run",
-  x: "https://x.com/OpenBot_",
 };
 
 export function openWebDestination(destination: ExternalDestination): Promise<void> {

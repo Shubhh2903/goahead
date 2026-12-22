@@ -1,5 +1,5 @@
 import { CHROME_EXTENSION_URL } from "@openbot/contracts/browser-extension";
-import { bugReportFormUrl } from "@openbot/contracts/feedback";
+import { bugReportFormUrl, featureRequestFormUrl } from "@openbot/contracts/feedback";
 import { HOSTED_SERVER_CONTACT_URL } from "@openbot/contracts/hosted-servers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
@@ -15,7 +15,6 @@ import {
   externalLinkAppName,
   GROK_BOT_EXPORT_URL,
 } from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
 import { analyticsOnByDefault } from "@openbot/telemetry";
 import { Effect } from "effect";
 import { app, type BrowserWindow, dialog, type OpenDialogOptions, type WebContents } from "electron";
@@ -67,40 +66,17 @@ import {
 } from "./app-inputs";
 import { stringPayload } from "./validation";
 
-const OPENBOT_SITE = "https://goahead.multicodegenius.com";
-
-function draftPost(translate: AppTranslate): string {
-  return encodeURIComponent(translate("app.socialFollow.draftPost", { site: "goahead.multicodegenius.com" }));
-}
-
-const EXTERNAL_DESTINATIONS: Record<ExternalDestination, string | ((translate: AppTranslate) => string)> = {
+const EXTERNAL_DESTINATIONS: Record<ExternalDestination, string | (() => string)> = {
   "agent-setup": "https://github.com/Shubhh2903/goahead/blob/master/docs/TROUBLESHOOTING.md",
   "opencode-install": "https://opencode.ai/docs/",
   "opencode-auth": "https://opencode.ai/auth",
   "claude-install": "https://code.claude.com/docs",
   "hermes-install": "https://hermes-agent.nousresearch.com/docs/getting-started/installation",
-  feedback: "https://x.com/intent/post?text=Feedback%20for%20OpenBot%20%40norbertbodziony%3A%20",
+  feedback: featureRequestFormUrl(),
   "report-problem": () => bugReportFormUrl(feedbackFacts()),
-  message: "https://x.com/norbertbodziony",
   changelog: "https://goahead.multicodegenius.com/changelog",
   guides: "https://goahead.multicodegenius.com/guides",
-  discord: "https://discord.openbot.run",
   github: "https://github.com/Shubhh2903/goahead",
-  x: "https://x.com/OpenBot_",
-  threads: "https://www.threads.com/@goahead.multicodegenius.com",
-  instagram: "https://www.instagram.com/goahead.multicodegenius.com/",
-  tiktok: "https://www.tiktok.com/@goahead.multicodegenius.com",
-  facebook: "https://www.facebook.com/profile.php?id=61595425259628",
-  linkedin: "https://www.linkedin.com/company/openbot-si/",
-  reddit: "https://www.reddit.com/r/OpenBot_/",
-  "x-post": (translate) => `https://x.com/intent/post?text=${draftPost(translate)}`,
-  "threads-post": (translate) => `https://www.threads.com/intent/post?text=${draftPost(translate)}`,
-  "linkedin-post": `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(OPENBOT_SITE)}`,
-  "reddit-post": (translate) =>
-    `https://www.reddit.com/r/OpenBot_/submit?type=TEXT&title=${encodeURIComponent(translate("app.socialFollow.redditTitle"))}&text=${draftPost(translate)}`,
-  "facebook-post": `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(OPENBOT_SITE)}`,
-  "instagram-post": "https://www.instagram.com/",
-  "tiktok-post": "https://www.tiktok.com/upload",
   "grok-bot-export": GROK_BOT_EXPORT_URL,
   "hosted-server-contact": HOSTED_SERVER_CONTACT_URL,
   download: DOWNLOAD_URL,
@@ -300,7 +276,7 @@ export function appIpcHandlers({
       openExternal: payloadHandler(parseExternalDestination, (parsed) => {
         if (parsed === "chrome-extension") return runCauseEffect(externalLinks.openInChrome(CHROME_EXTENSION_URL));
         const target = EXTERNAL_DESTINATIONS[parsed];
-        return openLink(typeof target === "string" ? target : target(language.translate));
+        return openLink(typeof target === "string" ? target : target());
       }),
       getSentMessageStats: handler(() => service.readSentMessageStats()),
       openUrl: payloadHandler(stringPayload("URL", INPUT_LIMITS.browserUrl), (url) => openHttpLink(url, openLink)),

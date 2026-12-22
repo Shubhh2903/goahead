@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { SIGN_IN_CONTROL_HEIGHT, useSignInColors } from "@/features/auth/components/sign-in-colors";
-import { finishRatingAsk, openStoreReview, openXPost } from "@/features/rating-ask/model/rating-ask";
+import { finishRatingAsk, openFeedbackForm, openStoreReview } from "@/features/rating-ask/model/rating-ask";
 import { BLOUB_MOVE_MS, BLOUB_RADIUS, useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
 import { useBloubStageRequest } from "@/shared/components/bloub-stage/bloub-stage-context";
 import {
@@ -193,12 +193,12 @@ export function RatingAskScreen() {
     setRating(value);
   }
 
-  async function submit(destination: "store" | "x") {
+  async function submit(destination: "store" | "feedback") {
     if (opening) return;
     setOpening(true);
     try {
       if (destination === "store") await openStoreReview();
-      else await openXPost();
+      else await openFeedbackForm();
       void haptics.notification("success");
       finishRatingAsk();
       setThanks(destination === "store" ? "rated" : "feedback");
@@ -292,17 +292,17 @@ export function RatingAskScreen() {
                     variant="ghost"
                     feedbackVariant="scale"
                     isDisabled={busy}
-                    accessibilityLabel={t("mobile.app.rate.postX")}
-                    accessibilityHint={t("mobile.app.rate.xNote")}
+                    accessibilityLabel={t("mobile.app.rate.feedback")}
+                    accessibilityHint={t("mobile.app.rate.feedbackNote")}
                     style={{
                       height: SIGN_IN_CONTROL_HEIGHT,
                       borderRadius: colors.radius,
                       backgroundColor: colors.surface,
                     }}
-                    onPress={() => void submit("x")}
+                    onPress={() => void submit("feedback")}
                   >
                     <Button.Label className="font-sans font-semibold" style={{ color: colors.text }}>
-                      {t("mobile.app.rate.postX")}
+                      {t("mobile.app.rate.feedback")}
                     </Button.Label>
                   </Button>
                   <Button

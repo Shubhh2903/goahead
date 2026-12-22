@@ -14,26 +14,6 @@
   container: sidebar-card / inline-size;
 }
 
-.sidebar-mobile-app-header {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--openbot-space-2);
-}
-
-.sidebar-mobile-app-header > strong {
-  min-width: 0;
-  font-weight: var(--openbot-weight-semibold);
-  overflow-wrap: break-word;
-  text-wrap: balance;
-}
-
-.sidebar-mobile-app-icon {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
-  color: var(--openbot-text-secondary);
-}
-
 .sidebar-mobile-app-dismiss {
   margin-inline-end: calc(var(--openbot-space-1) * -1);
   color: var(--openbot-text-muted);
@@ -516,26 +496,6 @@
   }
 }
 
-.sidebar-community-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--openbot-space-1-5);
-}
-
-.sidebar-community-actions > .ui-button:first-child {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: auto;
-  min-height: var(--openbot-control-md);
-  padding-block: var(--openbot-space-1-5);
-}
-
-.sidebar-community-mark {
-  flex: 0 0 auto;
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-}
-
 .sidebar-storage[data-level="full"] {
   border-color: var(--openbot-danger-border);
   background: var(--openbot-danger-soft);
@@ -577,30 +537,14 @@
   .sidebar-mobile-app-platforms {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .sidebar-community-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .sidebar-community-actions > .ui-button {
-    width: auto;
-  }
 }
 
 @container sidebar-card (width < 140px) {
-  .sidebar-mobile-app-header {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .sidebar-mobile-app-header > .sidebar-mobile-app-icon,
-  .sidebar-mobile-app-platforms .sidebar-mobile-app-platform-logo,
-  .sidebar-community-actions > .ui-button:first-child > .sidebar-community-mark {
+  .sidebar-mobile-app-platforms .sidebar-mobile-app-platform-logo {
     display: none;
   }
 
-  .sidebar-mobile-app-platforms > .ui-button,
-  .sidebar-community-actions > .ui-button:first-child {
+  .sidebar-mobile-app-platforms > .ui-button {
     padding-inline: var(--openbot-space-2);
   }
 }

@@ -1,5 +1,5 @@
 import { AppLogo } from "@openbot/brand";
-import { SocialNetworkMark } from "@openbot/ui/features/social-follow/social-marks";
+import { XMark } from "@openbot/ui/features/settings/brand-marks";
 import type { JSX } from "@solidjs/web";
 import { Link } from "@tanstack/solid-router";
 import { For, Show } from "solid-js";
@@ -28,7 +28,7 @@ function pathMark(path: string) {
 
 const SOCIALS: readonly FooterSocial[] = [
   { label: "GitHub", href: OPENBOT_LINKS.repository, Mark: pathMark(GITHUB_MARK_PATH) },
-  { label: "X", href: OPENBOT_LINKS.x, Mark: () => <SocialNetworkMark network="x" /> },
+  { label: "X", href: OPENBOT_LINKS.x, Mark: () => <XMark /> },
 ];
 
 export function LandingFooter() {
