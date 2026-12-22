@@ -582,7 +582,8 @@ quiet hours, or for an agent the owner did not choose, is silent and sends no pu
 `POST /v1/owner-calls/claim` lets one device of the owner hold the call; a second device gets
 `claimed` and sees the call held elsewhere. Decline, a chat answer, the end of the ring time, the
 close of the last event connection of the holding device, a revoked session and a new owner end the
-call; the question stays open in chat unless the answer came from chat. On the holding device,
+call. A chat message or a stopped turn that closes the question also ends it, and the host ends a
+held call after 15 minutes. The question stays open in chat unless the chat closed it. On the holding device,
 `/v1/owner-calls/voice/start` starts the call voice (`owner-call-voice.ts`): live voice when it is on
 and the client sends a WebRTC offer, or text turns (`/voice/turn`) that the desktop and the phone fill
 with their own speech-to-text and text-to-speech. The web client uses live voice only. Both
@@ -590,12 +591,17 @@ ways use the same turn: live voice hands over the words of the owner (`handoff_r
 speaks the reply with `appendSpeech`. A call adds no item to `decision-inbox-v1`: the inbox shows the
 question once. The call speaks
 the saved question first. A follow-up question goes to a separate model turn over the task record,
-which the host fences and redacts, while the source turn keeps waiting. A decision must be read back
-and confirmed after the read-back; `/v1/owner-calls/confirm` then answers the question once, in the
-side thread that asked it. A protected approval is never answered by a call.
+which the host fences and redacts, while the source turn keeps waiting. The voice keeps one
+decision step for a call: none, proposed, read back or sent. A decision goes out only when the
+complete text was read back, the owner spoke after that, and the same turn confirms it. A turn that
+does not confirm needs a new read-back, and a new or refused proposal clears the old one. The voice
+does not confirm a question in a channel: the owner confirms it on the card, which shows the text that
+the members will see. `/v1/owner-calls/confirm` answers the question once, in the side thread that
+asked it. A protected approval is never answered by a call.
 
 On restart the host ends live calls and marks rings as missed. A confirmed decision whose question
 is no longer open is kept as `unresolved` with its redacted text and is not delivered.
+A decision that the host could not give to the task is also kept as `unresolved`.
 `bun run test:owner-calls` (`scripts/owner-calls-e2e.ts`) checks this path on a real host.
 
 ### Agent import from a joined server

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -43,6 +43,7 @@ import {
   claimOwnerCall,
   confirmOwnerCall,
   declineOwnerCall,
+  endOwnerCall,
   ownerCallSettings,
   ownerCallState,
   ownerCallVoiceTurn,
@@ -109,6 +110,8 @@ const profileReply = (text) => {
   const said = fenced(text, "owner_said");
   if (typeof said !== "string") return JSON.stringify({ title: "Weekly sales report" });
   log({ kind: "profile", said, prompt: text });
+  if (/No, stop/.test(said)) return JSON.stringify({ say: "I will not send it. What do you want?", action: "drop", decision: "" });
+  if (said.includes("PROPOSE-LONG")) return JSON.stringify({ say: "Shall I send it?", action: "propose", decision: "x".repeat(601) });
   const propose = said.match(/PROPOSE:(.+)/);
   if (propose) {
     const decision = propose[1].trim();
@@ -130,7 +133,7 @@ const startTurn = (message, params) => {
   const text = (params.input || []).map((item) => item.text || "").join("\\n");
   write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
   write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
-  if (profileThreads.has(threadId)) return setTimeout(() => finish(threadId, turnId, profileReply(text)), 10);
+  if (profileThreads.has(threadId)) return setTimeout(() => finish(threadId, turnId, profileReply(text)), text.includes("SLOW") ? 1500 : 10);
   const match = [...text.matchAll(/CALL<<([^>]*)>>/g)].at(-1);
   if (!match) return setTimeout(() => finish(threadId, turnId, "Done."), 20);
   const fields = Object.fromEntries(match[1].split("|").map((part) => [part.slice(0, 1), part.slice(2)]));
@@ -243,6 +246,11 @@ type JsonObject = { [key: string]: Json };
 type HostCommand =
   | { cmd: "create-agent"; name: string }
   | { cmd: "ask"; agentId: string; text: string }
+  | { cmd: "ask-in-channel"; agentId: string; text: string }
+  | { cmd: "message"; agentId: string; taskId: string; text: string }
+  | { cmd: "stop-turn"; agentId: string; threadId: string; turnId: string }
+  | { cmd: "sign-in"; username: string; password: string }
+  | { cmd: "join"; inviteToken: string; username: string; password: string }
   | { cmd: "call"; callId: string }
   | { cmd: "settings" }
   | { cmd: "ringing" }
@@ -271,6 +279,21 @@ function hostCommandFrom(value: Json): HostCommand {
       return { cmd: "create-agent", name: field("name") };
     case "ask":
       return { cmd: "ask", agentId: field("agentId"), text: field("text") };
+    case "ask-in-channel":
+      return { cmd: "ask-in-channel", agentId: field("agentId"), text: field("text") };
+    case "message":
+      return { cmd: "message", agentId: field("agentId"), taskId: field("taskId"), text: field("text") };
+    case "stop-turn":
+      return { cmd: "stop-turn", agentId: field("agentId"), threadId: field("threadId"), turnId: field("turnId") };
+    case "sign-in":
+      return { cmd: "sign-in", username: field("username"), password: field("password") };
+    case "join":
+      return {
+        cmd: "join",
+        inviteToken: field("inviteToken"),
+        username: field("username"),
+        password: field("password"),
+      };
     case "call":
       return { cmd: "call", callId: field("callId") };
     case "settings":
@@ -324,6 +347,7 @@ async function runHost(root: string, configure: boolean, ringMs: number): Promis
   const { PushNotificationService } = await import("../src/main/push-notifications");
   const { TeamApiServer } = await import("../src/main/team-api-server");
   const { TeamStore } = await import("../src/main/team-store");
+  const { passwordJoin, passwordSignIn } = await import("./password-fixtures");
   type Browser = ConstructorParameters<typeof AgentService>[0]["browser"];
   type TeamOptions = ConstructorParameters<typeof TeamApiServer>[0];
 
@@ -499,6 +523,52 @@ async function runHost(root: string, configure: boolean, ringMs: number): Promis
         const task = await runCauseEffect(agents.startTask({ agentId: command.agentId, text: command.text }, PERSON));
         return { taskId: task.id, threadId: task.threadId };
       }
+      case "ask-in-channel": {
+        const channel = await runCauseEffect(
+          agents.channels.command(
+            {
+              type: "save",
+              operationId: randomUUID(),
+              channelId: randomUUID(),
+              draft: {
+                name: "Sales room",
+                title: "",
+                instructions: "",
+                members: [{ agentId: command.agentId }],
+                leadAgentId: command.agentId,
+              },
+            },
+            PERSON,
+          ),
+        );
+        await runCauseEffect(
+          agents.channels.command(
+            {
+              type: "send",
+              operationId: randomUUID(),
+              channelId: channel.id,
+              text: command.text,
+              recipientAgentId: null,
+              replyToMessageId: null,
+              attachmentDraftIds: [],
+            },
+            PERSON,
+          ),
+        );
+        return channel.id;
+      }
+      case "message":
+        await runCauseEffect(
+          agents.sendMessage({ agentId: command.agentId, taskId: command.taskId, text: command.text }, PERSON),
+        );
+        return true;
+      case "stop-turn":
+        await runCauseEffect(agents.interrupt(command.agentId, command.turnId, command.threadId));
+        return true;
+      case "sign-in":
+        return toJson(await passwordSignIn(team, command));
+      case "join":
+        return toJson(await passwordJoin(team, command));
       case "call": {
         const call = agents.ownerCalls.call(command.callId);
         return call && { status: call.status, decisionReceipt: call.decisionReceipt, claimedBy: call.claimedBy };
@@ -836,7 +906,7 @@ async function refusedStatus<A>(effect: Effect.Effect<A, TeamRequestError>): Pro
 }
 
 async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await http("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
+  const response = record(await hostCommand({ cmd: "sign-in", ...credentials }), "sign-in");
   assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
   return text(record(response.body, "login").sessionToken, "session token");
 }
@@ -1002,6 +1072,7 @@ interface Asked {
   requestId: string;
   codexId: string;
   threadId: string;
+  taskId: string;
   ring: OwnerCallView | null;
 }
 
@@ -1016,12 +1087,13 @@ async function ask(
   const marker = `CALL<<Q:${question}${approval ? "|A:yes" : ""}>>`;
   const task = record(await hostCommand({ cmd: "ask", agentId, text: `${context}\n${marker}`.trim() }), "task");
   const taskThreadId = text(task.threadId, "task thread");
+  const taskId = text(task.taskId, "task id");
   const source = await waitFor(`the agent to ask "${question}"`, () =>
     fakeEntries().find((entry) => entry.kind === "asked" && entry.question === question),
   );
   const codexId = text(source.requestId, "codex request id");
   const requestId = watcher ? await hostRequestId(text(source.turnId, "turn id")) : "";
-  if (ringOn.length === 0) return { callId: null, requestId, codexId, threadId: taskThreadId, ring: null };
+  if (ringOn.length === 0) return { callId: null, requestId, codexId, threadId: taskThreadId, taskId, ring: null };
   const rings = await Promise.all(
     ringOn.map((device) =>
       waitFor(`${device.label} to ring for "${question}"`, () =>
@@ -1033,7 +1105,51 @@ async function ask(
   );
   const ring = rings[0];
   assert.ok(ring && ring.kind === "ring");
-  return { callId: ring.call.callId, requestId, codexId, threadId: taskThreadId, ring: ring.call };
+  return { callId: ring.call.callId, requestId, codexId, threadId: taskThreadId, taskId, ring: ring.call };
+}
+
+async function speak(said: string): Promise<string> {
+  const spoken = () => fakeEntries().filter((entry) => entry.kind === "speech");
+  const before = spoken().length;
+  realtime({ kind: "handoff", text: said });
+  const reply = await waitFor(`the spoken reply to "${said}"`, () => spoken().at(before));
+  return reply.text ?? "";
+}
+
+async function caption(device: Device, callId: string, role: "user" | "assistant", words: string): Promise<void> {
+  const heard = () =>
+    voiceEvents(device, callId).filter((event) => event.kind === "transcript" && event.text === words).length;
+  const before = heard();
+  realtime({ kind: "transcript", role, text: words, final: true });
+  await waitFor(`the caption "${words}"`, () => heard() > before);
+}
+
+async function unsentConfirm(source: Asked, said: string): Promise<string> {
+  const spoken = () => fakeEntries().filter((entry) => entry.kind === "speech");
+  const before = spoken().length;
+  realtime({ kind: "handoff", text: said });
+  await waitFor(`the result of "${said}"`, () => spoken().length > before || answersFor(source).length > 0);
+  assert.equal(answersFor(source).length, 0, "A decision went out with no certain confirmation.");
+  return spoken().at(before)?.text ?? "";
+}
+
+async function liveCall(device: Device, callId: string): Promise<void> {
+  assert.ok((await client(claimOwnerCall(device.request, callId))).ok, "The device could not answer the call.");
+  const starts = () => fakeEntries().filter((entry) => entry.kind === "realtime-start").length;
+  const before = starts();
+  const speeches = fakeEntries().filter((entry) => entry.kind === "speech").length;
+  await client(startOwnerCallVoice(device.request, { callId, sdp: "v=0 offer" }));
+  await waitFor("the realtime start", () => starts() > before);
+  await waitFor(
+    "the opening question",
+    () => fakeEntries().filter((entry) => entry.kind === "speech").length > speeches,
+  );
+}
+
+async function closeUnsent(device: Device, source: Asked): Promise<void> {
+  assert.equal(answersFor(source).length, 0, "A decision went out with no certain confirmation.");
+  await client(endOwnerCall(device.request, source.callId ?? ""));
+  assert.equal(await answerInChat(device, source.requestId, "Later"), 204);
 }
 
 function noRing(device: Device, question: string): boolean {
@@ -1130,7 +1246,7 @@ try {
       const link = parseInviteUrl(text(record(invite.body, "invite").inviteUrl, "invite link"), {
         allowLocalDevelopmentApiUrl: true,
       });
-      const joined = await http("POST", TEAM_API_ROUTES.join.server, { body: { inviteToken: link.token, ...MEMBER } });
+      const joined = record(await hostCommand({ cmd: "join", inviteToken: link.token, ...MEMBER }), "join");
       assert.equal(joined.status, 201);
       const [ownerSession] = await sessionIds(ownerToken);
       const offline: Device = {
@@ -1393,16 +1509,6 @@ try {
     "confirmation: a spoken decision is read back and confirmed once, then the call ends its media",
     async () => {
       const decision = "Use net sales";
-      const speak = async (said: string) => {
-        const before = fakeEntries().filter((entry) => entry.kind === "speech").length;
-        realtime({ kind: "handoff", text: said });
-        const spoken = await waitFor(`the spoken reply to "${said}"`, () =>
-          fakeEntries()
-            .filter((entry) => entry.kind === "speech")
-            .at(before),
-        );
-        return spoken.text ?? "";
-      };
       const proposed = await speak(`PROPOSE: ${decision}`);
       assert.ok(proposed.includes(decision), "The call did not read the decision back.");
       await waitFor("the proposal on the device", () =>
@@ -1466,6 +1572,140 @@ try {
       return { state: after?.state, settingsKept: true };
     },
   );
+
+  await step("voice: a stop before the confirming turn, or during it, sends nothing", async () => {
+    const source = await ask(mira, "Which total goes out?", [laptop, phone]);
+    assert.ok(source.callId);
+    await liveCall(laptop, source.callId);
+    await speak("PROPOSE: Use net");
+    await caption(laptop, source.callId, "assistant", "You want: Use net. Shall I send it?");
+    await caption(laptop, source.callId, "user", "Yes, go ahead");
+    await caption(laptop, source.callId, "user", "No, stop, use gross");
+    const stopped = await unsentConfirm(source, "CONFIRM");
+    assert.equal(await hostCallStatus(source.callId), "claimed");
+    await speak("PROPOSE: Use gross");
+    await caption(laptop, source.callId, "assistant", "You want: Use gross. Shall I send it?");
+    await caption(laptop, source.callId, "user", "Yes");
+    const profiles = () => fakeEntries().filter((entry) => entry.kind === "speech").length;
+    const before = profiles();
+    realtime({ kind: "handoff", text: "CONFIRM SLOW" });
+    await Bun.sleep(300);
+    await caption(laptop, source.callId, "user", "No, stop");
+    await waitFor("the reply to the interrupted confirm", () => profiles() > before);
+    await closeUnsent(laptop, source);
+    return { stopped };
+  });
+
+  await step("voice: old owner words and another caption do not confirm; a new read-back and a yes do", async () => {
+    const source = await ask(mira, "Which region first?", [laptop, phone]);
+    assert.ok(source.callId);
+    await liveCall(laptop, source.callId);
+    await speak("PROPOSE: Start with Europe");
+    await caption(laptop, source.callId, "assistant", "You want: Start with Europe. Shall I send it?");
+    await caption(laptop, source.callId, "user", "What was the period?");
+    const followUp = await speak("What was the period?");
+    await caption(laptop, source.callId, "assistant", "You want: Start with Europe. Shall I send it?");
+    const oldWords = await unsentConfirm(source, "CONFIRM one");
+    assert.ok(oldWords.includes(CONFIRM_FIRST), "Old owner words counted for a later confirm.");
+    await caption(laptop, source.callId, "assistant", "One moment.");
+    await caption(laptop, source.callId, "user", "Hello?");
+    const otherCaption = await unsentConfirm(source, "CONFIRM two");
+    assert.ok(otherCaption.includes(CONFIRM_FIRST), "Another caption counted as the read-back.");
+    assert.ok(followUp.includes("Start with Europe"), "The call did not read the open decision again.");
+    await caption(laptop, source.callId, "assistant", "You want: Start with Europe. Shall I send it?");
+    await caption(laptop, source.callId, "user", "Yes, send it");
+    realtime({ kind: "handoff", text: "CONFIRM, send it" });
+    await stateOn(phone, source.callId, "delivered");
+    const answers = answersFor(source);
+    assert.equal(answers.length, 1);
+    assert.ok(JSON.stringify(answers[0]?.result).includes("Start with Europe"));
+    return { deliveries: answers.length };
+  });
+
+  for (const live of [true, false])
+    await step(
+      `voice: a refused change clears the old decision with ${live ? "live voice" : "speech-to-text"}`,
+      async () => {
+        const question = `Which plan with ${live ? "live voice" : "speech-to-text"}?`;
+        const source = await ask(mira, question, [laptop, phone]);
+        const { callId: id } = source;
+        assert.ok(id);
+        const say = (said: string) => client(ownerCallVoiceTurn(laptop.request, { callId: id, text: said }));
+        if (live) {
+          await liveCall(laptop, id);
+          await speak("PROPOSE: Plan A");
+          await caption(laptop, id, "assistant", "You want: Plan A. Shall I send it?");
+          await caption(laptop, id, "user", "No, a long plan");
+          await speak("PROPOSE-LONG");
+          await caption(laptop, id, "assistant", "You want: Plan A. Shall I send it?");
+          await caption(laptop, id, "user", "Yes");
+          await unsentConfirm(source, "CONFIRM");
+        } else {
+          assert.ok((await client(claimOwnerCall(laptop.request, id))).ok);
+          assert.equal((await say("PROPOSE: Plan A")).proposal, "Plan A");
+          await say("PROPOSE-LONG");
+          const confirm = await say("CONFIRM");
+          assert.ok(!confirm.sent && confirm.proposal === null, "The refused change left the old decision ready.");
+          assert.equal((await say("PROPOSE: Plan B")).proposal, "Plan B");
+          assert.ok((await say("CONFIRM")).sent, "A confirmed spoken decision did not go out.");
+          await waitFor("the decision", () => answersFor(source).length === 1);
+          assert.ok(JSON.stringify(answersFor(source)[0]?.result).includes("Plan B"));
+          return { delivered: "Plan B" };
+        }
+        await closeUnsent(laptop, source);
+        return { delivered: null };
+      },
+    );
+
+  await step("channel: a voice confirm is refused, and the card confirms the question", async () => {
+    const question = "Post the numbers in the channel?";
+    await hostCommand({ cmd: "ask-in-channel", agentId: mira, text: `CALL<<Q:${question}>>` });
+    const source = await waitFor("the channel question", () =>
+      fakeEntries().find((entry) => entry.kind === "asked" && entry.question === question),
+    );
+    const ring = await waitFor("the channel ring", () =>
+      callChanges(laptop).find((change) => change.kind === "ring" && change.call.question === question),
+    );
+    const { callId: id } = ring.call;
+    const codexId = text(source.requestId, "codex request id");
+    assert.ok((await client(claimOwnerCall(laptop.request, id))).ok);
+    const say = (said: string) => client(ownerCallVoiceTurn(laptop.request, { callId: id, text: said }));
+    assert.equal((await say("PROPOSE: Post them")).proposal, "Post them");
+    const confirm = await say("CONFIRM");
+    assert.ok(!confirm.sent, "A voice confirm posted in a channel.");
+    assert.equal(confirm.notice, sourceText("error.voice.ownerCall.channel"));
+    assert.equal(answersFor({ codexId }).length, 0);
+    const card = await client(confirmOwnerCall(laptop.request, { callId: id, decision: "Post them" }));
+    assert.ok(card.ok && card.call.state === "delivered");
+    await waitFor("the channel answer", () => answersFor({ codexId }).length === 1);
+    return { voiceConfirm: confirm.notice, card: wireResult(card) };
+  });
+
+  for (const how of ["message", "stop"] as const)
+    await step(
+      how === "message"
+        ? "chat message while ringing: the ring ends everywhere"
+        : "stopped turn while ringing: the ring ends everywhere",
+      async () => {
+        const source = await ask(mira, `Close by ${how}?`, [laptop, phone]);
+        assert.ok(source.callId);
+        await hostCommand(
+          how === "message"
+            ? { cmd: "message", agentId: mira, taskId: source.taskId, text: "Never mind, use last month." }
+            : {
+                cmd: "stop-turn",
+                agentId: mira,
+                threadId: source.threadId,
+                turnId: text(asked(`Close by ${how}?`).turnId, "turn id"),
+              },
+        );
+        assert.ok(!(await promptOpen(older, source.requestId, false)), "The question stayed open.");
+        assert.equal(await hostCallStatus(source.callId), "ended", "The ring outlived its question.");
+        await stateOn(laptop, source.callId, "ended");
+        await stateOn(phone, source.callId, "ended");
+        return { ended: true };
+      },
+    );
 
   await step("decline: the ring stops on every device and the question stays open in chat", async () => {
     const question = "Send the invoice today?";
