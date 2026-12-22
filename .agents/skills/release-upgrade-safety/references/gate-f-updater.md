@@ -2,7 +2,7 @@
 
 Triggered by a change to any of those, to `package.json` dependencies, or to the two files that
 enforce this gate at release time: `scripts/verify-update-artifacts.ts` and
-`.github/workflows/release.yml`. A change that relaxes a size limit, drops a manifest or blockmap
+`scripts/release-local.ts`. A change that relaxes a size limit, drops a manifest or blockmap
 check, or alters what gets published is exactly the change this gate should stop, and neither file
 lives under the paths above — so without them listed, weakening the safeguard reads as "not
 triggered". Diff the thresholds and the checks themselves, not only the code they guard.
@@ -19,7 +19,7 @@ triggered". Diff the thresholds and the checks themselves, not only the code the
   the exact failure the test exists to catch, and issue #152 is what it cost last time.
 - New `extraResources` or a bundled model breaks the size gates:
   `scripts/verify-update-artifacts.ts` rejects an update artifact over 700 MiB and a DMG over
-  750 MiB, and `.github/workflows/release.yml` additionally rejects a macOS ZIP that is not smaller
+  750 MiB, and `scripts/release-local.ts` additionally rejects a macOS ZIP that is not smaller
   than the `v0.1.21` ZIP it downloads to compare against.
 
 ```bash

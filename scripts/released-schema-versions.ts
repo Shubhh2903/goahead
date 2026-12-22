@@ -6,7 +6,8 @@ import { compareReleaseVersions, parseReleaseVersion } from "../packages/contrac
 const ROOT = resolve(import.meta.dirname, "..");
 const TABLE = join(ROOT, "src/main/released-schema-versions.ts");
 const SCHEMA_SOURCE = "src/backend/openbot-database-schema.ts";
-const LAST_RELEASE = "0.72.0";
+const REGISTRY_SOURCE = "src/backend/migrations/registry.ts";
+const LAST_RELEASE = "0.42.1";
 
 function git(args: string[]): string {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
@@ -19,6 +20,17 @@ function compareVersions(left: string, right: string): number {
   return compareReleaseVersions(a, b);
 }
 
+function sourceAtTag(tag: string, path: string): string | null {
+  if (!git(["ls-tree", "--name-only", tag, "--", path]).trim()) return null;
+  return git(["show", `${tag}:${path}`]);
+}
+
+function highestRegistryVersion(registry: string, tag: string): number {
+  const versions = [...registry.matchAll(/from "\.\/(\d{4})-[a-z0-9-]+"/g)].map((match) => Number(match[1]));
+  if (versions.length === 0) throw new Error(`${tag}: the migration registry has no migrations.`);
+  return Math.max(...versions);
+}
+
 function highestSchemaVersion(source: string | null, tag: string): number {
   if (source === null) return 0;
   const list = source.indexOf("const MIGRATIONS");
@@ -26,8 +38,8 @@ function highestSchemaVersion(source: string | null, tag: string): number {
     const end = source.indexOf("\n];", list);
     if (end === -1) throw new Error(`${tag}: the migration list has no end.`);
     const baseline = /const BASELINE_SCHEMA_VERSION = (\d+);/.exec(source)?.[1];
-    const versions = [...source.slice(list, end).matchAll(/^\s+version: (\d+|BASELINE_SCHEMA_VERSION),$/gm)].map(
-      (match) => Number.parseInt(match[1] === "BASELINE_SCHEMA_VERSION" ? (baseline ?? "") : (match[1] ?? ""), 10),
+    const versions = [...source.slice(list, end).matchAll(/\bversion: (\d+|BASELINE_SCHEMA_VERSION),/g)].map((match) =>
+      Number.parseInt(match[1] === "BASELINE_SCHEMA_VERSION" ? (baseline ?? "") : (match[1] ?? ""), 10),
     );
     if (versions.length === 0 || versions.some((version) => !Number.isInteger(version))) {
       throw new Error(`${tag}: the migration list has no valid versions.`);
@@ -59,13 +71,12 @@ function tableFromTags(): Map<string, number> {
   const table = new Map<string, number>();
   let previous = 0;
   for (const version of tags) {
-    let source: string | null;
-    try {
-      source = git(["show", `v${version}:${SCHEMA_SOURCE}`]);
-    } catch {
-      source = null;
-    }
-    const schema = highestSchemaVersion(source, `v${version}`);
+    const tag = `v${version}`;
+    const registry = sourceAtTag(tag, REGISTRY_SOURCE);
+    const schema =
+      registry === null
+        ? highestSchemaVersion(sourceAtTag(tag, SCHEMA_SOURCE), tag)
+        : highestRegistryVersion(registry, tag);
     if (schema < previous) throw new Error(`v${version} has schema ${schema}, less than ${previous} before it.`);
     previous = schema;
     table.set(version, schema);

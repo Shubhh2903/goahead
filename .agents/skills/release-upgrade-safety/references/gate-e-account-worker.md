@@ -1,8 +1,8 @@
 # Gate E — Account Worker — `apps/auth-api/`
 
 Triggered by **any** addition, modification, deletion or rename under `apps/auth-api/migrations/`,
-a change to any non-UI file under `apps/auth-api/src/`, or a change to any of the five files that
-decide the deploy order: `.github/workflows/ci.yml`, `scripts/deploy-auth-api.ts`,
+a change to any non-UI file under `apps/auth-api/src/`, or a change to any of the four files that
+decide the deploy order: `scripts/deploy-auth-api.ts`,
 `scripts/auth-api-objects-worker.ts` (the objects Worker migrations, bindings and deploy),
 `apps/auth-api/package.json` and `apps/auth-api/wrangler.jsonc`.
 
@@ -11,16 +11,14 @@ Worker's default export and `router.tsx` builds the router from `routeTree.gen.t
 `/v2` endpoint can be removed or shadowed there while every file under `routes/` is untouched.
 
 The deploy-order files are in the list because the deploy-race hazard below is a property of *how
-the deploy runs*, not of `apps/auth-api/`. **There are two independent paths and they must both
-hold:**
+the deploy runs*, not of `apps/auth-api/`. **There is one path, and a person runs it** (GoAhead has
+no CI deploy; see `docs/goahead-internal-release.md` section 3):
 
-- `.github/workflows/ci.yml` — "Apply production D1 migrations" runs before the Worker deploy in
-  the same job.
 - `scripts/deploy-auth-api.ts` — applies remote D1 migrations, then builds, then runs
   `wrangler deploy`. `apps/auth-api/package.json` `deploy` and `deploy:test` are its entrypoints,
   so a change to either can redirect or reorder the whole sequence.
 
-Both paths also deploy the objects Worker (`scripts/auth-api-objects-worker.ts`) before the main
+The path also deploys the objects Worker (`scripts/auth-api-objects-worker.ts`) before the main
 Worker. The objects Worker holds `AccountLive`, `HostState`, `ApnsProviderToken` and `TruthCounterSink`, and the main
 Worker binds them with `script_name`. If the main Worker deploys first, it binds classes that the
 objects Worker does not export yet. A release whose range moves a Durable Object class into or out
@@ -29,9 +27,8 @@ of the objects Worker is a **stop** until a human reads its migration: see "Obje
 
 Reorder those operations, drop the migration step, or split them across jobs, and production runs a
 Worker against a schema it was never deployed against — with nothing under `apps/auth-api/src/`
-modified and the gate otherwise reporting "not triggered". Re-read the order in **both** paths every
-time one of these files changes; do not assume the order described here still holds, and do not
-assume fixing one path covers the other.
+modified and the gate otherwise reporting "not triggered". Re-read the order every time one of these files
+changes; do not assume the order described here still holds.
 
 ```bash
 git diff --stat --diff-filter=AMDR <tag>..HEAD -- apps/auth-api/migrations
@@ -45,7 +42,7 @@ Three separate hazards; check all three.
   history. The two diverge permanently and nothing reports it. Same rule as `src/backend`: append a
   new migration, never edit a shipped one — for a different reason, since here it is the applied-name
   ledger rather than the absence of a backup.
-- **The D1 deploy race.** CI applies migrations **before** deploying the new Worker, so for the
+- **The D1 deploy race.** `deploy-auth-api.ts` applies migrations **before** deploying the new Worker, so for the
   length of that gap the old Worker runs against the new schema. No `NOT NULL` column without a
   default, no rename, no drop of a column the deployed Worker still reads. A contraction needs the
   two-step release — expand, deploy the Worker that uses it, contract in a later change.
@@ -77,4 +74,4 @@ bun run --cwd apps/auth-api test:server test/mobile-auth-migration.test.ts
 
 `apps/auth-api` has its own vitest config, so `bun run test:desktop` does not reach it. Run the
 sibling `*-migration.test.ts` files in `apps/auth-api/test/` that cover what you touched.
-CI runs only part of `bun run check:api`. Run `bun run check:api` before a release.
+No CI runs `bun run check:api`. When this gate fires, ask the developer to run it before the deploy.

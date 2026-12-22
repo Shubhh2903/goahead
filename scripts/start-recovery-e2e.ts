@@ -300,13 +300,13 @@ try {
     }
   };
 
-  editAttempts(({ lastGoodSchemaVersion: _removed, ...record }) => ({ ...record, lastGoodVersion: "0.70.0" }));
+  editAttempts(({ lastGoodSchemaVersion: _removed, ...record }) => ({ ...record, lastGoodVersion: "0.41.0" }));
   const latest = await windowRun(5);
   for (const key of ["startup.recoveryLatestVersion", "startup.recoveryHintLatest"] as const)
     assert.ok(latest.snapshot.includes(latest.translate(key)), `the window that offers the latest version has ${key}`);
   assert.ok(
     !latest.snapshot.includes(latest.translate("startup.recoveryPreviousVersion")),
-    `it does not offer 0.70.0, which cannot open schema ${LATEST_SCHEMA_VERSION}`,
+    `it does not offer 0.41.0, which cannot open schema ${LATEST_SCHEMA_VERSION}`,
   );
   const latestScreenshot = capture("recovery-window-latest.png");
   choose(latest.translate("startup.recoveryQuit"));
@@ -319,7 +319,7 @@ try {
   editAttempts((record) => ({ ...record, lastGoodSchemaVersion: LATEST_SCHEMA_VERSION }));
   const previous = await windowRun(6);
   for (const key of ["startup.recoveryPreviousVersion", "startup.recoveryHint"] as const)
-    assert.ok(previous.snapshot.includes(previous.translate(key)), `the window that offers 0.70.0 has ${key}`);
+    assert.ok(previous.snapshot.includes(previous.translate(key)), `the window that offers 0.41.0 has ${key}`);
   assert.ok(
     !previous.snapshot.includes(previous.translate("startup.recoveryLatestVersion")),
     "it does not offer the latest version",

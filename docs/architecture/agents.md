@@ -1523,7 +1523,9 @@ the links among the listed tasks. `sourceTitle` is null for the agent's own chat
 list can leave out an archived source, so the divider takes its title from the link. The `agent-tasks-v1` task and its events stay without the link: a joined desktop and
 the web read `branches` after the task list and add the links, and read the list again when an event names a task
 that they do not know. A server without the capability does not show "Branch from here", and a joined desktop
-refuses a branch with `error.backend.branchRemoteUnsupported`. The phone does not branch. A thread read has the
+refuses a branch with `error.backend.branchRemoteUnsupported`. The phone has the same action ("Branch from
+here" in the message actions, `useBranchThread` in `apps/mobile/src/features/chat/components/use-branch-thread.ts`)
+on a server with the capability, for a member with the `chat` agent level. A thread read has the
 newest 100 messages of the thread. The optional `agent-thread-pages-v1` capability
 (`packages/contracts/src/team-protocol/agent-thread-pages-v1.ts`, host route `routeAgentThreadPages` in
 `src/main/team-api/route-agent-threads.ts`) adds `POST /v1/agent-threads/read-older` with

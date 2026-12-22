@@ -489,7 +489,8 @@ and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers 
 gate, so a client can always read the update instruction. A protocol 10 compatibility answer has the
 two lists, and a client expands it (`decodeTeamProtocolSupportExpanded`). The desktop client and the
 web client speak 10. The mobile workspace speaks 10 too, for `server-safe-mode-v1`, and keeps 9 for
-a host of protocols 1-9. The mobile share extension stays on 9. The
+a host of protocols 1-9. The mobile share extension accepts the same range (`TEAM_WEB_CLIENT_PROTOCOL`,
+3 to 10) and negotiates the same way. The
 `agent-event-scope` message has no length limit and always sends the full list.
 
 All WebRTC frames of protocols 1 to 10 use one framing (`webrtc-framing.ts`; the names keep the

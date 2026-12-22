@@ -85,6 +85,8 @@ bun run release:minor            # or release:patch, release:major
 git add package.json CHANGELOG.md changelog.d
 git commit -m "release: prepare vX.Y.Z"
 git push origin master
+bun run release:preflight
+# required before the tag: the upgrade run in goahead-internal-release.md
 git tag -a vX.Y.Z -m "GoAhead vX.Y.Z"
 git push origin vX.Y.Z
 bun run release:local -- --dry-run   # optional: checks only, prints the plan
@@ -109,7 +111,10 @@ bun run release:local
 
 `--skip-build` reuses `dist/` and still verifies and publishes. `--replace` uploads over a release
 that already has assets. `bun run release:preflight` runs before the tag: it checks the version,
-notes, branch and the local credentials (`--skip-credentials` leaves out the credential check).
+notes, branch, released migrations (`check:migrations`), minimum app versions
+(`check:app-minimum-version`) and the local credentials (`--skip-credentials` leaves out the credential
+check). The [upgrade run](goahead-internal-release.md#upgrade-run-human) from the last published
+release is also required before the tag.
 
 The release does not run the repository check, the full tests, an SBOM or a provenance attestation.
 Run the focused checks for the changes in the release before you tag.
@@ -1113,7 +1118,7 @@ To raise a minimum:
 2. Set the value to a released version that is 60 days old or older: the date in `CHANGELOG.md` for
    `desktop` and `host`, the store date in `apps/mobile/CHANGELOG.md` for `ios` and `android`.
    Over-the-air versions do not count.
-3. `bun run check:app-minimum-version` (in the CI `Check` job) fails for a newer or unknown version.
+3. `bun run check:app-minimum-version` (`release:preflight` runs it) fails for a newer or unknown version.
 4. The value is live when the account service Worker deploys.
 
 How the apps use it:

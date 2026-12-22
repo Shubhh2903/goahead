@@ -3,7 +3,7 @@
 Triggered by a change to `src/backend/migrations/`, `src/backend/openbot-database-schema.ts`,
 `src/backend/openbot-database-schema-history.json`, `src/backend/database/`, or to one of the files
 that enforce this gate: `scripts/check-frozen-migrations.ts`, `scripts/frozen-migrations.ts` and the
-`check:migrations` step in `.github/workflows/ci.yml`.
+`check:migrations` step in `scripts/release-preflight.ts`.
 
 Each migration is one frozen file `src/backend/migrations/<4-digit version>-<name>.ts`.
 `migrations/registry.ts` lists them in order, and `openbot-database-schema.ts` imports `MIGRATIONS`
@@ -26,15 +26,15 @@ It compares the folder with the release tag and stops on each of these:
 
 A green result prints `Migrations are frozen: <tag>, <n> released files unchanged.`. Make sure
 that `<tag>` is the last released tag, and that `<n>` is the number of files in the folder at the
-tag (`git ls-tree --name-only <tag> -- src/backend/migrations/ | wc -l`; 69 at v0.84.0). The text
+tag (`git ls-tree --name-only <tag> -- src/backend/migrations/ | wc -l`; 70 at v0.42.1). The text
 `no frozen files in the tag yet` means that the check compared with a tag from before the frozen
-files (v0.72.0 or older).
+files (v0.41.0 or older).
 
 Because a migration can import only frozen code, a change to live code cannot change a released
 migration. You do not have to find the helpers that a migration calls.
 
 **A change to the checker is a change to this gate.** When the range changes
-`scripts/frozen-migrations.ts`, `scripts/check-frozen-migrations.ts`, their test, or the CI step,
+`scripts/frozen-migrations.ts`, `scripts/check-frozen-migrations.ts`, their test, or the preflight step,
 read each hunk. Make sure that the check still stops on a changed released file: a weakened check
 stays green, and after the tag every later audit starts from the weakened version.
 
