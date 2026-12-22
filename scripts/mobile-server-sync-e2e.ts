@@ -614,7 +614,7 @@ try {
       const selection = await requestFollowUpServer(request);
       const old = await requestFollowUps(request);
       assert.deepEqual(selection, { revision: old.revision, included: true, preferences: null });
-      assert.equal(old.settings.enabled, true);
+      assert.equal(old.settings.enabled, false, "GoAhead starts with follow-ups on.");
       for (const [account, id] of [
         [scope, SERVER],
         [scope, "inactive"],
