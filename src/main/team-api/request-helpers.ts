@@ -71,6 +71,7 @@ import {
 } from "@openbot/contracts/team-protocol/v10";
 import { sourceText } from "@openbot/i18n/source";
 import { readBodyWithin } from "../http-body";
+import { requireRequestDrafts } from "./draft-access";
 import { HttpError } from "./http-error";
 import type { TeamApiRequestContext } from "./request-context";
 
@@ -369,6 +370,12 @@ export function parseBrowserBounds(value: unknown): {
 export async function readJson(request: IncomingMessage): Promise<DynamicRecord> {
   const body = await readBodyWithin(request, JSON_LIMIT);
   if (body === null) throw new HttpError(413, sourceText("error.team.requestTooLarge"));
+  const decoded = decodeJsonBody(request, body);
+  requireRequestDrafts(request, decoded);
+  return decoded;
+}
+
+function decodeJsonBody(request: IncomingMessage, body: Buffer): DynamicRecord {
   try {
     const value = JSON.parse(body.toString("utf8"));
     const path = request.url ?? "/";

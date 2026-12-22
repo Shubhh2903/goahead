@@ -576,6 +576,7 @@ import type {
   TeamApiOptions,
   TeamApiSidebarLayout,
 } from "./team-api/dependencies";
+import { guardRequestDrafts } from "./team-api/draft-access";
 import { seesEveryMailbox, singleMailboxSync } from "./team-api/email-single-mailbox";
 import { HttpError } from "./team-api/http-error";
 import { isDirectLoopbackRequest, passwordAccessRefused } from "./team-api/password-access";
@@ -1819,6 +1820,7 @@ export class TeamApiServer {
       if (isClientUse(method, url.pathname))
         this.#recordClientUse(authenticated.sessionId, authenticated.member.id, requestClientKind(request));
       const context = this.#requestContext(request, response, url, token, authenticated);
+      guardRequestDrafts(request, context.member, this.#options.mailbox);
       if (
         ((method === "GET" && url.pathname === TEAM_API_ROUTES.agents.all) ||
           (method === "POST" &&
@@ -2269,7 +2271,16 @@ export class TeamApiServer {
       if ((await routeClientComputer(context, this.#options.clientComputer)) === "handled") return;
       if ((await routeRoutineFlows(context, this.#options.routineFlows, this.#options.agents, hidden)) === "handled")
         return;
-      if ((await routeWorkflows(context, this.#options.workflows, this.#options.agents, hidden)) === "handled") return;
+      if (
+        (await routeWorkflows(context, {
+          agents: this.#options.agents,
+          mailbox: this.#options.mailbox,
+          channels: this.#options.channels,
+          workflows: this.#options.workflows,
+          hiddenAgentIds: hidden,
+        })) === "handled"
+      )
+        return;
       if ((await routeWorkflowCases(context, this.#options.workflows, this.#options.agents, hidden)) === "handled")
         return;
       if ((await routeWorkflowBuilder(context, this.#options.workflowBuilder)) === "handled") return;

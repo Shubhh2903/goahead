@@ -88,11 +88,13 @@ import {
   parseWorkflowTrigger,
   parseWorkflowVersion,
 } from "../ipc/workflow-inputs";
-import type { TeamApiAgents, TeamApiWorkflows } from "./dependencies";
+import type { AttachmentAccessSources } from "./attachment-access";
+import type { TeamApiWorkflows } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson, requireAdmin, stringField, WEBRTC_FRAME_BODY_BUDGET } from "./request-helpers";
 import { runEventsEffect } from "./route-events";
+import { rememberRemovedFiles, requireReadableFiles } from "./workflow-file-access";
 import {
   runWorkflowEffect as run,
   visibleWorkflowSummaries,
@@ -165,10 +167,9 @@ function trimmed<A>(whole: A, lists: readonly WorkflowStep[][]): A {
 
 export async function routeWorkflows(
   context: TeamApiRequestContext,
-  workflows: TeamApiWorkflows | undefined,
-  agents: Pick<TeamApiAgents, "listAgents">,
-  hiddenAgentIds: ReadonlySet<string>,
+  dependencies: Omit<AttachmentAccessSources, "workflows"> & { workflows: TeamApiWorkflows | undefined },
 ): Promise<RouteOutcome> {
+  const { workflows, agents, hiddenAgentIds } = dependencies;
   const { method, url, capabilities, member, request, json } = context;
   const path = url.pathname;
   const githubPath = WORKFLOW_GITHUB_PATHS.has(path);
@@ -242,6 +243,8 @@ export async function routeWorkflows(
     requireUsable(after, "manage");
     if (workflowChangeNeedsAdmin(before, after)) requireAdmin(member);
   };
+  const requireFiles = (before: WorkflowGraph | null, after: WorkflowGraph) =>
+    requireReadableFiles(context, { ...dependencies, workflows }, before, after);
   const usableRunOf = async (ref: { runId: string } | { stepId: string }) => {
     const missing = () =>
       new HttpError(404, sourceText("runId" in ref ? "error.workflow.runMissing" : "error.workflow.stepMissing"));
@@ -301,7 +304,10 @@ export async function routeWorkflows(
       return json(200, memberDetail(await visibleDetail(stringField(body, "workflowId"))));
     case WORKFLOWS_ROUTES.create: {
       const input = parse(parseCreateWorkflow, body);
-      if (input.graph) requireChange({ nodes: [], edges: [], strokes: [] }, input.graph);
+      if (input.graph) {
+        requireChange({ nodes: [], edges: [], strokes: [] }, input.graph);
+        await requireFiles(null, input.graph);
+      }
       return json(200, memberDetail(await run(workflows.create(input))));
     }
     case WORKFLOWS_ROUTES.rename: {
@@ -319,8 +325,12 @@ export async function routeWorkflows(
       const input = parse(parseSaveWorkflowGraph, body);
       const current = await visibleDetail(input.workflowId);
       requireChange(current.graph, input.graph);
+      await requireFiles(current.graph, input.graph);
       const result = await run(workflows.saveGraph(input));
-      if (result.ok) return json(200, result);
+      if (result.ok) {
+        rememberRemovedFiles(workflows, input.workflowId, current.graph, input.graph);
+        return json(200, result);
+      }
       if (!visibleGraph(result.conflict.graph, listed())) workflowMissing();
       return json(200, { ok: false, conflict: memberDetail(result.conflict) });
     }
@@ -339,8 +349,12 @@ export async function routeWorkflows(
     case WORKFLOWS_ROUTES.restoreVersion: {
       const input = parse(parseWorkflowVersion, body);
       const current = await visibleDetail(input.workflowId);
-      requireChange(current.graph, await run(workflows.versionGraph(input)));
-      return json(200, memberDetail(await run(workflows.restoreVersion(input))));
+      const restored = await run(workflows.versionGraph(input));
+      requireChange(current.graph, restored);
+      await requireFiles(current.graph, restored);
+      const detail = await run(workflows.restoreVersion(input));
+      rememberRemovedFiles(workflows, input.workflowId, current.graph, restored);
+      return json(200, memberDetail(detail));
     }
     case WORKFLOWS_ROUTES.startRun: {
       const input = parse(parseStartWorkflowRun, body);

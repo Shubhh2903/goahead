@@ -12,6 +12,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import { remoteCall } from "../remote-service-effects";
 import { type AttachmentAccessSources, mayReadAttachment, readableSharedFile } from "./attachment-access";
 import type { TeamApiAgents, TeamApiAttachmentPreviews, TeamApiMailbox } from "./dependencies";
+import { requireOwnDraft } from "./draft-access";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { pathIdentifier, readBinary } from "./request-helpers";
@@ -79,6 +80,7 @@ export async function routeFiles(
   if (attachmentMatch) {
     const attachmentId = pathIdentifier(attachmentMatch[1], "attachmentId");
     if (method === "DELETE") {
+      requireOwnDraft(member, mailbox, attachmentId);
       await runCauseEffect(agents.discardDraftAttachment(attachmentId));
       return empty(204);
     }

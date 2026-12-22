@@ -802,6 +802,16 @@ refusal is the same 404 as for a shared file that does not exist. Other shared f
 refuse a member path that resolves outside the agent workspace, so they do not reach the folder. A new route that opens
 a shared path must use `readableSharedFile`.
 
+A member can send, keep or discard only a draft that the same member uploaded. `readJson` checks each draft ID in a
+request body with `requireRequestDrafts` (`src/main/team-api/draft-access.ts`), so the check covers all routes. A new
+body field that holds a draft ID must be added there. An ID that is not a draft passes, because a repeated send can name
+a draft that the first send used. A draft with no uploader is refused.
+
+A member can add a picture to a workflow only if the member may read the file
+(`src/main/team-api/workflow-file-access.ts`). Pictures that the workflow already has stay. The host remembers in memory
+the last 1,000 pictures that a save removed, so a member who still sees that workflow can undo the change or paste the
+picture. Owners and admins skip these rules.
+
 The optional `report-evidence-v1` capability (protocol 10 only) adds `POST /v1/report-evidence/list` and
 `POST /v1/report-evidence/passage`. A client sends a report attachment ID and an opaque claim ID, never a path. The
 host checks the access to the agent that made the report first. The list returns the claims that the agent registered

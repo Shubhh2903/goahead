@@ -7,11 +7,15 @@ import type { AgentAccessChange, ChannelMessage, WorkflowGraph, WorkflowNode } f
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
 import { AGENT_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-access-v1";
+import { AGENT_THREAD_FILES_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { attachmentRangePath } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
+import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
+import { SPOKEN_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/spoken-message-v1";
 import { SPREADSHEET_CELLS_ROUTES } from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { WORKFLOWS_MEDIA_ROUTES } from "@openbot/contracts/team-protocol/workflows-media-v1";
+import { WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
 import { WORKSPACE_DIRECTORY_ROUTES } from "@openbot/contracts/team-protocol/workspace-directory-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { plugin } from "bun";
@@ -237,6 +241,7 @@ async function startHost() {
   const server = new TeamApiServer({
     store: team,
     agents,
+    agentTasks: agents,
     mailbox,
     browser: teamBrowser,
     sidebarLayout: sidebar,
@@ -551,7 +556,7 @@ try {
         everyone: { [plans]: "none", [shop]: "none", [retired]: "none" },
         roles: [
           { id: "readers", name: "Readers", agents: { [plans]: "view" }, memberIds: [reader.id] },
-          { id: "shoppers", name: "Shoppers", agents: { [shop]: "chat" }, memberIds: [outsider.id] },
+          { id: "shoppers", name: "Shoppers", agents: { [shop]: "manage" }, memberIds: [outsider.id] },
         ],
       });
       return { reader, outsider, plans, shop, retired };
@@ -678,6 +683,102 @@ try {
     assert.ok(local);
     await onlyOwner(local.id, "draft with no uploader");
     return draft;
+  });
+
+  await step("only the uploader can discard, send or keep a draft", async () => {
+    const drafts = () => current().mailbox.attachmentPlaces(draft).draft;
+    const text = "Take this.";
+    const operation = { operationId: crypto.randomUUID(), channelId: await channel("drafts", [shop]) };
+    const uses: [string, string, object | undefined][] = [
+      ["DELETE", TEAM_API_ROUTES.attachment(draft), undefined],
+      ["POST", TEAM_API_ROUTES.agent.messages(shop), { text, attachmentDraftIds: [draft], replyToMessageId: null }],
+      ["POST", AGENT_THREAD_FILES_ROUTES.start, { agentId: shop, text, attachmentDraftIds: [draft] }],
+      [
+        "POST",
+        CHANNEL_ROUTES.command,
+        {
+          type: "send",
+          ...operation,
+          text,
+          recipientAgentId: null,
+          replyToMessageId: null,
+          attachmentDraftIds: [draft],
+        },
+      ],
+      ["POST", SPOKEN_MESSAGE_ROUTES.send, { agentId: shop, text, voiceRecordingDraftId: draft }],
+      ["POST", WORKFLOWS_MEDIA_ROUTES.keepPicture, { draftId: draft }],
+    ];
+    for (const [method, path, body] of uses) {
+      const answer = await call(method, path, outsider.token, body);
+      const reason = answer.body.toString("utf8");
+      assert.equal(answer.status, 404, `${path}: ${answer.status} ${reason}`);
+      assert.ok(reason.includes(sourceText("error.team.attachmentNotFound")), `${path}: ${reason}`);
+      assert.ok(drafts(), `${path}: the draft is gone.`);
+    }
+    const own = await upload(outsider.token);
+    assert.equal((await call("DELETE", TEAM_API_ROUTES.attachment(own), outsider.token)).status, 204, "own draft");
+    assert.equal((await call("DELETE", TEAM_API_ROUTES.attachment(own), outsider.token)).status, 204, "repeated");
+    const attached = await upload(outsider.token);
+    const sentOwn = await call("POST", CHANNEL_ROUTES.command, outsider.token, {
+      type: "send",
+      ...operation,
+      text,
+      recipientAgentId: null,
+      replyToMessageId: null,
+      attachmentDraftIds: [attached],
+    });
+    assert.ok(sentOwn.status < 300, `own draft in a message: ${sentOwn.status} ${sentOwn.body.toString("utf8")}`);
+    assert.equal(current().mailbox.attachmentPlaces(attached).draft, null, "The own draft was not sent.");
+    const cleared = await upload(reader.token);
+    assert.equal((await call("DELETE", TEAM_API_ROUTES.attachment(cleared), owner)).status, 204, "owner");
+    return { refused: uses.length };
+  });
+
+  await step("a member can add only a readable picture to a workflow", async () => {
+    const create = (token: string, fileId: string | null) =>
+      call("POST", WORKFLOWS_ROUTES.create, token, { title: "Pictures", graph: pictureGraph(shop, fileId) });
+    const created = z.object({ summary: z.object({ id: z.string() }), revision: z.number() });
+    const saved = z.object({ ok: z.literal(true), revision: z.number() });
+    const refused = (answer: Awaited<ReturnType<typeof call>>, label: string) => {
+      const reason = answer.body.toString("utf8");
+      assert.equal(answer.status, 404, `${label}: ${answer.status} ${reason}`);
+      assert.ok(reason.includes(sourceText("error.workflow.pictureMissing")), `${label}: ${reason}`);
+    };
+    const ownerless = await generate();
+    const ofPlans = await generate({ ownerAgentId: plans });
+    refused(await create(outsider.token, ownerless), "new workflow, ownerless file");
+    refused(await create(outsider.token, ofPlans), "new workflow, file of a hidden agent");
+    await refuses(outsider.token, ownerless, "ownerless file after the refusal");
+
+    const first = await create(outsider.token, null);
+    assert.equal(first.status, 200, first.body.toString("utf8"));
+    const { summary, revision } = created.parse(JSON.parse(first.body.toString("utf8")));
+    let baseRevision = revision;
+    const save = async (token: string, fileId: string | null, label: string) => {
+      const graph = pictureGraph(shop, fileId);
+      const answer = await call("POST", WORKFLOWS_ROUTES.saveGraph, token, {
+        workflowId: summary.id,
+        baseRevision,
+        graph,
+      });
+      assert.equal(answer.status, 200, `${label}: ${answer.status} ${answer.body.toString("utf8")}`);
+      baseRevision = saved.parse(JSON.parse(answer.body.toString("utf8"))).revision;
+    };
+    refused(
+      await call("POST", WORKFLOWS_ROUTES.saveGraph, outsider.token, {
+        workflowId: summary.id,
+        baseRevision,
+        graph: pictureGraph(shop, ownerless),
+      }),
+      "saved workflow",
+    );
+    await save(owner, ownerless, "the owner adds a picture");
+    await save(outsider.token, ownerless, "the picture stays");
+    await save(outsider.token, null, "the member removes the picture");
+    await save(outsider.token, ownerless, "the member undoes the change");
+    await save(outsider.token, null, "the member cuts the picture");
+    const pasted = await create(outsider.token, ownerless);
+    assert.equal(pasted.status, 200, `paste: ${pasted.body.toString("utf8")}`);
   });
 
   await step("a shared channel shows a file to a member with no access to the agent", async () => {
