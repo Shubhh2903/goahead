@@ -1,4 +1,5 @@
 import type { AgentEvent, TeamRealtimeEvent } from "@openbot/contracts/ipc";
+import { mayChangeDecisions } from "@openbot/contracts/team-protocol/decision-inbox-v1";
 import type { QueryClient } from "@tanstack/react-query";
 import { type QueryScope, queryKeys } from "@/features/workspace/model/query-keys";
 
@@ -6,17 +7,6 @@ type WorkspaceEvent = AgentEvent | TeamRealtimeEvent;
 
 const REFRESH_MS = 250;
 const scheduled = new Set<string>();
-
-const DECISION_EVENTS: ReadonlySet<WorkspaceEvent["type"]> = new Set<WorkspaceEvent["type"]>([
-  "prompt",
-  "approval",
-  "browser-takeover-requested",
-  "browser-takeover-resolved",
-  "agent-input-resolved",
-  "turn-completed",
-  "runtime-snapshot",
-  "workflows-changed",
-]);
 
 export function refreshDecisions(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
   const filters = { queryKey: queryKeys.decisions(scope, serverId), exact: true };
@@ -45,5 +35,5 @@ export function applyDecisionEvent(
   event: WorkspaceEvent,
 ): void {
   if (event.type === "agent-access-changed") clearDecisions(queryClient, scope, serverId);
-  else if (DECISION_EVENTS.has(event.type)) refreshDecisions(queryClient, scope, serverId);
+  else if (mayChangeDecisions(event)) refreshDecisions(queryClient, scope, serverId);
 }

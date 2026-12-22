@@ -1875,6 +1875,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const { support } = await compatibilityRead;
         if (!context.isCurrent()) return;
         serverSync.configure(serverId, support.capabilities, (message) => client.sendSync(message));
+        refreshDecisions(queryClient, queryScope, serverId);
         void queryClient.invalidateQueries({ queryKey: [...queryKeys.serverTasks(queryScope, serverId), "task"] });
         loadOpenChats(
           serverId,
@@ -1948,6 +1949,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           (capability) => known.includes(capability) !== compatibility.capabilities.includes(capability),
         );
       serverCapabilities.current.set(serverId, compatibility.capabilities);
+      refreshDecisions(queryClient, queryScope, serverId);
       if (calendarChanged) resetRoutineQueries(queryClient, queryScope, serverId);
       const pinsInFolders = compatibility.capabilities.includes(SIDEBAR_FOLDER_PINS_CAPABILITY);
       setFolderPinServers((current) =>
@@ -2554,6 +2556,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           orderSyncedAgents(summaries, previousIds, layout ? syncedSnapshot(layout) : undefined),
         );
         invalidateAgentsChangedQueries(queryClient, queryScope, serverId);
+        refreshDecisions(queryClient, queryScope, serverId);
       },
       hiddenAgents: (serverId, snapshot) => {
         if (kept(serverId)) applyHostHidden(serverId, snapshot.agents);
