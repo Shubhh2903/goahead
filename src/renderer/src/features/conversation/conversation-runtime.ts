@@ -19,6 +19,7 @@ import type {
 import type { AgentMemorySourceApi } from "@openbot/ui/features/conversation/AgentMemorySource";
 import type { AttachmentMediaSource } from "@openbot/ui/features/conversation/AttachmentCards";
 import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbox";
+import type { ReportEvidenceCalls } from "@openbot/ui/features/conversation/report-evidence-review";
 import type { AgentSkillCalls, SkillCatalogCalls } from "../../skills-port";
 import type { AgentTemplatePublishCalls } from "../agent-templates/agent-templates-port";
 import type { BrowserProfileCalls } from "../browser/browser-profiles-port";
@@ -121,6 +122,7 @@ export interface ConversationRuntime {
   saveSkillSuggestion?: ((input: SaveSkillSuggestionInput) => Promise<SaveSkillSuggestionResult>) | undefined;
   retryTurn?: ((input: RetryTurnInput) => Promise<void>) | undefined;
   previewAttachment?: (attachment: AttachmentSummary) => Promise<FilePreview>;
+  reportEvidenceCalls?: ReportEvidenceCalls | undefined;
   attachmentMedia?: AttachmentMediaSource;
   imageCopies?: ImageCopies | undefined;
   visualPage?: (attachment: AttachmentSummary) => Promise<string>;

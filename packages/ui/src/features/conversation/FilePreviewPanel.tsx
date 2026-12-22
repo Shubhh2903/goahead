@@ -29,6 +29,7 @@ import type { AgentProfile } from "@openbot/ui/data";
 import { ChatVisual } from "@openbot/ui/features/conversation/ChatVisual";
 import { type CodeToken, fileCodeLanguage, highlightedCodeLines } from "@openbot/ui/features/conversation/CodeBlock";
 import { MarkdownFilePreview } from "@openbot/ui/features/conversation/MarkdownFilePreview";
+import type { ReportEvidenceReview } from "@openbot/ui/features/conversation/report-evidence-review";
 import type { QuoteShortcutModifier } from "@openbot/ui/features/conversation/SelectionActions";
 import {
   type OpenSpreadsheetCanvas,
@@ -88,6 +89,7 @@ interface FilePreviewPanelProps {
   onDownload?: FileToolbarHandler;
   onReveal?: FileToolbarHandler | undefined;
   transfer?: FileTransferProgress | undefined;
+  evidence?: ReportEvidenceReview | undefined;
   spreadsheetEditing?: SpreadsheetCellEditing | undefined;
   openSpreadsheetCanvas?: OpenSpreadsheetCanvas | undefined;
   onClose: () => void;
@@ -467,6 +469,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
             onOpenSharedFile={props.onOpenSharedFile}
             onOpenWorkspaceFile={props.onOpenWorkspaceFile}
             remoteContent={props.remoteContent}
+            evidence={props.evidence}
           />
         </Show>
         <Show when={!rawSource() && hasPage()}>

@@ -107,6 +107,7 @@ import { useWebGeminiLive, useWebLiveVoice, webGeminiLivePort, webLiveVoicePort 
 import { webMemorySourceApi } from "./web-memory-source";
 import { openWebMessageLink, webMessageLinks } from "./web-message-link-relay";
 import { webNearWalletApi } from "./web-near-wallet";
+import { webReportEvidenceCalls } from "./web-report-evidence";
 import type { WebWorkspaceRuntime } from "./web-runtime";
 import {
   closeWebSpreadsheetPreview,
@@ -652,6 +653,7 @@ export function createWebConversationRuntime(
       return browserProfilesEnabled?.() === true ? browserProfiles : undefined;
     },
     previewAttachment: files.preview,
+    reportEvidenceCalls: webReportEvidenceCalls(remote, adminRequest, onHostEvent),
     attachmentMedia,
     imageCopies: {
       mediaSource: attachmentMedia.withCopies,
