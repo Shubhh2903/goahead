@@ -6,6 +6,7 @@ import type {
 import {
   RoutineCalendar,
   type RoutineCalendarAgent,
+  type RoutineCalendarFocus,
   type RoutineCalendarRoutine,
   type RoutineCalendarStatus,
 } from "@openbot/ui/features/conversation/RoutineCalendar";
@@ -18,6 +19,7 @@ import { useChannels } from "../channels/channels-context";
 import type { RoutinesPort } from "../conversation/routines-port";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
+import { useUsage } from "../usage/usage-context";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import { useWindowPage } from "../window/window-page-context";
 import {
@@ -30,7 +32,12 @@ import {
   rememberSchedule,
   SMALLEST_LOADED_SPAN,
 } from "./schedule-cache";
-import { desktopScheduleSource, type ScheduleSource } from "./schedule-port";
+import {
+  desktopScheduleSource,
+  type ScheduleRequest,
+  type ScheduleRoutineRequest,
+  type ScheduleSource,
+} from "./schedule-port";
 import { scheduleRoutineCreate, scheduleRoutinePorts } from "./schedule-routine-create";
 
 interface SchedulePanelProps {
@@ -51,6 +58,7 @@ interface ScheduleViewProps extends SchedulePanelProps {
   onOpenWorkflow: (workflowId: string) => void;
   onCreateRoutine: (agentId: string) => void;
   routinePorts?: ((agentId: string) => RoutinesPort) | undefined;
+  request?: ScheduleRequest | undefined;
 }
 
 function coalesced(run: () => Promise<void>): () => void {
@@ -102,6 +110,14 @@ export function SchedulePanel(props: SchedulePanelProps) {
   const channels = useChannels();
   const windowPage = useWindowPage();
   const { servers } = useServers();
+  const usage = useUsage();
+  const request: ScheduleRequest = {
+    routine: () => {
+      const requested = usage.scheduleRequest();
+      return requested?.serverId === props.serverId ? requested.routine : undefined;
+    },
+    taken: usage.takeScheduleRequest,
+  };
   const routinePorts = createMemo(() =>
     scheduleRoutinePorts(
       servers().find((server) => server.id === props.serverId),
@@ -144,6 +160,7 @@ export function SchedulePanel(props: SchedulePanelProps) {
       onOpenWorkflow={(workflowId) => windowPage.openWorkflows(null, { serverId: props.serverId, workflowId })}
       onCreateRoutine={createRoutine}
       routinePorts={routinePorts()}
+      request={request}
     />
   );
 }
@@ -165,6 +182,9 @@ export function ScheduleView(props: ScheduleViewProps) {
   let visible = firstVisibleRange();
   let generation = 0;
   let workflowGeneration = 0;
+  let wanted: ScheduleRoutineRequest | null = null;
+  let focuses = 0;
+  const [focus, setFocus] = createSignal<RoutineCalendarFocus>();
   const refresh = coalesced(() => load(true));
   const refreshWorkflows = coalesced(() => loadWorkflows());
 
@@ -185,6 +205,7 @@ export function ScheduleView(props: ScheduleViewProps) {
       if (request !== generation || props.serverId !== serverId) return;
       const kept = background ? (loadedSchedule(serverId, requested)?.workflows ?? []) : [];
       show(serverId, { range: requested, calendar, workflows: workflows ?? kept });
+      settleRequest(calendar, requested);
     } catch {
       if (request !== generation || (background && state.calendar && state.phase !== "loading")) return;
       setState((draft) => {
@@ -202,6 +223,27 @@ export function ScheduleView(props: ScheduleViewProps) {
       draft.calendar = loaded.calendar;
       draft.phase = "ready";
     });
+  }
+
+  function openRequest(request: ScheduleRoutineRequest): void {
+    const at = Date.parse(request.at);
+    wanted = request;
+    visible = rangeAround(at, at);
+    range = rangeAround(at, at, SMALLEST_LOADED_SPAN);
+    void load();
+  }
+
+  function settleRequest(calendar: HostCalendar, loaded: LoadedSchedule["range"]): void {
+    const request = wanted;
+    if (!request) return;
+    wanted = null;
+    const at = Date.parse(request.at);
+    if (at < Date.parse(loaded.from) || at >= Date.parse(loaded.to)) return;
+    const found = calendar.routines.some(
+      (routine) => routine.id === request.routineId && (props.channelsSupported || routine.owner.kind !== "channel"),
+    );
+    if (found) setFocus({ key: ++focuses, routineId: request.routineId, at: request.at });
+    else request.missing();
   }
 
   function showRange(first: number, last: number): void {
@@ -316,6 +358,14 @@ export function ScheduleView(props: ScheduleViewProps) {
       };
     },
   );
+  createEffect(
+    () => props.request?.routine(),
+    (request) => {
+      if (!request) return;
+      props.request?.taken();
+      openRequest(request);
+    },
+  );
   onSettled(() => {
     const clock = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(clock);
@@ -339,6 +389,7 @@ export function ScheduleView(props: ScheduleViewProps) {
         timeZone={timeZone}
         hostName={props.hostName}
         state={state.phase}
+        focus={focus()}
         onRangeChange={(first, last) => showRange(Date.parse(first), Date.parse(last))}
         onOpenRoutine={openRoutine}
         onOpenAgent={props.onOpenAgent}

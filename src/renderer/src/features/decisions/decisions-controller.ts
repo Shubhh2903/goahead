@@ -257,6 +257,8 @@ export function createDecisionsController(options: {
 
   return {
     state,
+    scope: options.scope,
+    unavailable: options.unavailable,
     total: () => decisionTotal(state.counts),
     refresh: () => void reader?.refresh(),
     loadMore: () => reader?.loadMore(),

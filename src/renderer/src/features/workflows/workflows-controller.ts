@@ -109,9 +109,17 @@ export interface WorkflowStepRequest {
   missing: () => void;
 }
 
+export interface WorkflowRunRequest {
+  stepId: null;
+  runId: string;
+  missing: () => void;
+}
+
+export type WorkflowTargetRequest = WorkflowStepRequest | WorkflowRunRequest;
+
 export interface WorkflowRequest {
   workflowId: () => string | undefined;
-  step?: (() => WorkflowStepRequest | undefined) | undefined;
+  step?: (() => WorkflowTargetRequest | undefined) | undefined;
   taken: () => void;
 }
 
@@ -554,20 +562,27 @@ export function createWorkflowsController(
     return found && { nodeId: found.nodeId, run: detail.run.number };
   };
 
-  const openStep = async (workflowId: string, step: WorkflowStepRequest) => {
+  const requestedRun = async (workflowId: string, step: WorkflowRunRequest) => {
+    const { run } = await host.workflows.run(step.runId);
+    return run.workflowId === workflowId ? { nodeId: null, run: run.number } : undefined;
+  };
+
+  const openStep = async (workflowId: string, step: WorkflowTargetRequest) => {
     const request = ++stepRequests;
     const superseded = () => disposed || request !== stepRequests || current !== workflowId;
-    const found = await waitingStep(workflowId, step).catch(() => undefined);
+    const target = step.stepId === null ? requestedRun(workflowId, step) : waitingStep(workflowId, step);
+    const found = await target.catch(() => undefined);
     if (superseded()) return;
     if (found && step.runId === null) limit = INPUT_LIMITS.workflowRunsPage;
     if (found && step.runId !== null) heldRun = { workflowId, runId: step.runId };
     const detail = found && (await read(workflowId));
     if (superseded()) return;
-    if (!found || !detail?.graph.nodes.some((node) => node.id === found.nodeId)) {
+    const nodeId = found?.nodeId ?? null;
+    if (!found || !detail || (nodeId !== null && !detail.graph.nodes.some((node) => node.id === nodeId))) {
       step.missing();
       return;
     }
-    setStepFocus({ key: request, workflowId, stepId: step.stepId, nodeId: found.nodeId, run: found.run });
+    setStepFocus({ key: request, workflowId, stepId: step.stepId, nodeId, run: found.run });
   };
 
   const loadAfterWrites = (task: () => Promise<unknown>) => {

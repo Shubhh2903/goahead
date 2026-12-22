@@ -254,8 +254,8 @@ import { DrawArt, ShapesArt, StickyArt } from "./workflow-tool-art";
 export interface WorkflowStepFocus {
   key: number;
   workflowId: string;
-  stepId: string;
-  nodeId: string;
+  stepId: string | null;
+  nodeId: string | null;
   run: number | null;
 }
 
@@ -804,7 +804,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     const viewed = props.runs.runs.find((entry) => entry.run.number === number);
     return viewed && isOpenRun(viewed) ? viewed : activeRun(props.runs);
   });
-  const runIndex = createMemo(() => indexRunView(props.runs, openRun()?.run.id, props.stepFocus?.stepId));
+  const runIndex = createMemo(() => indexRunView(props.runs, openRun()?.run.id, props.stepFocus?.stepId ?? undefined));
 
   const [strokes, setStrokes] = createSignal<readonly Stroke[]>(initial.strokes);
   const [ink, setInk] = createStore<{ sketch: Stroke | null; erasing: readonly string[]; eraser: WfnPoint | null }>({
@@ -2836,6 +2836,10 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         board.view(focus.run);
+        if (focus.nodeId === null) {
+          updateRunsOpen(true);
+          return;
+        }
         cameraMoved = true;
         showNode(focus.nodeId);
         slot(focus.nodeId)?.querySelector<HTMLElement>("[data-node-id]")?.focus({ preventScroll: true });

@@ -126,6 +126,7 @@ import {
 } from "@openbot/contracts/team-protocol/member-message-stats-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
+import { MISSION_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/mission-control-v1";
 import { NEAR_WALLET_CAPABILITY } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { OWNER_TRANSFER_CAPABILITY } from "@openbot/contracts/team-protocol/owner-transfer-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
@@ -311,9 +312,14 @@ import { dashboardModelPicker } from "../dashboard/dashboard-model-picker";
 import { createDecisionReview } from "../decisions/decision-review";
 import { createDecisionsController } from "../decisions/decisions-controller";
 import { createFollowUps } from "../follow-ups/FollowUps";
+import { MissionControlView } from "../mission-control/MissionControlView";
+import { createMissionController } from "../mission-control/mission-controller";
+import { createMissionStart, type MissionStartStep } from "../mission-control/mission-start";
+import type { ScheduleRoutineRequest } from "../schedule/schedule-port";
 import { createPageHeaderFrame } from "../window/page-header-frame";
-import type { WorkflowStepRequest } from "../workflows/workflows-controller";
+import type { WorkflowTargetRequest } from "../workflows/workflows-controller";
 import { webDecisionsPort } from "./web-decisions";
+import { webMissionPort } from "./web-mission";
 import "katex/contrib/copy-tex";
 import "../../selection-copy";
 import type { CreationPreference } from "@openbot/ui/features/agents/agent-creation-model";
@@ -581,6 +587,7 @@ async function reportedFailure(send: () => Promise<unknown>, options: PromptAnsw
 }
 
 type HostPageView =
+  | "mission-control"
   | "usage"
   | "schedule"
   | "decisions"
@@ -995,8 +1002,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const [workflowRequest, setWorkflowRequest] = createSignal<{
     serverId: string;
     workflowId: string;
-    step?: WorkflowStepRequest | undefined;
+    step?: WorkflowTargetRequest | undefined;
   }>();
+  const [scheduleRequest, setScheduleRequest] = createSignal<{ serverId: string; routine: ScheduleRoutineRequest }>();
   function canOfferServerPlans(): boolean {
     return (
       hostedServers.available() && hostedServers.loaded() && server()?.role === "owner" && server()?.hosted !== true
@@ -1044,7 +1052,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       return () => clearTimeout(timer);
     },
   );
+  const [notifiedStart, setNotifiedStart] = createSignal(false);
   async function openNotified(hostId: string, agentId: string, taskId?: string | null) {
+    setNotifiedStart(true);
     setMobilePane("conversation");
     if (hostId !== workspace.state.host?.hostId) {
       const host = workspace.state.hosts.find((item) => item.hostId === hostId);
@@ -1058,6 +1068,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     }
   }
   async function openNotifiedChannel(hostId: string, channelId: string) {
+    setNotifiedStart(true);
     setMobilePane("conversation");
     chatHistory.userOpens({ hostId, kind: "channel", id: channelId });
     if (hostId !== workspace.state.host?.hostId) {
@@ -3301,8 +3312,56 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         const serverId = untrack(server)?.id;
         if (serverId) openWorkflowPage(serverId, workflowId, step);
       },
+      openRoutine(routine) {
+        const serverId = untrack(server)?.id;
+        if (serverId) openSchedulePage(serverId, null, routine);
+      },
       openList: () => openDecisions(null),
     },
+  });
+  const missionSupported = () =>
+    decisionsSupported() && workspace.state.capabilities.includes(MISSION_CONTROL_CAPABILITY);
+  createEffect(
+    () => page() === "mission-control" && workspace.state.status === "online" && !missionSupported(),
+    (unsupported) => {
+      if (unsupported) setHostPage(null);
+    },
+  );
+  const missionPort = webMissionPort(workspace, hostRequest, scheduleSource);
+  const mission = createMissionController({
+    port: () => missionPort,
+    scope: () => (missionSupported() ? decisions.scope() : null),
+    shown: () => page() === "mission-control",
+    unavailable: () => (decisions.scope() ? "unsupported" : decisions.unavailable()),
+  });
+  function openMissionControl(trigger: HTMLElement | null) {
+    const id = server()?.id;
+    if (id) void openHostPage(id, "mission-control", trigger);
+  }
+  const missionStartStep = (): MissionStartStep => {
+    if (phone() || page() !== "agents" || agentFormOpen() || blockedServer() || notifiedStart()) return "skip";
+    if (workspace.state.hostOffline || noHost()) return "skip";
+    if (workspace.state.status !== "online" || !workspace.state.agentsLoaded || loadingCover()) return "wait";
+    return missionSupported() ? "open" : "skip";
+  };
+  createMissionStart({
+    allowed: untrack(
+      () =>
+        !chatHistory.startedWithChat &&
+        ![
+          props.start,
+          props.billingReturn,
+          props.hostingReturn,
+          props.agentTemplateId,
+          props.inviteUrl,
+          props.pluginSlug,
+          props.marketplaceListing,
+          props.mcpInstallRequest,
+          props.emailLink,
+        ].some(Boolean),
+    ),
+    step: missionStartStep,
+    open: () => openMissionControl(null),
   });
   const muteSupported = () =>
     workspace.state.status === "online" && workspace.state.capabilities.includes(AGENT_NOTIFICATION_LEVELS_CAPABILITY);
@@ -3763,7 +3822,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     void select(agentId);
     setSettingsRequest({ agentId, nonce: Date.now(), routine: { routineId: routine.id, name: routine.name } });
   }
-  function openWorkflowPage(serverId: string, workflowId: string, step?: WorkflowStepRequest): void {
+  function openSchedulePage(serverId: string, trigger: HTMLElement | null, routine?: ScheduleRoutineRequest): void {
+    setScheduleRequest(routine && { serverId, routine });
+    void openHostPage(serverId, "schedule", trigger);
+  }
+  function openWorkflowPage(serverId: string, workflowId: string, step?: WorkflowTargetRequest): void {
     setWorkflowRequest({ serverId, workflowId, step });
     void openHostPage(serverId, "workflows", null);
   }
@@ -3883,9 +3946,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     }
                   : undefined
               }
+              onMissionControl={missionSupported() ? openMissionControl : undefined}
               onSchedule={(button) => {
                 const id = server()?.id;
-                if (id) void openHostPage(id, "schedule", button);
+                if (id) openSchedulePage(id, button);
               }}
               onWorkflows={workflowsRailAction()}
               onPreloadWorkflows={() => void WorkflowsCanvas.preload()}
@@ -4006,6 +4070,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   when={
                     page() === "usage" ||
                     page() === "schedule" ||
+                    page() === "mission-control" ||
                     page() === "decisions" ||
                     page() === "workflows" ||
                     page() === "library" ||
@@ -4143,6 +4208,21 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         </Loading>
                       }
                     >
+                      <Match when={page() === "mission-control"}>
+                        <MissionControlView
+                          mission={mission}
+                          decisions={decisions}
+                          review={decisionReview}
+                          agents={workspace.profiles()}
+                          channelName={(channelId) =>
+                            channels.state.channels.find((channel) => channel.id === channelId)?.name
+                          }
+                          hostName={target().name}
+                          onOpen={() => openMissionControl(null)}
+                          onOpenDecisions={openDecisions}
+                          onBack={closeHostPage}
+                        />
+                      </Match>
                       <Match when={page() === "decisions"}>
                         <DecisionInbox
                           phase={decisions.state.phase}
@@ -4314,6 +4394,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             onOpenWorkflow={(workflowId) => openScheduledWorkflow(target().id, workflowId)}
                             onCreateRoutine={createRoutine}
                             routinePorts={scheduleRoutinePorts(target(), runtime)}
+                            request={{
+                              routine: () => {
+                                const requested = scheduleRequest();
+                                return requested?.serverId === target().id ? requested.routine : undefined;
+                              },
+                              taken: () => setScheduleRequest(undefined),
+                            }}
                           />
                         </Loading>
                       </Match>

@@ -30,7 +30,18 @@ import {
   X,
 } from "@openbot/ui";
 import { PageHeader, type PageHeaderFrame } from "@openbot/ui/features/window/PageHeader";
-import { createMemo, createSignal, createStore, For, Match, onSettled, Show, Switch, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  For,
+  Match,
+  onSettled,
+  Show,
+  Switch,
+  untrack,
+} from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
@@ -61,7 +72,14 @@ export interface RoutineCalendarRun {
   status: RoutineCalendarStatus;
 }
 
+export interface RoutineCalendarFocus {
+  key: number;
+  routineId: string;
+  at: string;
+}
+
 export interface RoutineCalendarProps {
+  focus?: RoutineCalendarFocus | undefined;
   routines: RoutineCalendarRoutine[];
   runs: RoutineCalendarRun[];
   agents: RoutineCalendarAgent[];
@@ -200,6 +218,7 @@ export function RoutineCalendar(props: RoutineCalendarProps) {
   };
 
   let heading: HTMLHeadingElement | undefined;
+  let root: HTMLElement | undefined;
   const moveTo = (anchor: CalendarDay, view: RoutineCalendarView = state.view) => {
     setState((draft) => {
       draft.anchor = anchor;
@@ -214,6 +233,27 @@ export function RoutineCalendar(props: RoutineCalendarProps) {
     moveTo(anchor, view);
     heading?.focus();
   };
+  createEffect(
+    () => props.focus,
+    (focus) => {
+      if (!focus) return;
+      moveTo(
+        calendarDayOf(
+          new Date(focus.at),
+          untrack(() => props.timeZone),
+        ),
+        "day",
+      );
+      const frame = requestAnimationFrame(() => {
+        const entries = [...(root?.querySelectorAll<HTMLElement>(".routine-planner-day-view [data-routine]") ?? [])];
+        const ofRoutine = entries.filter((entry) => entry.dataset.routine === focus.routineId);
+        const exact = ofRoutine.find((entry) => Date.parse(entry.dataset.at ?? "") === Date.parse(focus.at));
+        const target = (exact ?? ofRoutine[0])?.querySelector<HTMLElement>("button") ?? heading;
+        target?.focus();
+      });
+      return () => cancelAnimationFrame(frame);
+    },
+  );
   const step = (direction: -1 | 1) =>
     moveTo(
       state.view === "month"
@@ -268,7 +308,6 @@ export function RoutineCalendar(props: RoutineCalendarProps) {
     const hour = target.closest<HTMLElement>(".routine-planner-hour[data-hour]")?.dataset.hour;
     return { day: state.anchor, hour: hour === undefined ? undefined : Number(hour) };
   };
-  let root: HTMLElement | undefined;
   onSettled(() => {
     const element = root;
     if (!element) return;
@@ -656,7 +695,12 @@ function RoutineCalendarEntry(props: RoutineCalendarEntryProps) {
   const { t } = text;
   const workflow = () => props.entry.routine.kind === "workflow";
   return (
-    <li class="routine-planner-entry" data-status={props.entry.run.status}>
+    <li
+      class="routine-planner-entry"
+      data-status={props.entry.run.status}
+      data-routine={props.entry.routine.id}
+      data-at={props.entry.run.at}
+    >
       <Button
         variant="ghost"
         class="routine-planner-entry-main"

@@ -247,6 +247,7 @@ function RailPreview(props: {
           onMediaCredits={fn()}
           onAgents={() => setCurrent("agents")}
           onSchedule={() => setCurrent("schedule")}
+          onMissionControl={props.decisions && (() => setCurrent("mission-control"))}
           onDecisions={props.decisions && (() => setCurrent("decisions"))}
           decisions={props.decisions}
           onUsage={() => setCurrent("usage")}

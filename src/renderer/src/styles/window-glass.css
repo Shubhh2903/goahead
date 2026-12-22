@@ -282,6 +282,7 @@
   .app-window
   :is(
     .decisions-page,
+    .mission-page,
     .schedule-pane,
     .agent-usage,
     .tasks-page,
