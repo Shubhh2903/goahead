@@ -754,6 +754,13 @@ time in milliseconds and each next number is the gap to the one before it. A sch
 app, the desktop with a joined server and the web client build the calendar from the per-routine routes
 as before. The host route is `src/main/team-api/route-routine-calendar.ts`.
 
+The optional `decision-inbox-v1` capability (protocol 10 only) adds `POST /v1/decisions/list`. It returns
+the open questions, approvals, browser takeovers and workflow approval steps that the member may answer.
+The host checks access before it counts. An item has identifiers and times only: no question text, command,
+path or mail. Approvals for the person at the host computer are never in it. If one source fails, its counts
+are `null` and `complete` is false. A cursor belongs to one member, server and filter. If the list changed,
+the host returns the first page with `restarted`. `src/backend/decision-inbox.ts` makes the page.
+
 The optional `routine-calendar-pages-v1` capability (protocol 10 only) adds
 `POST /v1/routine-calendar/page`. The client sends `from`, `to`, `kind`, an optional IANA `timeZone`
 (UTC by default) and, for the next page, the opaque `cursor` from `next`. The start is inclusive.

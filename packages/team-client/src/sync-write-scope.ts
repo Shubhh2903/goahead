@@ -72,6 +72,7 @@ import { CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES } from "@openbot/contracts/team-p
 import { CUSTOM_WIDGETS_ROUTES } from "@openbot/contracts/team-protocol/custom-widgets-v1";
 import { DASHBOARD_PAGES_ROUTES } from "@openbot/contracts/team-protocol/dashboard-pages-v1";
 import { DASHBOARD_ROUTES } from "@openbot/contracts/team-protocol/dashboard-v1";
+import { DECISION_INBOX_ROUTES } from "@openbot/contracts/team-protocol/decision-inbox-v1";
 import { DISCORD_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/discord-access-v1";
 import { EMAIL_LINK_ROUTES, EMAIL_ROUTES } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_ROUTES } from "@openbot/contracts/team-protocol/events-v1";
@@ -361,6 +362,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   AGENT_ACCESS_ROUTES.read,
   PENDING_PROMPTS_ROUTES.list,
   ATTENTION_QUEUE_ROUTES.list,
+  DECISION_INBOX_ROUTES.list,
   WORKFLOWS_ROUTES.list,
   WORKFLOWS_ROUTES.get,
   WORKFLOWS_ROUTES.runs,

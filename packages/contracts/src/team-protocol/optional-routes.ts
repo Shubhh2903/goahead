@@ -90,6 +90,7 @@ import { CUSTOM_PROVIDER_MODEL_SETTINGS_CODECS } from "./custom-provider-model-s
 import { CUSTOM_WIDGETS_CODECS } from "./custom-widgets-v1";
 import { DASHBOARD_PAGES_CODECS } from "./dashboard-pages-v1";
 import { DASHBOARD_CODECS } from "./dashboard-v1";
+import { DECISION_INBOX_CODECS } from "./decision-inbox-v1";
 import { DISCORD_ACCESS_CODECS } from "./discord-access-v1";
 import { EMAIL_DRAFTS_CODECS } from "./email-drafts-v1";
 import { EMAIL_CODECS } from "./email-v1";
@@ -289,6 +290,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...HOST_TURN_LIMITS_CODECS,
   ...HOST_AGENT_LIMIT_CODECS,
   ...ATTENTION_QUEUE_CODECS,
+  ...DECISION_INBOX_CODECS,
   ...FOLLOW_UP_CODECS,
   ...ASSISTANCE_CODECS,
   ...HOST_PERSONALITY_CODECS,

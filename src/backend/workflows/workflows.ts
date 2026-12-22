@@ -182,6 +182,7 @@ import {
   publicStep,
   type StoredWorkflowRun,
   type StoredWorkflowStep,
+  type WorkflowApprovalWait,
   type WorkflowOutputDelivery,
   type WorkflowRunStore,
   type WorkflowStepEnd,
@@ -481,6 +482,7 @@ interface WorkflowsShape {
   runs(input: WorkflowRunsInput): Effect.Effect<WorkflowRunPage, WorkflowFailed>;
   run(runId: string): Effect.Effect<WorkflowRunDetail, WorkflowFailed>;
   stepSettings(stepId: string): Effect.Effect<WorkflowStepSettings, WorkflowFailed>;
+  approvalWaits(): Effect.Effect<WorkflowApprovalWait[], WorkflowFailed>;
   workflowOf(ref: { runId: string } | { stepId: string }): Effect.Effect<WorkflowRunScope | null, WorkflowFailed>;
   giveAnswer(deliveryIds: readonly string[], value: unknown): Effect.Effect<WorkflowToolAnswer, WorkflowFailed>;
   sweep(): Effect.Effect<void>;
@@ -2860,6 +2862,10 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           return graph;
         });
 
+        const approvalWaits = Effect.fn("Workflows.approvalWaits")(function* () {
+          return yield* attempt(() => runs.approvalWaits());
+        });
+
         const workflowOf = Effect.fn("Workflows.workflowOf")(function* (ref: { runId: string } | { stepId: string }) {
           return yield* attempt((): WorkflowRunScope | null => {
             const step = "stepId" in ref ? runs.step(ref.stepId) : null;
@@ -2943,6 +2949,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           run,
           stepSettings,
           workflowOf,
+          approvalWaits,
           giveAnswer,
           sweep,
           notice,

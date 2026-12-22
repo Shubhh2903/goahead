@@ -36,6 +36,7 @@ import {
   NEAR_WALLET_LIMITS,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import type { AttentionDecisionItem } from "@openbot/contracts/team-protocol/decision-inbox-v1";
 import { normalizeTwoStepKey, twoStepKeySecret } from "@openbot/contracts/two-step-code";
 import {
   type ConversationUiBlock,
@@ -808,8 +809,18 @@ export type LocalAttentionResponse =
   | { kind: "prompt"; requestId: string; answers: Record<string, string[]> }
   | { kind: "approval"; requestId: string; decision: "accept" | "decline" };
 
+type OpenRequest = PendingPrompt | PendingApproval | PendingLocalApproval | PendingBrowserTakeover;
+
+export interface DecisionAnswers {
+  owner: boolean;
+  admin: boolean;
+  localDesktop: boolean;
+  browserSecrets: boolean;
+}
+
 export class AttentionRegistry {
   readonly #localHandles = new WeakMap<PendingPrompt | PendingApproval | PendingBrowserTakeover, string>();
+  readonly #opened = new WeakMap<OpenRequest, { id: string; at: string }>();
   readonly #conversation: AttentionRegistryOptions["conversation"];
   readonly #browser: AttentionBrowserHost;
   readonly #hostedSites: HostedSiteApprovals;
@@ -1172,6 +1183,48 @@ export class AttentionRegistry {
       approvals: [...this.#approvals.values()].map((pending) => structuredClone(pending.approval)),
       takeovers: [...this.#takeovers.values()].map((pending) => structuredClone(pending.request)),
     };
+  }
+
+  pendingDecisions(agentIds: ReadonlySet<string>, answers: DecisionAnswers): AttentionDecisionItem[] {
+    const item = (
+      kind: AttentionDecisionItem["kind"],
+      pending: OpenRequest,
+      request: Pick<AttentionDecisionItem, "agentId" | "threadId" | "turnId" | "requestId">,
+    ): AttentionDecisionItem[] => {
+      if (!agentIds.has(request.agentId)) return [];
+      const { agentId, threadId, turnId, requestId } = request;
+      const opened = this.#noteOpened(pending);
+      return [{ kind, id: opened.id, agentId, threadId, turnId, requestId, requestedAt: opened.at }];
+    };
+    const admin = answers.admin || answers.owner;
+    const prompts = [...this.#prompts.values()].filter(
+      (pending) => admin || !waitsForPrivilegedAnswer(pending) || pending.uiBlock?.confirmed?.members,
+    );
+    const approvals = [...this.#approvals.values()].filter((pending) => answers.owner || !pending.ownerOnly);
+    const localApprovals = answers.localDesktop ? [...this.#localApprovals.values()] : [];
+    const takeovers = [...this.#takeovers.values()].filter(
+      (pending) => answers.browserSecrets || pending.params.tool !== "submit_secret",
+    );
+    return [
+      ...prompts.flatMap((pending) =>
+        item("question", pending, {
+          agentId: pending.agentId,
+          threadId: pending.publicThreadId,
+          turnId: pending.turnId,
+          requestId: pending.id,
+        }),
+      ),
+      ...[...localApprovals, ...approvals].flatMap((pending) => item("approval", pending, pending.approval)),
+      ...takeovers.flatMap((pending) => item("browser", pending, pending.request)),
+    ];
+  }
+
+  #noteOpened(pending: OpenRequest): { id: string; at: string } {
+    const known = this.#opened.get(pending);
+    if (known) return known;
+    const opened = { id: randomUUID(), at: new Date().toISOString() };
+    this.#opened.set(pending, opened);
+    return opened;
   }
 
   waitsForUser(agentId: string, threadId: string): boolean {
@@ -1782,6 +1835,7 @@ export class AttentionRegistry {
     };
     const held = { ...pending, approval, executionThreadId };
     this.#approvals.set(pending.id, held);
+    this.#noteOpened(held);
     this.#routines.markNeedsAttention(approval.turnId);
     this.#emit({ type: "approval", approval });
     return held;
@@ -2059,7 +2113,9 @@ export class AttentionRegistry {
       // A card that does not show everything cannot be allowed (the client disables Allow).
       truncated: !card.complete || localApprovalText(card).length > INPUT_LIMITS.messageText,
     };
-    this.#localApprovals.set(requestId, { approval, answer });
+    const pending = { approval, answer };
+    this.#localApprovals.set(requestId, pending);
+    this.#noteOpened(pending);
     this.#emit({ type: "approval", approval });
     this.#emitRuntimeSnapshot();
   }
@@ -2257,6 +2313,7 @@ export class AttentionRegistry {
       ...(request.subagent ? { subagent: true as const } : {}),
     };
     this.#takeovers.set(requestId, pending);
+    this.#noteOpened(pending);
     const show = Effect.gen({ self: this }, function* () {
       const prepare = Effect.gen({ self: this }, function* () {
         if (params.tool === "submit_secret") {
@@ -2879,6 +2936,7 @@ export class AttentionRegistry {
   #publishPrompt(pending: PendingPrompt): void {
     const { id, turnId, publicThreadId, agentId, questions, subagent } = pending;
     this.#prompts.set(id, pending);
+    this.#noteOpened(pending);
     this.#routines.markNeedsAttention(turnId);
     this.#emit({
       type: "prompt",

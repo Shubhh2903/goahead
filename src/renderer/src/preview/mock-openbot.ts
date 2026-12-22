@@ -1788,6 +1788,16 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     macAutomation: {
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
     },
+    decisions: {
+      list: async () => ({
+        counts: { question: 0, approval: 0, browser: 0, workflow: 0 },
+        items: [],
+        nextCursor: null,
+        restarted: false,
+        complete: true,
+        observedAt: new Date().toISOString(),
+      }),
+    },
     backgroundProcesses: {
       list: async () => clone(backgroundProcesses),
       stop: async (id) => {

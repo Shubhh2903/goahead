@@ -1315,6 +1315,7 @@ export function installOpenbotStub(): void {
     slackClient: stubGroup(IPC_ENDPOINTS.slackClient, "slackClient", {}),
     handoffs: stubGroup(IPC_ENDPOINTS.handoffs, "handoffs", { list: vi.fn().mockResolvedValue([]) }),
     agentDock: stubPath("agentDock", {}),
+    decisions: stubPath("decisions", {}),
     backgroundProcesses: stubPath("backgroundProcesses", {}),
     browserDock: stubPath("browserDock", {}),
     credits: stubPath("credits", {}),

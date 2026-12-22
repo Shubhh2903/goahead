@@ -108,6 +108,7 @@ import { creditsIpcHandlers } from "./ipc/credits-handlers";
 import { crmIpcHandlers } from "./ipc/crm-handlers";
 import { customAgentIpcHandlers } from "./ipc/custom-agent-handlers";
 import { customProviderIpcHandlers } from "./ipc/custom-provider-handlers";
+import { decisionIpcHandlers } from "./ipc/decision-handlers";
 import { registerIpcGroups } from "./ipc/define-ipc-group";
 import { dynamicIslandIpcHandlers } from "./ipc/dynamic-island-handlers";
 import { emailIpcHandlers } from "./ipc/email-handlers";
@@ -1228,6 +1229,7 @@ function registerIpcHandlers({
     ...sharedTableIpcHandlers({ service, remoteServers }),
     ...routineIpcHandlers({ service, remoteServers, workflows }),
     ...routineFlowIpcHandlers({ routineFlows: routineFlows.runtime }),
+    ...decisionIpcHandlers({ service, workflows, remoteServers }),
     ...workflowIpcHandlers({
       workflows,
       builder: service,

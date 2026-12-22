@@ -130,6 +130,12 @@ import { BROWSER_SECRET_VAULT_ROUTES } from "@openbot/contracts/team-protocol/br
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CONTEXT_RESET_ROUTES } from "@openbot/contracts/team-protocol/context-reset-v1";
 import {
+  DECISION_INBOX_ROUTES,
+  type DecisionListInput,
+  type DecisionPage,
+  decodeDecisionPage,
+} from "@openbot/contracts/team-protocol/decision-inbox-v1";
+import {
   decodeGeminiLiveVoiceSession,
   decodeGeminiLiveVoiceStatus,
   GEMINI_LIVE_VOICE_ROUTES,
@@ -397,6 +403,13 @@ export const listAttentionQueue = Effect.fn("TeamClient.listAttentionQueue")(fun
   request: TeamApiRequest,
 ): Effect.fn.Return<AttentionQueueSnapshot, TeamRequestError> {
   return yield* teamCall(() => request("POST", ATTENTION_QUEUE_ROUTES.list, decodeAttentionQueueResponse, {}));
+});
+
+export const listDecisions = Effect.fn("TeamClient.listDecisions")(function* (
+  request: TeamApiRequest,
+  input: DecisionListInput,
+): Effect.fn.Return<DecisionPage, TeamRequestError> {
+  return yield* teamCall(() => request("POST", DECISION_INBOX_ROUTES.list, decodeDecisionPage, { ...input }));
 });
 
 export const listArchivedAgentTasks = Effect.fn("TeamClient.listArchivedAgentTasks")(function* (

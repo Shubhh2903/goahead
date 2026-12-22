@@ -671,6 +671,7 @@ import { routeCustomAgents } from "./team-api/route-custom-agents";
 import { routeCustomWidgets } from "./team-api/route-custom-widgets";
 import { dashboardAgentShown, routeDashboard } from "./team-api/route-dashboard";
 import { routeDashboardPages } from "./team-api/route-dashboard-pages";
+import { routeDecisionInbox } from "./team-api/route-decision-inbox";
 import { routeDirect } from "./team-api/route-direct";
 import { routeDiscordAccess } from "./team-api/route-discord-access";
 import { routeEmail } from "./team-api/route-email";
@@ -2091,6 +2092,16 @@ export class TeamApiServer {
       if ((await routePendingPrompts(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeFollowUps(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAttentionQueue(context, this.#options.agents, hidden)) === "handled") return;
+      if (
+        (await routeDecisionInbox(
+          context,
+          this.#options.agents,
+          this.#options.workflows,
+          hidden,
+          this.#options.store.getIdentity()?.serverId,
+        )) === "handled"
+      )
+        return;
       if ((await routePhoneFeedback(context, this.#options.agents)) === "handled") return;
       if ((await routeMessagePins(context, this.#options.agents, this.#options.agentTasks, hidden)) === "handled")
         return;

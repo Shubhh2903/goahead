@@ -152,6 +152,7 @@ import {
   DASHBOARD_REFRESH_CAPABILITY,
   DASHBOARD_SPARKLINE_CAPABILITY,
 } from "./dashboard-v1";
+import { DECISION_INBOX_CAPABILITY } from "./decision-inbox-v1";
 import { DISCORD_ACCESS_CAPABILITY } from "./discord-access-v1";
 import { EMAIL_DRAFTS_CAPABILITY } from "./email-drafts-v1";
 import {
@@ -1192,6 +1193,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [ROUTINE_END_TIMES_CAPABILITY, V10],
   [EMAIL_SENT_RECIPIENT_CAPABILITY, V10],
   [ROUTINE_CALENDAR_PAGES_CAPABILITY, V10],
+  [DECISION_INBOX_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 /**

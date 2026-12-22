@@ -83,7 +83,11 @@ export function workflowVisibility(
     requireUsable(detail.graph, level);
     return detail;
   };
-  return { admin, listed, visibleAgents, visibleGraph, requireUsable, visibleDetail, usableDetail };
+  const requireRunAgents = (agentIds: readonly string[], missing: () => HttpError) => {
+    if (!visibleAgents(agentIds, listed())) throw missing();
+    for (const agentId of agentIds) requireAgentLevel(context, agentId, "chat");
+  };
+  return { admin, listed, visibleAgents, visibleGraph, requireUsable, visibleDetail, usableDetail, requireRunAgents };
 }
 
 export async function visibleWorkflowIds(

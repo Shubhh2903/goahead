@@ -1,4 +1,5 @@
 import {
+  graphAgentIds,
   isWorkflowFields,
   isWorkflowGraph,
   isWorkflowStepSource,
@@ -50,6 +51,15 @@ export interface StoredWorkflowStep extends WorkflowStep {
   turnId: string | null;
   createdAt: string;
   sequence: number;
+}
+
+export interface WorkflowApprovalWait {
+  stepId: string;
+  workflowId: string;
+  runId: string | null;
+  attempt: number;
+  waitingSince: string;
+  agentIds: string[];
 }
 
 const OPEN_STEP_STATUSES = ["running", "approval"] as const satisfies readonly WorkflowStepStatus[];
@@ -346,6 +356,49 @@ export class WorkflowRunStore {
         .prepare(`${STEP_SELECT} WHERE status IN (${OPEN_STEP_STATUS_SQL}) ORDER BY created_at, step_id`)
         .all(),
     ).map(toStep);
+  }
+
+  approvalWaits(): WorkflowApprovalWait[] {
+    const runAgents = new Map<string, readonly string[] | null>();
+    return databaseRows(
+      this.#database.connection
+        .prepare(
+          `SELECT step_id, workflow_id, run_id, attempt, agent_id, updated_at FROM workflow_steps
+           WHERE status = 'approval'
+             AND (run_id IS NULL OR run_id IN (SELECT run_id FROM workflow_runs WHERE status IN ('running', 'approval')))
+             AND NOT EXISTS (
+               SELECT 1 FROM workflow_steps AS later
+               WHERE later.run_id = workflow_steps.run_id AND later.node_id = workflow_steps.node_id
+                 AND later.attempt > workflow_steps.attempt
+             )
+           ORDER BY updated_at, step_id`,
+        )
+        .all(),
+    ).flatMap((row) => {
+      const runId = optionalStringColumn(row, "run_id");
+      const agentId = optionalStringColumn(row, "agent_id");
+      let agentIds: readonly string[] | null = [];
+      if (runId !== null) {
+        agentIds = runAgents.get(runId) ?? null;
+        if (!runAgents.has(runId)) {
+          const stored = databaseRow(this.#database.connection.prepare(`${RUN_SELECT} WHERE run_id = ?`).get(runId));
+          const run = stored ? readableRun(stored) : null;
+          agentIds = run ? graphAgentIds(run.graph) : null;
+          runAgents.set(runId, agentIds);
+        }
+      }
+      if (agentIds === null) return [];
+      return [
+        {
+          stepId: requiredStringColumn(row, "step_id"),
+          workflowId: requiredStringColumn(row, "workflow_id"),
+          runId,
+          attempt: requiredNumberColumn(row, "attempt"),
+          waitingSince: requiredStringColumn(row, "updated_at"),
+          agentIds: [...new Set([...agentIds, ...(agentId ? [agentId] : [])])],
+        },
+      ];
+    });
   }
 
   latestDone(workflowId: string): Map<string, StoredWorkflowStep> {

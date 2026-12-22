@@ -953,6 +953,7 @@ import type { PluginCatalog } from "./plugin-catalog";
 import type { ReferralPageRequest, ReferralState } from "./referral";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { ChannelCompactAvailability } from "./team-protocol/channel-compact-availability-v1";
+import type { DecisionListInput, DecisionPage } from "./team-protocol/decision-inbox-v1";
 import type {
   FollowUpChange,
   FollowUpInclusion,
@@ -1284,6 +1285,9 @@ export const IPC_ENDPOINTS = {
   },
   macAutomation: {
     request: request<readonly MacAutomationTarget[], MacAutomationResult[]>()("mac-automation:request"),
+  },
+  decisions: {
+    list: scopedRequest<DecisionListInput, DecisionPage | null, "required">()("decisions:list"),
   },
   backgroundProcesses: {
     list: scopedQuery<BackgroundProcess[] | null, "required">()("background-processes:list"),
@@ -2748,6 +2752,7 @@ export const IPC_GROUP_PATHS = {
   agentDock: "agentDock",
   computerUse: "computerUse",
   macAutomation: "macAutomation",
+  decisions: "decisions",
   backgroundProcesses: "backgroundProcesses",
   terminal: "terminal",
   skills: "skills",

@@ -251,6 +251,7 @@ import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/clau
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { ContextCompactRefusedError } from "@openbot/contracts/team-protocol/context-compact-v1";
 import { ContextResetBusyError } from "@openbot/contracts/team-protocol/context-reset-v1";
+import type { AttentionDecisionItem } from "@openbot/contracts/team-protocol/decision-inbox-v1";
 import {
   MODEL_SWITCH_ERROR_MODEL_LIMIT,
   MODEL_SWITCH_ERROR_REASON_LIMIT,
@@ -272,6 +273,7 @@ import { automaticApiReference } from "./agent/api-reference";
 import type { ApprovalAutomationPolicy } from "./agent/approval-automation";
 import { AttachmentGateway } from "./agent/attachment-gateway";
 import { AGENT_ATTACHMENT_ITEM_TYPE, buildAttentionQueue } from "./agent/attention-queue";
+import type { DecisionAnswers } from "./agent/attention-registry";
 import {
   type ApprovalResponder,
   AttentionRegistry,
@@ -3424,6 +3426,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   pendingPrompts(): AgentRuntimePrompt[] {
     return this.#attention.pendingPrompts();
+  }
+
+  pendingDecisions(agentIds: ReadonlySet<string>, answers: DecisionAnswers): AttentionDecisionItem[] {
+    return this.#attention.pendingDecisions(agentIds, answers);
   }
 
   attentionQueue(

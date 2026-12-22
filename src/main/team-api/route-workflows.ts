@@ -91,7 +91,7 @@ import {
 import type { TeamApiAgents, TeamApiWorkflows } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAdmin, requireAgentLevel, stringField, WEBRTC_FRAME_BODY_BUDGET } from "./request-helpers";
+import { readJson, requireAdmin, stringField, WEBRTC_FRAME_BODY_BUDGET } from "./request-helpers";
 import { runEventsEffect } from "./route-events";
 import {
   runWorkflowEffect as run,
@@ -235,12 +235,8 @@ export async function routeWorkflows(
   if (portablePath && (!files || !capabilities.has(WORKFLOWS_PORTABLE_CAPABILITY)))
     throw new HttpError(400, sourceText("error.workflow.serverTooOld"));
   const body = await readJson(request);
-  const { admin, listed, visibleAgents, visibleGraph, requireUsable, visibleDetail, usableDetail } = workflowVisibility(
-    context,
-    workflows,
-    agents,
-    hiddenAgentIds,
-  );
+  const { admin, listed, visibleAgents, visibleGraph, requireUsable, visibleDetail, usableDetail, requireRunAgents } =
+    workflowVisibility(context, workflows, agents, hiddenAgentIds);
   const requireChange = (before: WorkflowGraph, after: WorkflowGraph) => {
     requireUsable(before, "manage");
     requireUsable(after, "manage");
@@ -252,8 +248,7 @@ export async function routeWorkflows(
     const scope = await run(workflows.workflowOf(ref));
     if (scope === null) throw missing();
     await usableDetail(scope.workflowId, "chat");
-    if (!visibleAgents(scope.agentIds, listed())) throw missing();
-    for (const agentId of scope.agentIds) requireAgentLevel(context, agentId, "chat");
+    requireRunAgents(scope.agentIds, missing);
   };
 
   const memberDetail = (detail: WorkflowDetail): WorkflowDetail => {
