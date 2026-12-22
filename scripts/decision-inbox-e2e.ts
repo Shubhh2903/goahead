@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentAccessChange, WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
+import type { AgentAccessChange, AgentEvent, BrowserTab, WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
 import { AGENT_ACCESS_CODECS, AGENT_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-access-v1";
@@ -15,19 +15,24 @@ import {
   type DecisionListInput,
   type DecisionPage,
   decodeDecisionPage,
+  mayChangeDecisions,
 } from "@openbot/contracts/team-protocol/decision-inbox-v1";
+import { TEAM_PROTOCOL_V1_WEBSOCKET } from "@openbot/contracts/team-protocol/v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
 import { plugin } from "bun";
 import { Effect } from "effect";
 import { AttentionRegistry } from "../src/backend/agent/attention-registry";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { AgentService } from "../src/backend/agent-service";
+import { AgentLifecycleFailed, AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
+import { BrowserOperationError } from "../src/backend/browser-effects";
+import { CustomAcpAgentsClient } from "../src/backend/custom-acp-agents-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import type { AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
@@ -40,6 +45,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/decision-inbox-e2e")
 const HOST_VERSION = "0.0.0-e2e";
 const OWNER = { username: "owner-user", password: "owner-password-123" };
 const MEMBER = { username: "member-user", password: "member-password-123" };
+const ADMIN = { username: "admin-user", password: "admin-password-123" };
 const STEP_DEADLINE_MS = 30_000;
 const PROTOCOL = TEAM_PROTOCOL_V10;
 
@@ -203,8 +209,26 @@ class SilentClient extends CodexAppServerClient {
   override get running(): boolean {
     return true;
   }
-  override respond(): void {}
+  readonly answered: RequestId[] = [];
+  override respond(id: RequestId): void {
+    this.answered.push(id);
+  }
 }
+class QuestionAgent extends SilentClient {
+  override start(): void {}
+  override readonly request = <T>(method: string, _params: unknown, decoder: ResponseDecoder<T>) =>
+    Effect.sync(() => decoder(method === "thread/start" ? { thread: { id: "session" } } : {}));
+}
+const tab: BrowserTab = {
+  id: "tab-1",
+  title: "Private page",
+  url: "https://login.example/private",
+  loading: false,
+  ownerThreadId: null,
+  ownerAgentId: null,
+};
+let secretFails = false;
+const publish = (event: AgentEvent) => host?.agents.emit("event", event);
 const client = new SilentClient("/nonexistent/agent");
 const registry = new AttentionRegistry({
   conversation: {
@@ -214,16 +238,34 @@ const registry = new AttentionRegistry({
     emitConversation: () => {},
   },
   browser: {
-    listTabs: () => [],
-    toolCanUseTab: () => false,
+    listTabs: () => [tab],
+    toolCanUseTab: () => true,
     beginTakeover: () => Effect.succeed(false),
     endTakeover: () => {},
+    prepareSecret: () =>
+      secretFails
+        ? Effect.fail(new BrowserOperationError({ cause: new Error("The page has no password field.") }))
+        : Effect.succeed({
+            request: { method: "password", origin: "https://login.example", digits: 6 },
+            agentScriptedOrigin: false,
+            agentScriptTabs: [],
+            vaultFillable: false,
+            withCode: false,
+            submit: () => Effect.succeed("submitted" as const),
+            cancel: () => {},
+          }),
   },
   hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
   routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => false },
-  emit: () => {},
+  emit: (event) => publish(event),
   emitError: () => {},
-  emitRuntimeSnapshot: () => {},
+  emitRuntimeSnapshot: () => {
+    if (host)
+      publish({
+        type: "runtime-snapshot",
+        snapshot: { ...host.agents.getRuntimeSnapshot("local"), ...registry.runtimeAttention("local") },
+      });
+  },
 });
 let failAttention = false;
 
@@ -257,6 +299,15 @@ async function startHost(): Promise<Host> {
     if (failAttention) throw new Error("The request list is not available.");
     return registry.pendingDecisions(agentIds, answers);
   };
+  const failed = (operation: string) => (failure: { readonly cause: unknown }) =>
+    new AgentLifecycleFailed({ operation, cause: failure.cause });
+  agents.agentIdForRequest = (requestId) => registry.agentIdForRequest(requestId);
+  agents.respondToPrompt = (input, responder) =>
+    registry.respondToPrompt(input, responder).pipe(Effect.mapError(failed("respondToPrompt")));
+  agents.respondToApproval = (input, responder) =>
+    registry.respondToApproval(input, responder).pipe(Effect.mapError(failed("respondToApproval")));
+  agents.respondToBrowserTakeover = (input, fromMember) =>
+    registry.respondToBrowserTakeover(input, fromMember).pipe(Effect.mapError(failed("respondToBrowserTakeover")));
   const workflows = await Effect.runPromise(
     createWorkflows({
       store: new WorkflowStore({ database, nextDueAt: workflowScheduleDueAt(() => "UTC") }),
@@ -377,8 +428,12 @@ async function deliver(workflowId: string, deliveryId: string, subject: string) 
   );
 }
 
-async function read(token: string, input: DecisionListInput = {}): Promise<DecisionPage> {
-  const response = await call(DECISION_INBOX_ROUTES.list, { token, body: input });
+async function read(
+  token: string,
+  input: DecisionListInput = {},
+  capabilities = teamCapabilitiesForProtocol(PROTOCOL),
+): Promise<DecisionPage> {
+  const response = await call(DECISION_INBOX_ROUTES.list, { token, body: input, capabilities });
   assert.equal(response.status, 200, `The list returned ${response.status}: ${JSON.stringify(response.body)}`);
   const codec = DECISION_INBOX_CODECS.get(DECISION_INBOX_ROUTES.list);
   assert.ok(codec);
@@ -389,6 +444,73 @@ async function read(token: string, input: DecisionListInput = {}): Promise<Decis
 
 const requestIds = (page: DecisionPage) =>
   page.items.flatMap((item) => (item.kind === "workflow" ? [] : [item.requestId]));
+
+async function openEvents(token: string) {
+  const socket = new WebSocket(`ws://127.0.0.1:${current().port}${TEAM_API_ROUTES.events}`, [
+    TEAM_PROTOCOL_V1_WEBSOCKET,
+    `openbot-token.${token}`,
+  ]);
+  const received: { type: string; text: string }[] = [];
+  const waiters = new Set<() => void>();
+  socket.addEventListener("message", (message) => {
+    const event = record(JSON.parse(String(message.data)), "event");
+    received.push({ type: text(event.type, "event type"), text: String(message.data) });
+    for (const wake of [...waiters]) wake();
+  });
+  await new Promise<void>((opened, reject) => {
+    socket.addEventListener("open", () => opened(), { once: true });
+    socket.addEventListener("error", () => reject(new Error("The event socket did not open.")), { once: true });
+  });
+  let mark = 0;
+  const next = (type: string) =>
+    new Promise<string>((found) => {
+      const look = () => {
+        const event = received.slice(mark).find((candidate) => candidate.type === type);
+        if (!event) return;
+        waiters.delete(look);
+        found(event.text);
+      };
+      waiters.add(look);
+      look();
+    });
+  socket.send(
+    JSON.stringify({
+      type: "agent-event-scope",
+      includeConversations: false,
+      capabilities: teamCapabilitiesForProtocol(PROTOCOL),
+    }),
+  );
+  await next("runtime-snapshot");
+  return {
+    next,
+    clear: () => {
+      mark = received.length;
+    },
+    changes: () => received.slice(mark).filter(mayChangeDecisions),
+    text: () =>
+      received
+        .slice(mark)
+        .map((event) => event.text)
+        .join("\n"),
+    close: () => socket.close(),
+  };
+}
+
+const takeover = (id: string, tool: "request_takeover" | "submit_secret") =>
+  Effect.runPromise(
+    registry.surfaceBrowserTakeover(client, {
+      id,
+      method: "item/tool/call",
+      params: {
+        threadId: "Chatter-main",
+        turnId: `turn-${id}`,
+        callId: `call-${id}`,
+        namespace: "openbot_browser",
+        tool,
+        arguments: { tabId: tab.id },
+      },
+    }),
+  );
 
 function ask(threadId: string, id: string | number): void {
   registry.surfaceDynamicPrompt(client, {
@@ -413,7 +535,7 @@ const approvalRequest = (threadId: string, id: string | number) => ({
 try {
   host = await startHost();
   const owner = await login(OWNER);
-  const { member, chatter, viewer } = await step(
+  const { member, admin, chatter, viewer, closed } = await step(
     "setup: a member with chat, view and no access",
     async () => {
       const { agents, team } = current();
@@ -426,12 +548,16 @@ try {
       const viewer = await create("Viewer");
       const chatter = await create("Chatter");
       const closed = await create("Closed");
-      const invite = await runCauseEffect(team.createInvite("member"));
-      const joined = await call(TEAM_API_ROUTES.join.server, { body: { inviteToken: invite.token, ...MEMBER } });
-      assert.equal(joined.status, 201);
-      const member = await login(MEMBER);
+      const join = async (credentials: typeof MEMBER, role: "member" | "admin") => {
+        const invite = await runCauseEffect(team.createInvite(role));
+        const joined = await call(TEAM_API_ROUTES.join.server, { body: { inviteToken: invite.token, ...credentials } });
+        assert.equal(joined.status, 201);
+        return login(credentials);
+      };
+      const member = await join(MEMBER, "member");
+      const admin = await join(ADMIN, "admin");
       await setLevels(owner, { [viewer]: "view", [chatter]: "chat", [closed]: "none" });
-      return { viewer, chatter, member };
+      return { viewer, chatter, closed, member, admin };
     },
     () => ({ agents: 3 }),
   );
@@ -589,8 +715,225 @@ try {
     return partial.counts;
   });
 
+  await step("events: a member learns of each change, and of nothing that is closed to that member", async () => {
+    const events = await openEvents(member);
+    try {
+      events.clear();
+      ask("Closed-main", "closed-event");
+      await runCauseEffect(registry.respondToPrompt({ requestId: "closed-event", answers: { q: ["A"] } }));
+      registry.surfaceLocalApproval(
+        {
+          key: "second-mail",
+          agentId: chatter,
+          threadId: "Chatter-main",
+          turnId: "turn-second-mail",
+          detail: "Second private mail",
+          complete: true,
+        },
+        async () => {},
+      );
+      registry.dropLocalApprovals("second-mail");
+      ask("Chatter-main", "open-event");
+      assert.match(await events.next("prompt"), /open-event/u);
+      assert.deepEqual(
+        events.changes().map((event) => event.type),
+        ["prompt"],
+      );
+      for (const hidden of [closed, "closed-event", "second-mail", "Second private mail"])
+        assert.ok(!events.text().includes(hidden), `An event shows "${hidden}".`);
+
+      events.clear();
+      await runCauseEffect(registry.respondToPrompt({ requestId: "open-event", answers: { q: ["A"] } }));
+      await events.next("agent-input-resolved");
+
+      events.clear();
+      registry.surfaceApproval(client, approvalRequest("Chatter-main", "approval-event"), "command");
+      await events.next("approval");
+      registry.cancelRequest(client, "approval-event");
+      await events.next("agent-input-resolved");
+
+      events.clear();
+      const workflowId = await workflow("Event orders", approvalGraph(chatter));
+      await events.next("workflows-changed");
+      events.clear();
+      await deliver(workflowId, "order-event", "Event");
+      assert.deepEqual(JSON.parse(await events.next("workflows-changed")), { type: "workflows-changed", workflowId });
+      const [waiting] = steps(await read(member, { kind: "workflow" }));
+      assert.ok(waiting);
+      events.clear();
+      await runCauseEffect(current().workflows.decide({ stepId: waiting.id, approved: false }));
+      await events.next("workflows-changed");
+      assert.equal((await read(member)).counts.workflow, 0);
+
+      events.clear();
+      await setLevels(owner, { [viewer]: "view", [chatter]: "chat", [closed]: "none" }, 1);
+      await events.next("agent-access-changed");
+      return { covered: ["prompt", "approval", "workflow", "access"] };
+    } finally {
+      events.close();
+    }
+  });
+
+  await step(
+    "browser: a takeover is listed, resumed and cancelled, and needs the secure sign-in for a secret",
+    async () => {
+      tab.ownerAgentId = chatter;
+      const events = await openEvents(member);
+      const answer = (requestId: string | number, decision: "complete" | "cancel") =>
+        call(TEAM_API_ROUTES.respond.browserTakeover, { token: member, body: { requestId, decision } });
+      const listed = async (capabilities?: Parameters<typeof read>[2]) =>
+        (await read(member, { kind: "browser" }, capabilities)).items.flatMap((item) =>
+          item.kind === "browser" ? [item] : [],
+        );
+      const outcomes: string[] = [];
+      try {
+        for (const decision of ["complete", "cancel"] as const) {
+          events.clear();
+          const result = takeover(`takeover-${decision}`, "request_takeover");
+          await events.next("browser-takeover-requested");
+          const page = await read(member, { kind: "browser" });
+          assert.equal(page.counts.browser, 1);
+          assert.deepEqual(requestIds(page), [`takeover-${decision}`]);
+          assert.ok(!JSON.stringify(page).includes("login.example"));
+          assert.equal((await answer(`takeover-${decision}`, decision)).status, 204);
+          outcomes.push(JSON.stringify((await result).contentItems));
+          await events.next("browser-takeover-resolved");
+          assert.deepEqual(await listed(), []);
+        }
+        assert.match(outcomes[0] ?? "", /"status\\*":\\*"completed/u);
+        assert.match(outcomes[1] ?? "", /"status\\*":\\*"cancelled/u);
+        events.clear();
+        const secret = takeover("secret", "submit_secret");
+        await events.next("browser-takeover-requested");
+        const [item] = await listed();
+        assert.ok(item);
+        const older = teamCapabilitiesForProtocol(PROTOCOL).filter((name) => name !== "browser-secret-handoff");
+        assert.deepEqual(await listed(older), []);
+        assert.equal((await read(member, {}, older)).counts.browser, 0);
+        assert.equal((await answer(item.requestId, "cancel")).status, 204);
+        await secret;
+
+        events.clear();
+        secretFails = true;
+        assert.equal((await takeover("secret-fails", "submit_secret")).success, false);
+        await events.next("browser-takeover-resolved");
+        assert.deepEqual(await listed(), []);
+        return { resumed: true, cancelled: true, withoutSecureSignIn: 0 };
+      } finally {
+        secretFails = false;
+        events.close();
+      }
+    },
+  );
+
+  await step("an admin-only question is listed for the admin and the owner only", async () => {
+    registry.surfaceUiBlock(
+      client,
+      {
+        id: "admin-only",
+        method: "item/tool/call",
+        params: { threadId: "Chatter-main", turnId: "turn-admin-only", callId: "call-admin-only" },
+      },
+      {
+        blockId: "admin-block",
+        spec: {
+          type: "confirm",
+          title: "Delete the records?",
+          actions: [
+            { id: "delete", label: "Delete", style: "danger" },
+            { id: "keep", label: "Keep" },
+          ],
+        },
+      },
+    );
+    const has = async (token: string) =>
+      requestIds(await read(token, { kind: "question", limit: 50 })).includes("admin-only");
+    const listed = { member: await has(member), admin: await has(admin), owner: await has(owner) };
+    assert.deepEqual(listed, { member: false, admin: true, owner: true });
+    registry.cancelRequest(client, "admin-only");
+    return listed;
+  });
+
+  await step("two people answer at the same time, and one answer has an effect", async () => {
+    ask("Chatter-main", "race");
+    registry.surfaceApproval(client, approvalRequest("Chatter-main", "race-approval"), "command");
+    const both = async (path: string, bodies: readonly [unknown, unknown]) =>
+      (
+        await Promise.all([
+          call(path, { token: member, body: bodies[0] }),
+          call(path, { token: admin, body: bodies[1] }),
+        ])
+      ).map((response) => response.status);
+    const answers = (requestId: string) => client.answered.filter((id) => id === requestId).length;
+    const prompt = await both(TEAM_API_ROUTES.respond.prompt, [
+      { requestId: "race", answers: { q: ["A"] } },
+      { requestId: "race", answers: { q: ["B"] } },
+    ]);
+    assert.deepEqual([...prompt].sort(), [204, 409]);
+    assert.equal(answers("race"), 1);
+    const approval = await both(TEAM_API_ROUTES.respond.approval, [
+      { requestId: "race-approval", decision: "accept" },
+      { requestId: "race-approval", decision: "decline" },
+    ]);
+    assert.deepEqual([...approval].sort(), [204, 409]);
+    assert.equal(answers("race-approval"), 1);
+
+    const workflowId = await workflow("Race orders", approvalGraph(chatter));
+    await deliver(workflowId, "order-race", "Race");
+    const [waiting] = steps(await read(member, { kind: "workflow" }));
+    assert.ok(waiting);
+    const decided = await both(WORKFLOWS_ROUTES.decide, [
+      { stepId: waiting.id, approved: true },
+      { stepId: waiting.id, approved: false },
+    ]);
+    assert.deepEqual([...decided].sort(), [200, 400]);
+    return { prompt, approval, workflow: decided };
+  });
+
+  await step("an answer from before a restart cannot reach a new request of a custom agent", async () => {
+    const question = async (turnId: string) => {
+      const child = new QuestionAgent("/nonexistent/agent");
+      const agent = new CustomAcpAgentsClient(
+        () => [{ id: "alpha", name: "Alpha", command: "alpha", args: [], env: [], usagePrompt: null }],
+        () => child,
+        () => Effect.succeed("/nonexistent/agent"),
+      );
+      agent.start();
+      const requested = new Promise<AppServerRequest>((resolveRequest) => agent.once("request", resolveRequest));
+      const thread = await runCauseEffect(
+        agent.request("thread/start", { model: "alpha/default", cwd: root }, (value) =>
+          text(record(record(value, "response").thread, "thread").id, "thread ID"),
+        ),
+      );
+      threadOf.set(thread, chatter);
+      child.emit("request", {
+        id: `child-${turnId}`,
+        method: "item/tool/requestUserInput",
+        params: {
+          threadId: "session",
+          turnId,
+          questions: [{ id: "q", header: "Plan", question: "Which one?", options: null }],
+        },
+      });
+      const request = await requested;
+      registry.surfacePrompt(agent, request);
+      return { id: request.id, answered: child.answered, close: () => registry.cancelRequest(agent, request.id) };
+    };
+    const before = await question("turn-before");
+    before.close();
+    const after = await question("turn-after");
+    const stale = await call(TEAM_API_ROUTES.respond.prompt, {
+      token: member,
+      body: { requestId: before.id, answers: { q: ["A"] } },
+    });
+    assert.equal(stale.status, 409);
+    assert.deepEqual(after.answered, []);
+    after.close();
+    return { stale: stale.status };
+  });
+
   await step("access that ends removes the items at once", async () => {
-    await setLevels(owner, { [chatter]: "view" }, 1);
+    await setLevels(owner, { [chatter]: "view" }, 2);
     const page = await read(member);
     assert.ok(page.items.every((item) => item.kind === "workflow" || item.agentId !== chatter));
     return page.counts;

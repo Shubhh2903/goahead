@@ -1,3 +1,4 @@
+import type { AgentEvent } from "../ipc-agent-events";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "../runtime-values";
 import {
   type AdminDecoder,
@@ -23,6 +24,21 @@ export const DECISION_INBOX_ROUTES = {
 export const DECISION_KINDS = ["question", "approval", "browser", "workflow"] as const;
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 export type AttentionDecisionKind = Exclude<DecisionKind, "workflow">;
+
+export const DECISION_CHANGE_EVENTS = [
+  "prompt",
+  "approval",
+  "agent-input-resolved",
+  "browser-takeover-requested",
+  "browser-takeover-resolved",
+  "workflows-changed",
+  "agent-access-changed",
+  "agents-changed",
+] as const satisfies readonly AgentEvent["type"][];
+
+export function mayChangeDecisions(event: { type: string }): boolean {
+  return DECISION_CHANGE_EVENTS.some((type) => type === event.type);
+}
 
 export const DECISION_PAGE_DEFAULT = 25;
 export const DECISION_PAGE_LIMIT = 50;
