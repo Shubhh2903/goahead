@@ -2,13 +2,17 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type CreateWorkflowInput,
   type DecideWorkflowStepInput,
+  type EvaluateWorkflowCasesInput,
   isCreateWorkflowInput,
   isDecideWorkflowStepInput,
+  isEvaluateWorkflowCasesInput,
+  isRemoveWorkflowCaseInput,
   isRemoveWorkflowQueuedInput,
   isRenameWorkflowInput,
   isRetryWorkflowStepInput,
   isRunWorkflowQueuedInput,
   isRunWorkflowStepInput,
+  isSaveWorkflowCaseInput,
   isSaveWorkflowGraphInput,
   isSetWorkflowConcurrencyInput,
   isSetWorkflowPausedInput,
@@ -20,11 +24,14 @@ import {
   isWorkflowRunsInput,
   isWorkflowTriggerInput,
   isWorkflowVersionInput,
+  knownWorkflowCaseDraft,
+  type RemoveWorkflowCaseInput,
   type RemoveWorkflowQueuedInput,
   type RenameWorkflowInput,
   type RetryWorkflowStepInput,
   type RunWorkflowQueuedInput,
   type RunWorkflowStepInput,
+  type SaveWorkflowCaseInput,
   type SaveWorkflowGraphInput,
   type SetWorkflowConcurrencyInput,
   type SetWorkflowPausedInput,
@@ -41,6 +48,7 @@ import {
   type WorkflowRunsInput,
   type WorkflowTriggerInput,
   type WorkflowVersionInput,
+  workflowCaseFits,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { requireString } from "./validation";
@@ -96,6 +104,27 @@ function knownGraph(graph: WorkflowGraph): WorkflowGraph {
 
 export function parseWorkflowId(value: unknown): string {
   return requireString(value, "workflowId", INPUT_LIMITS.identifier);
+}
+
+export function parseSaveWorkflowCase(value: unknown): SaveWorkflowCaseInput {
+  if (!isSaveWorkflowCaseInput(value)) throw new Error(sourceText("error.workflow.caseInvalid"));
+  const draft = knownWorkflowCaseDraft(value.draft);
+  if (!workflowCaseFits(draft)) throw new Error(sourceText("error.workflow.caseTooLarge"));
+  return { workflowId: value.workflowId, caseId: value.caseId, baseRevision: value.baseRevision, draft };
+}
+
+export function parseRemoveWorkflowCase(value: unknown): RemoveWorkflowCaseInput {
+  if (!isRemoveWorkflowCaseInput(value)) throw new Error("Invalid workflow case.");
+  return { workflowId: value.workflowId, caseId: value.caseId, baseRevision: value.baseRevision };
+}
+
+export function parseEvaluateWorkflowCases(value: unknown): EvaluateWorkflowCasesInput {
+  if (!isEvaluateWorkflowCasesInput(value)) throw new Error("Invalid workflow case selection.");
+  return {
+    workflowId: value.workflowId,
+    revision: value.revision,
+    cases: value.cases.map(({ caseId, revision }) => ({ caseId, revision })),
+  };
 }
 
 export function parseWorkflowDraftId(value: unknown): string {

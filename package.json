@@ -421,6 +421,7 @@
     "test:workflow-step-settings": "bun scripts/workflow-step-settings-e2e.ts",
     "test:workflow-team-api": "bun scripts/workflow-team-api-e2e.ts",
     "test:decision-inbox": "bun scripts/decision-inbox-e2e.ts",
+    "test:workflow-regression-cases": "bun scripts/workflow-regression-cases-e2e.ts",
     "test:workflow-concurrency": "bun scripts/workflow-concurrency-e2e.ts",
     "test:instance-transfer": "bun scripts/instance-transfer-everything-e2e.ts && bun scripts/instance-transfer-mcp-address-e2e.ts",
     "test:transfer-part-stall": "bun scripts/transfer-part-stall-e2e.ts",

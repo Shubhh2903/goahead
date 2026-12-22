@@ -395,6 +395,7 @@ import { WHATSAPP_WORKING_MESSAGE_CAPABILITY } from "./whatsapp-working-message-
 import { WORKFLOW_BUILDER_CAPABILITY } from "./workflow-builder-v1";
 import { WORKFLOW_FOLDERS_CAPABILITY } from "./workflow-folders-v1";
 import { WORKFLOW_PRESENCE_CAPABILITY } from "./workflow-presence-v1";
+import { WORKFLOW_REGRESSION_CASES_CAPABILITY } from "./workflow-regression-cases-v1";
 import { WORKFLOWS_AGENT_FILES_CAPABILITY } from "./workflows-agent-files-v1";
 import { WORKFLOWS_ANSWERS_CAPABILITY } from "./workflows-answers-v1";
 import { WORKFLOWS_CHANNELS_CAPABILITY } from "./workflows-channels-v1";
@@ -1194,6 +1195,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [EMAIL_SENT_RECIPIENT_CAPABILITY, V10],
   [ROUTINE_CALENDAR_PAGES_CAPABILITY, V10],
   [DECISION_INBOX_CAPABILITY, V10],
+  [WORKFLOW_REGRESSION_CASES_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 /**

@@ -526,6 +526,10 @@ import { decodeLocalUsageDashboard } from "./usage-decoding";
 import { decodeVaultCodes, decodeVaultImportResult, decodeVaultSecret, decodeVaultState } from "./vault-decoding";
 import {
   decodeWorkflowBuilderSession,
+  decodeWorkflowCaseEvaluation,
+  decodeWorkflowCaseRemoved,
+  decodeWorkflowCaseSaved,
+  decodeWorkflowCases,
   decodeWorkflowDetail,
   decodeWorkflowFileSaveResult,
   decodeWorkflowFoldersSnapshotFromMain,
@@ -1181,6 +1185,10 @@ const openbotApi: OpenBotDesktopApi = {
     removeQueued: decodeWorkflowQueueRemoved,
     clearQueue: decodeWorkflowQueueCleared,
     stepSettings: decodeWorkflowStepSettings,
+    cases: decodeWorkflowCases,
+    saveCase: decodeWorkflowCaseSaved,
+    removeCase: decodeWorkflowCaseRemoved,
+    evaluateCases: decodeWorkflowCaseEvaluation,
     rotateWebhookSecret: decodeWorkflowWebhookSecret,
     githubCatalog: decodeWorkflowGitHubCatalog,
     githubOptions: decodeWorkflowGitHubOptions,

@@ -428,6 +428,7 @@
     "./team-protocol/proactive-assistance-v1": "./src/team-protocol/proactive-assistance-v1.ts",
     "./team-protocol/follow-ups-v1": "./src/team-protocol/follow-ups-v1.ts",
     "./team-protocol/decision-inbox-v1": "./src/team-protocol/decision-inbox-v1.ts",
+    "./team-protocol/workflow-regression-cases-v1": "./src/team-protocol/workflow-regression-cases-v1.ts",
     "./team-protocol/attention-queue-v1": "./src/team-protocol/attention-queue-v1.ts",
     "./team-protocol/agent-thread-reads-events-v1": "./src/team-protocol/agent-thread-reads-events-v1.ts",
     "./team-protocol/agent-thread-requests-events-v1": "./src/team-protocol/agent-thread-requests-events-v1.ts",

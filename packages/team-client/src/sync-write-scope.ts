@@ -168,6 +168,7 @@ import { WHATSAPP_READ_ONLY_ROUTES } from "@openbot/contracts/team-protocol/what
 import { WHATSAPP_STATUS_REACTIONS_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
 import { WHATSAPP_WORKING_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-working-message-v1";
 import { WORKFLOW_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/workflow-folders-v1";
+import { WORKFLOW_REGRESSION_CASES_ROUTES } from "@openbot/contracts/team-protocol/workflow-regression-cases-v1";
 import { WORKFLOWS_CREDIT_MEDIA_UNAVAILABLE_ROUTES } from "@openbot/contracts/team-protocol/workflows-credit-media-unavailable-v1";
 import { WORKFLOWS_CREDIT_MEDIA_ROUTES } from "@openbot/contracts/team-protocol/workflows-credit-media-v1";
 import { WORKFLOWS_GITHUB_ROUTES } from "@openbot/contracts/team-protocol/workflows-github-v1";
@@ -363,6 +364,8 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   PENDING_PROMPTS_ROUTES.list,
   ATTENTION_QUEUE_ROUTES.list,
   DECISION_INBOX_ROUTES.list,
+  WORKFLOW_REGRESSION_CASES_ROUTES.list,
+  WORKFLOW_REGRESSION_CASES_ROUTES.evaluate,
   WORKFLOWS_ROUTES.list,
   WORKFLOWS_ROUTES.get,
   WORKFLOWS_ROUTES.runs,

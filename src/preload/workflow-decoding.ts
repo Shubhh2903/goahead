@@ -1,6 +1,10 @@
 import {
   decodeWorkflowFoldersSnapshot,
   isWorkflowBuilderSession,
+  isWorkflowCaseEvaluation,
+  isWorkflowCaseList,
+  isWorkflowCaseRemoveResult,
+  isWorkflowCaseSaveResult,
   isWorkflowDetail,
   isWorkflowFileSaveResult,
   isWorkflowGitHubCatalog,
@@ -45,6 +49,13 @@ export const decodeWorkflowQueueCleared = guardedDecoder(isWorkflowQueueClearRes
 export const decodeWorkflowStoppedAll = guardedDecoder(isWorkflowStopAllRunsResult, "workflow stop all runs response");
 export const decodeWorkflowStep = guardedDecoder(isWorkflowStep, "workflow step response");
 export const decodeWorkflowStepSettings = guardedDecoder(isWorkflowStepSettings, "workflow step settings response");
+export const decodeWorkflowCases = guardedDecoder(isWorkflowCaseList, "workflow cases response");
+export const decodeWorkflowCaseSaved = guardedDecoder(isWorkflowCaseSaveResult, "workflow case save response");
+export const decodeWorkflowCaseRemoved = guardedDecoder(isWorkflowCaseRemoveResult, "workflow case removal response");
+export const decodeWorkflowCaseEvaluation = guardedDecoder(
+  isWorkflowCaseEvaluation,
+  "workflow case evaluation response",
+);
 export const decodeWorkflowWebhookSecret = guardedDecoder(isWorkflowWebhookSecret, "workflow webhook secret response");
 export const decodeWorkflowGitHubCatalog = guardedDecoder(isWorkflowGitHubCatalog, "workflow GitHub catalog response");
 export const decodeWorkflowGitHubOptions = guardedDecoder(
