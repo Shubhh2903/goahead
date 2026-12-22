@@ -255,6 +255,7 @@ import {
   retainLocationAlwaysAllowed,
 } from "@/features/chat/model/location-always-allowed";
 import { deleteServerSideQuestions } from "@/features/chat/model/side-questions";
+import { refreshDecisions } from "@/features/decisions/model/decision-refresh";
 import { publishEmailEvent } from "@/features/email/model/email-events";
 import { liveActivityPushChannel } from "@/features/live-activity/model/live-activity-push-channel";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
@@ -898,6 +899,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         for (const queryKey of [
           queryKeys.chatQueue(serverId),
           queryKeys.agentUsageLimits(queryScope, serverId),
+          queryKeys.decisions(queryScope, serverId),
           queryKeys.serverMembers(queryScope, serverId),
           queryKeys.agentVoices(queryScope, serverId),
           queryKeys.serverInvites(queryScope, serverId),
@@ -2580,6 +2582,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           syncedWorkflows.current.delete(serverId);
           return;
         }
+        refreshDecisions(queryClient, queryScope, serverId);
         const queryKey = queryKeys.workflowList(queryScope, serverId);
         if (queryClient.getQueryData(queryKey) !== undefined) queryClient.setQueryData(queryKey, [...list]);
         const previous = syncedWorkflows.current.get(serverId);

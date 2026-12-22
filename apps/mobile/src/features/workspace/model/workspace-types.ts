@@ -288,6 +288,7 @@ import type { MobileBrowserTab } from "@/features/browser/model/browser-tabs";
 import type { BrowserViewBridgeEvent, RemoteBrowserViewSession } from "@/features/browser/model/browser-view-bridge";
 import type { MobileChannelStore } from "@/features/channels/model/channel-store";
 import type { MessageFileTarget } from "@/features/chat/model/message-file-target";
+import type { DecisionList } from "@/features/decisions/model/decision-list";
 import type { MobileEmailHost } from "@/features/email/api/email-host";
 import type { ProviderAdmin } from "@/features/servers/model/provider-admin";
 import type { RemoteDesktopConnection } from "@/features/workspace/components/remote-team-transport";
@@ -935,6 +936,7 @@ export interface MobileWorkspaceContextValue {
   canUseAssistance: (serverId: string) => boolean;
   canUseFollowUps: (serverId: string) => boolean;
   canUseAttentionQueue: (serverId: string) => boolean;
+  canListDecisions: (serverId: string) => boolean;
   canRunQueuedMessageAsTask: (serverId: string) => boolean;
   canEditThreads: (serverId: string) => boolean;
   canReadThreads: (serverId: string) => boolean;
@@ -991,6 +993,7 @@ export interface MobileWorkspaceContextValue {
     serverId: string,
   ) => Promise<AgentTask | null>;
   loadAttentionQueue: (serverId: string) => Promise<AttentionQueueSnapshot>;
+  loadDecisions: (serverId: string) => Promise<DecisionList>;
   loadAgentTaskConversation: (
     input: AgentTaskInput,
     serverId: string,
@@ -1113,6 +1116,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUseAssistance"
   | "canUseFollowUps"
   | "canUseAttentionQueue"
+  | "canListDecisions"
   | "canRunQueuedMessageAsTask"
   | "canEditThreads"
   | "canReadThreads"

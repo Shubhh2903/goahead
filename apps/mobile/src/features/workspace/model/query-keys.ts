@@ -302,6 +302,11 @@ export const queryKeys = {
   followUps: (scope: QueryScope, serverId: string) => ["follow-ups", ...scope, serverId],
   followUpServer: (scope: QueryScope, serverId: string) => ["follow-ups-server", ...scope, serverId],
   followUpsReady: (scope: QueryScope, serverId: string) => ["follow-ups-ready", ...scope, serverId],
+  decisions: (...scope: [QueryScope, string] | []) => [
+    "decisions",
+    ...(scope[0] ?? []),
+    ...(scope[1] === undefined ? [] : [scope[1]]),
+  ],
   attentionQueue: (scope: QueryScope, serverId: string) => ["attention-queue", ...scope, serverId],
   agentTasks: (scope: QueryScope, serverId: string, agentId: string) => [
     ...queryKeys.serverTasks(scope, serverId),

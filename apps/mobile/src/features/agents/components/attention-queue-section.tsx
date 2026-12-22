@@ -382,7 +382,7 @@ function QueueHeader({ count, expanded, onToggle }: { count: number; expanded: b
       className="flex-row items-center gap-1.5 px-5 pt-5 pb-1.5"
     >
       <Typography.Paragraph className="font-medium text-muted" style={typeScale.caption}>
-        {t("mobile.agent.list.waiting.title")}
+        {t("mobile.agent.attention.title")}
       </Typography.Paragraph>
       {count > 0 ? <FeltCount tone="amber" count={count} /> : null}
       <View className="flex-1" />

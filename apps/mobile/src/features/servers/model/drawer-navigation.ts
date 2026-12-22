@@ -4,6 +4,7 @@ import { useCallback } from "react";
 import { isIOS } from "@/shared/lib/platform";
 
 export const DRAWER_PAGES = {
+  decisions: "/server-decisions",
   tasks: "/server-tasks",
   email: "/server-email",
   routines: "/server-routines",

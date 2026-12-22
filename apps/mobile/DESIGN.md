@@ -137,6 +137,19 @@ threads of that agent.
 - The + of all threads opens the agent search sheet (`new-task`); an agent opens its draft thread, the
   same page as "New thread" in the agent chat. The + of one agent opens that draft thread directly.
 
+### Needs you
+
+The Needs you screen (`features/decisions/screens/server-decisions-screen.tsx`) lists the open
+questions, approvals, browser steps and workflow approval steps that this person may answer on the
+server, the oldest first. It is not the "Chats to check" group on Home, which also has failed threads
+and new replies.
+
+- The drawer row shows the count. When a source did not answer, the count has a "+" and the filter
+  of that source has no number.
+- A row opens the source: the chat, the thread, the channel, the browser or the workflow step. The
+  list has no answer buttons.
+- The data stays in memory. Do not write it to the workspace cache or to the drawer values.
+
 ### Marketplace search
 
 The Marketplace page (drawer → Marketplace) has the same bottom field as home, for the same reason:

@@ -3,6 +3,7 @@ import { type PlanLimits, withUsageEvent } from "@openbot/team-client/plan-limit
 import { reconcilePendingRequests } from "@openbot/team-client/runtime-attention";
 import { type QueryClient, type QueryFilters, replaceEqualDeep } from "@tanstack/react-query";
 import { decodeMobileBrowserTabs, mobileHttpSignIns } from "@/features/browser/model/browser-tabs";
+import { applyDecisionEvent } from "@/features/decisions/model/decision-refresh";
 import { forgetRoutineReads } from "@/features/workspace/model/routine-read-cache";
 import type { LiveWorkspaceStore } from "./live-workspace-store";
 import { AGENT_SETTINGS_PARTS, type QueryScope, queryKeys, syncedFollowUps } from "./query-keys";
@@ -79,6 +80,7 @@ export function syncEventQueries(
   serverId: string,
   event: WorkspaceTeamEvent,
 ): void {
+  applyDecisionEvent(queryClient, scope, serverId, event);
   if (event.type === "queue-changed" || event.type === "queue-invalidated") {
     void applyMobileQueueEvent(queryClient, serverId, event);
   }
