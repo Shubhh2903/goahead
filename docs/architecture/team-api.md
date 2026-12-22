@@ -761,6 +761,12 @@ path or mail. Approvals for the person at the host computer are never in it. If 
 are `null` and `complete` is false. A cursor belongs to one member, server and filter. If the list changed,
 the host returns the first page with `restarted`. `src/backend/decision-inbox.ts` makes the page.
 
+There is no separate event for this list. A client reads the list again after an event that
+`mayChangeDecisions` accepts, after a reconnect and when the app comes to the foreground. These events
+already obey agent access. `workflows-changed` goes to each member with `workflows-v1`. It has the workflow
+ID and, for a member who can see the agent that made the change, the agent ID. It does not say that a
+decision exists. A client joins a burst of events into one read.
+
 The optional `routine-calendar-pages-v1` capability (protocol 10 only) adds
 `POST /v1/routine-calendar/page`. The client sends `from`, `to`, `kind`, an optional IANA `timeZone`
 (UTC by default) and, for the next page, the opaque `cursor` from `next`. The start is inclusive.
