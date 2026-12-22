@@ -35,7 +35,7 @@ export const ownerCallTranscribedAvailable = speechNative !== null;
 function replyText(reply: OwnerCallVoiceReply): string {
   if (!reply.notice) return reply.say;
   const { errorMessage, t } = currentText();
-  return errorMessage(new Error(reply.notice), t("mobile.chat.ownerCall.actionFailed"));
+  return `${errorMessage(new Error(reply.notice), t("mobile.chat.ownerCall.actionFailed"))}\n${reply.say}`.trim();
 }
 
 export function useOwnerCallTranscribedVoice(input: OwnerCallTranscribedInput) {

@@ -72,6 +72,8 @@ export const messages = defineMessages("error.voice", {
     "GoAhead saved your decision, but could not give it to the task. The decision is in the chat.",
   "error.voice.ownerCall.noDecision": "Tell me your decision first.",
   "error.voice.ownerCall.confirmFirst": "Say yes to confirm the decision that I read back.",
+  "error.voice.ownerCall.channel":
+    "This question is in a channel. Read the text on the call card and confirm it there.",
   "error.voice.ownerCall.busy": "Wait. I am still working on your last answer.",
   "error.voice.ownerCall.answerFailed": "The agent could not answer. Try again, or reply in chat.",
   "error.voice.server.routeOff": "The voice server is not set up for this. Check Settings → Voice.",

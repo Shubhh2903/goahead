@@ -7,7 +7,7 @@ import {
 } from "@openbot/contracts/owner-call-phase";
 import { router, useLocalSearchParams } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useChannels } from "@/features/channels/components/use-channels";
 import { ownerCallTranscribedAvailable } from "@/features/chat/components/use-owner-call-transcribed-voice";
@@ -17,6 +17,7 @@ import {
   ownerCallKey,
   ownerCallTest,
   setShownOwnerCall,
+  shownOwnerCall,
 } from "@/features/chat/model/owner-call-navigation";
 import {
   beginOwnerCallVoice,
@@ -125,7 +126,7 @@ export function OwnerCallScreen() {
   const serverName = useMobileWorkspaceSelector(
     (workspace) => workspace.servers.find((server) => server.id === serverId)?.name ?? "",
   );
-  const { channels } = useChannels(serverId);
+  const { channels, listed: channelsListed } = useChannels(serverId);
   const approvals = useApprovalRequests(serverId);
   const [state, setState] = useState<CallState>(() => {
     const test = ownerCallTest(serverId, callId);
@@ -200,6 +201,14 @@ export function OwnerCallScreen() {
     return () => clearTimeout(timer);
   }, [ringEndsAt]);
   const live = call?.state === "claimed" && call.claimedHere;
+  const heldWithoutVoice = useRef(false);
+  heldWithoutVoice.current = live && voice === null;
+  useEffect(
+    () => () => {
+      if (heldWithoutVoice.current) void actions.endOwnerCall(callId, serverId).catch(() => undefined);
+    },
+    [actions, callId, serverId],
+  );
   const notice: OwnerCallNotice | null = !allowed && live ? "access-ended" : state.notice;
 
   if (!call)
@@ -273,7 +282,11 @@ export function OwnerCallScreen() {
       return;
     }
     void act(() => actions.claimOwnerCall(callId, serverId)).then((result) => {
-      if (result?.ok && result.call.state === "claimed" && result.call.claimedHere) talk(result.call);
+      if (result?.ok && result.call.state === "claimed" && result.call.claimedHere) {
+        if (voiceMode) talk(result.call);
+        else if (shownOwnerCall() !== ownerCallKey(serverId, callId))
+          void actions.endOwnerCall(callId, serverId).catch(() => undefined);
+      }
     });
   }
 
@@ -301,7 +314,7 @@ export function OwnerCallScreen() {
 
   function confirm() {
     const decision = draft.trim();
-    if (!decision) return;
+    if (!decision || !channelsListed) return;
     if (channel && !reviewing) {
       setReviewing(true);
       return;
@@ -384,7 +397,7 @@ export function OwnerCallScreen() {
             </Button>
           ) : null}
           {live ? (
-            <Button className="bg-action" isDisabled={busy || !draft.trim()} onPress={confirm}>
+            <Button className="bg-action" isDisabled={busy || !draft.trim() || !channelsListed} onPress={confirm}>
               <Button.Label className="text-action-foreground">
                 {reviewing && channel
                   ? t("mobile.chat.ownerCall.channelConfirm", { channel: channel.name })

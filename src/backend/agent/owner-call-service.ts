@@ -85,6 +85,7 @@ export type OwnerCallRefusal =
 export type OwnerCallResult = { ok: true; call: OwnerCall } | { ok: false; reason: OwnerCallRefusal };
 
 const DEFAULT_RING_MS = 60_000;
+const CLAIM_MS = 15 * 60_000;
 const TEST_AGENT_ID = "owner-call-test";
 const ACTIVE: readonly OwnerCallStatus[] = ["ringing", "claimed"];
 const OUTCOMES: readonly OwnerCallStatus[] = ["confirmed", "unresolved"];
@@ -161,6 +162,11 @@ export class OwnerCallService {
     for (const row of ownerCallsWithStatus(this.#db, ["ringing"])) {
       if (row.expiresAt <= now) this.#move(row.callId, ["ringing"], { status: "missed", updatedAt: now });
     }
+    const claimedBefore = new Date(Date.parse(now) - CLAIM_MS).toISOString();
+    for (const row of ownerCallsWithStatus(this.#db, ["claimed"])) {
+      if ((row.claimedAt ?? row.createdAt) <= claimedBefore)
+        this.#move(row.callId, ["claimed"], { status: "ended", updatedAt: now });
+    }
   }
 
   settings(): OwnerCallSettings {
@@ -194,13 +200,13 @@ export class OwnerCallService {
     return this.settings();
   }
 
-  #mayRing(agentId: string): boolean {
+  allows(agentId: string): boolean {
     const settings = this.settings();
-    return (
-      settings.enabled &&
-      settings.agentIds.includes(agentId) &&
-      !isOwnerCallQuietTime(settings.quietHours, this.#options.now())
-    );
+    return settings.enabled && settings.agentIds.includes(agentId);
+  }
+
+  #mayRing(agentId: string): boolean {
+    return this.allows(agentId) && !isOwnerCallQuietTime(this.settings().quietHours, this.#options.now());
   }
 
   view(call: OwnerCall, sessionId: string | null): OwnerCallView {
@@ -413,7 +419,12 @@ export class OwnerCallService {
           this.#move(callId, ["confirmed"], { status: "delivered", updatedAt: this.#now() });
           return this.#result(callId);
         }),
-        Effect.catch(() => Effect.succeed<OwnerCallResult>({ ok: false, reason: "delivery-failed" })),
+        Effect.catch(() =>
+          Effect.sync((): OwnerCallResult => {
+            this.#move(callId, ["confirmed"], { status: "unresolved", updatedAt: this.#now() });
+            return { ok: false, reason: "delivery-failed" };
+          }),
+        ),
       );
     });
   }

@@ -79,6 +79,7 @@ function register(options: { owner?: string | null; remoteCapable?: boolean; liv
     },
     agentName: () => "Mira",
     taskTitle: () => null,
+    inChannel: () => false,
     record: () => [],
     redact: (text) => text,
     answer: () => Effect.succeed(JSON.stringify({ say: "Net sales.", action: "answer", decision: "" })),

@@ -32154,6 +32154,22 @@
     "tr",
     "zh"
   ],
+  "error.voice.ownerCall.channel": [
+    "ar",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "tr",
+    "zh"
+  ],
   "error.voice.ownerCall.confirmFirst": [
     "ar",
     "de",

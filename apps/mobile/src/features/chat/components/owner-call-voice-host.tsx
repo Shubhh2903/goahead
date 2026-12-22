@@ -16,6 +16,7 @@ import { subscribeOwnerCallVoiceEvents } from "@/features/workspace/model/owner-
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { useText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
+import { ownerCallKey, shownOwnerCall } from "../model/owner-call-navigation";
 import {
   beginOwnerCallVoice,
   forgetOwnerCallVoice,
@@ -116,9 +117,12 @@ export function OwnerCallVoiceHost() {
     else if (wasOpen.current) {
       wasOpen.current = false;
       started.current = null;
+      const closed = lastCall.current;
       forgetOwnerCallVoice();
+      if (closed && shownOwnerCall() !== ownerCallKey(closed.serverId, closed.callId))
+        void actions.endOwnerCall(closed.callId, closed.serverId).catch(() => undefined);
     }
-  }, [open]);
+  }, [open, actions]);
 
   useEffect(() => {
     setOwnerCallVoiceControls({ toggleMute, end });

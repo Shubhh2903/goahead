@@ -2093,6 +2093,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       skillRevision: () => options.skillLearning?.() === "automatic",
       sectionTeammates: (agentId) => this.sectionTeammates(agentId),
       channelThread: (threadId) => this.channels.store.channelForThread(threadId) !== null,
+      ownerCalls: (agentId) => this.#ownerCalls.allows(agentId),
       mcpTaskThread: (threadId) => {
         const taskId = this.#tasks.taskForThread(threadId);
         return !!taskId && mailbox.taskHasSender(taskId, isMcpTaskSender);
@@ -2968,6 +2969,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         stop: (sessionId, memberId) => this.#liveVoice.stop(sessionId, memberId),
       },
       agentName: (agentId) => this.#store.get(agentId)?.name ?? agentId,
+      inChannel: (call) => this.channels.store.channelForThread(call.threadId) !== null,
       taskTitle: (call) => this.#ownerCalls.view(call, null).taskTitle,
       record: (call) =>
         this.#store.database
@@ -10496,10 +10498,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }, Effect.uninterruptible).bind(this);
 
   respondToPrompt(input: RespondToPromptInput, responder?: PromptResponder): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#attention.respondToPrompt(input, responder).pipe(
-      Effect.tap(() => Effect.sync(() => this.#ownerCalls.questionClosed(input.requestId))),
-      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "respondToPrompt", cause: failure.cause })),
-    );
+    return this.#attention
+      .respondToPrompt(input, responder)
+      .pipe(
+        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "respondToPrompt", cause: failure.cause })),
+      );
   }
 
   respondToApproval(
@@ -11179,6 +11182,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     // GoAhead: a stopped turn leaves the stop records when it ends.
     if (event.type === "turn-completed") this.#stoppingTurns.delete(event.turnId);
     if (event.type === "usage-changed") for (const provider of AGENT_PROVIDERS) this.#refreshPoolInUse(provider);
+    if (event.type === "agent-input-resolved" && event.kind === "prompt")
+      this.#ownerCalls?.questionClosed(event.requestId);
     this.#liveVoice?.observe(event);
     this.#handoffs?.event(event);
     this.#geminiLive?.observe(event);

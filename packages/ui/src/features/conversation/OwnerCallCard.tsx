@@ -147,12 +147,7 @@ export function OwnerCallCard(props: OwnerCallCardProps) {
 
   const canOpenTask = () =>
     !test() && (live() || props.phase === "delivered" || props.phase === "unresolved" || props.phase === "sending");
-  const canReplyInChat = () =>
-    !test() &&
-    (ringing() ||
-      props.phase === "missed" ||
-      props.phase === "ended" ||
-      (live() && (props.voice === null || props.voice.error !== null)));
+  const canReplyInChat = () => !test() && (ringing() || props.phase === "missed" || props.phase === "ended" || live());
   const dismissable = () => !ringing() && !live();
 
   return (

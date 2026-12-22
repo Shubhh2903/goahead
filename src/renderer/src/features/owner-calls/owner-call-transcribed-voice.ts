@@ -40,7 +40,7 @@ export interface OwnerCallTranscribedHooks {
 function replyText(reply: OwnerCallVoiceReply): string {
   if (!reply.notice) return reply.say;
   const { errorMessage, t } = currentText();
-  return errorMessage(new Error(reply.notice), t("conversation.voice.error"));
+  return `${errorMessage(new Error(reply.notice), t("conversation.voice.error"))}\n${reply.say}`.trim();
 }
 
 export function createOwnerCallTranscribedVoice(
