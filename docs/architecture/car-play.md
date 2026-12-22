@@ -6,6 +6,13 @@ templates only; the app gives their data. The design is direction B of the car p
 with Agents, Channels and Workflows, and a voice screen for each task. The Android app has the same design in
 Android Auto; see [Android Auto](#android-auto).
 
+## CarPlay is off in the iPhone build
+
+Apple must approve the CarPlay entitlement for the team, and it is not approved. So `app.json` gives
+`with-car-play` the option `"ios": false`: the build has no CarPlay entitlement, scene or headless
+React start, and the app hides the CarPlay settings (`available` in `CarPlayModule`). After Apple
+approves the entitlement, set the option to `true` and make a new build. Android Auto does not use it.
+
 ## Parts
 
 | Part | File | Job |

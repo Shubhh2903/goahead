@@ -2,7 +2,6 @@
 
 - GoAhead has an app for Apple Watch and for Wear OS.
 - You can put GoAhead widgets on the Home Screen and the Lock Screen.
-- You can use GoAhead with CarPlay.
 - On Android, a Live Update shows the work of your agents. You can answer a question from it.
 - A voice conversation continues in the background.
 - You can share Apple Health data with an agent.

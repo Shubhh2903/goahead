@@ -156,5 +156,8 @@ const withoutAndroidAuto = (config) =>
     : config;
 
 /** @type {import('expo/config-plugins').ConfigPlugin} */
-module.exports = (config) => withoutAndroidAuto(withHeadlessReact(withCarPlayEntitlement(withCarPlayScene(config))));
+const withCarPlay = (config) => withHeadlessReact(withCarPlayEntitlement(withCarPlayScene(config)));
+
+/** @type {import('expo/config-plugins').ConfigPlugin<{ ios: boolean }>} */
+module.exports = (config, { ios }) => withoutAndroidAuto(ios ? withCarPlay(config) : config);
 module.exports.patchSceneDelegate = patchSceneDelegate;

@@ -10,6 +10,12 @@ public class CarPlayModule: Module {
 
     Events(commandEvent, stateEvent, speechEvent)
 
+    Function("available") { () -> Bool in
+      let manifest = Bundle.main.object(forInfoDictionaryKey: "UIApplicationSceneManifest") as? [String: Any]
+      let scenes = manifest?["UISceneConfigurations"] as? [String: Any]
+      return scenes?["CPTemplateApplicationSceneSessionRoleApplication"] != nil
+    }
+
     Function("connected") { () -> Bool in
       CarPlayLink.shared.connected
     }
