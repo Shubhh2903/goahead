@@ -1,7 +1,9 @@
+import { diskSpaceText } from "@openbot/contracts/team-protocol/server-low-disk-v1";
 import type { AppTextKey, AppTranslate, TranslatedLocale } from "@openbot/i18n";
 import { localeDirection } from "@openbot/i18n";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { app, BrowserWindow, dialog, nativeTheme, shell } from "electron";
+import type { LowDiskSpaceError } from "../backend/database/upgrade-disk-space";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { DOWNLOAD_URL, RELEASES_URL } from "./download-url";
 import { escapeHtml, lockedDataPagePreferences } from "./locked-data-page";
@@ -37,6 +39,7 @@ type RecoveryChoice = "retry" | "quit";
 interface StartRecoveryOptions {
   summary: StartAttemptsSummary;
   previousRelease: string | null;
+  lowDisk: LowDiskSpaceError | null;
   locale: TranslatedLocale;
   translate: AppTranslate;
   iconPath: string;
@@ -164,12 +167,12 @@ async function runRecoveryDialog(options: StartRecoveryOptions): Promise<Recover
   const actions = shownActions(options);
   let notice: Notice | null = null;
   for (;;) {
-    const { body, hint } = recoveryText(options);
+    const { title, body, hint } = recoveryText(options);
     const shownNotice = noticeText(t, notice);
     const { response } = await dialog.showMessageBox({
       type: "warning",
       title: t("startup.recoveryWindowTitle"),
-      message: t("startup.recoveryTitle"),
+      message: title,
       detail: shownNotice ? `${body}\n\n${hint}\n\n${shownNotice}` : `${body}\n\n${hint}`,
       buttons: actions.map((action) => t(ACTION_LABELS[action])),
       defaultId: 0,
@@ -182,9 +185,17 @@ async function runRecoveryDialog(options: StartRecoveryOptions): Promise<Recover
   }
 }
 
-function recoveryText(options: StartRecoveryOptions): { body: string; hint: string } {
+function recoveryText(options: StartRecoveryOptions): { title: string; body: string; hint: string } {
   const t = options.translate;
+  const { lowDisk, summary } = options;
+  if (lowDisk)
+    return {
+      title: t("startup.lowDiskTitle"),
+      body: t("startup.lowDiskBody", { version: summary.appVersion, size: diskSpaceText(lowDisk.bytesToFree) }),
+      hint: t(lowDisk.upgradeStarted ? "startup.lowDiskUpgradeStopped" : "startup.lowDiskUnchanged"),
+    };
   return {
+    title: t("startup.recoveryTitle"),
     body: t("startup.recoveryBody", {
       version: options.summary.appVersion,
       count: options.summary.consecutiveFailures,
@@ -198,10 +209,9 @@ function recoveryHint({ summary, previousRelease }: StartRecoveryOptions): AppTe
   return previousRelease ? "startup.recoveryHint" : "startup.recoveryHintLatest";
 }
 
-function shownActions({ summary, previousRelease }: StartRecoveryOptions): RecoveryAction[] {
-  const version: RecoveryAction[] = summary.damagedDatabase
-    ? []
-    : [previousRelease ? "previous-version" : "latest-version"];
+function shownActions({ summary, previousRelease, lowDisk }: StartRecoveryOptions): RecoveryAction[] {
+  const version: RecoveryAction[] =
+    summary.damagedDatabase || lowDisk ? [] : [previousRelease ? "previous-version" : "latest-version"];
   return ["retry", ...version, "export-diagnostics", "open-data-folder", "quit"];
 }
 
@@ -252,7 +262,7 @@ function recoveryPage(options: StartRecoveryOptions, plush: string | null, notic
   const text = (value: string) => escapeHtml(value).replaceAll("\n", "<br>");
   const link = (action: RecoveryAction, primary = false) =>
     `<a class="button${primary ? " primary" : ""}" href="${escapeHtml(actionUrl(action))}">${text(t(ACTION_LABELS[action]))}</a>`;
-  const { body, hint } = recoveryText(options);
+  const { title, body, hint } = recoveryText(options);
   const shownNotice = noticeText(t, notice);
   return `<!doctype html>
 <html lang="${escapeHtml(options.locale)}" dir="${localeDirection(options.locale)}">
@@ -288,7 +298,7 @@ p { margin: 0; }
 </head>
 <body${notice ? "" : ' class="intro"'}>
 ${plush ?? ""}
-<h1>${text(t("startup.recoveryTitle"))}</h1>
+<h1>${text(title)}</h1>
 <p>${text(body)}</p>
 <p class="muted">${text(hint)}</p>
 ${shownNotice ? `<p class="notice" role="status">${text(shownNotice)}</p>` : ""}

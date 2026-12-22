@@ -1,12 +1,13 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Effect, Option, Schema } from "effect";
+import { lowDiskSpaceFailure } from "../backend/database/upgrade-disk-space";
 import { NewerDatabaseError } from "../backend/openbot-database-schema";
 
 export const START_LOOP_EXIT_CODE = 78;
 export const START_HALT_FILE = "openbot-start-halt-v1.json";
 
-const StartHaltReason = Schema.Literals(["newer_database", "start_failed"]);
+const StartHaltReason = Schema.Literals(["newer_database", "low_disk", "start_failed"]);
 export type StartHaltReason = typeof StartHaltReason.Type;
 
 const StartHaltRecord = Schema.Struct({
@@ -14,6 +15,7 @@ const StartHaltRecord = Schema.Struct({
   reason: StartHaltReason,
   appVersion: Schema.String,
   haltedAt: Schema.Finite,
+  bytesToFree: Schema.optionalKey(Schema.Int),
 });
 export type StartHaltRecord = typeof StartHaltRecord.Type;
 const decodeStartHalt = Schema.decodeUnknownOption(StartHaltRecord);
@@ -25,6 +27,7 @@ class StartHaltFileFailure extends Schema.TaggedError<StartHaltFileFailure>()("S
 const MAX_CAUSE_DEPTH = 8;
 
 export function startHaltReason(error: unknown): StartHaltReason {
+  if (lowDiskSpaceFailure(error)) return "low_disk";
   let current: unknown = error;
   for (let depth = 0; depth < MAX_CAUSE_DEPTH && current instanceof Error; depth += 1) {
     if (current instanceof NewerDatabaseError) return "newer_database";

@@ -14,6 +14,12 @@ import {
 } from "@openbot/contracts/team-protocol/current";
 import { supportsQueueWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import {
+  decodeServerLowDisk,
+  diskSpaceText,
+  SERVER_LOW_DISK_CAPABILITY,
+  SERVER_LOW_DISK_ROUTES,
+} from "@openbot/contracts/team-protocol/server-low-disk-v1";
+import {
   decodeServerSafeModeReason,
   SERVER_SAFE_MODE_CAPABILITY,
   SERVER_SAFE_MODE_ROUTES,
@@ -364,21 +370,33 @@ export class RemoteServerClient {
     server: StoredRemoteServerView,
     compatibility: ServerCompatibility,
   ): Effect.fn.Return<never, RemoteWorkflowError> {
-    const reason = yield* server.transport === "webrtc-v2"
-      ? this.#hostRequestEffect(server.id, SERVER_SAFE_MODE_ROUTES.reason).pipe(
-          Effect.flatMap((value) => remoteDecode(() => decodeServerSafeModeReason(value))),
-          Effect.option,
-        )
-      : requestJson(server.apiUrl, SERVER_SAFE_MODE_ROUTES.reason, decodeServerSafeModeReason, {
-          token: this.#servers.token(server),
-          ...this.requestProtocol(compatibility),
-        }).pipe(Effect.option);
-    const message = Option.match(reason, {
+    const read = <T>(path: string, decode: (value: unknown) => T) =>
+      server.transport === "webrtc-v2"
+        ? this.#hostRequestEffect(server.id, path).pipe(
+            Effect.flatMap((value) => remoteDecode(() => decode(value))),
+            Effect.option,
+          )
+        : requestJson(server.apiUrl, path, decode, {
+            token: this.#servers.token(server),
+            ...this.requestProtocol(compatibility),
+          }).pipe(Effect.option);
+    const lowDisk = compatibility.capabilities.includes(SERVER_LOW_DISK_CAPABILITY)
+      ? yield* read(SERVER_LOW_DISK_ROUTES.lowDisk, decodeServerLowDisk)
+      : Option.none();
+    const reason = Option.isSome(lowDisk)
+      ? Option.none()
+      : yield* read(SERVER_SAFE_MODE_ROUTES.reason, decodeServerSafeModeReason);
+    const reasonText = Option.match(reason, {
       onNone: () => sourceText("error.team.serverSafeMode"),
       onSome: ({ reason, appVersion }) =>
         reason === "newer_database"
           ? sourceText("error.team.serverSafeModeNewerDatabase", { version: appVersion })
           : sourceText("error.team.serverSafeModeStartFailed", { version: appVersion }),
+    });
+    const message = Option.match(lowDisk, {
+      onNone: () => reasonText,
+      onSome: ({ appVersion, bytesToFree }) =>
+        sourceText("error.team.serverSafeModeLowDisk", { version: appVersion, size: diskSpaceText(bytesToFree) }),
     });
     return yield* new RemoteWorkflowError({
       cause: new RemoteProtocolError(

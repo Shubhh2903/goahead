@@ -103,6 +103,12 @@ whole table. When you change a delete of activity rows, run `bun scripts/thread-
   it. Prefer `ADD COLUMN` with no default or a constant default, a new table, or a partial index.
 - A `VACUUM` (`vacuumAfterCommit`) needs about two times the file size of free disk: a temporary copy,
   then the WAL. Use it only after a migration deletes a large part of the file.
+- Before the first migration of an existing database, `database/upgrade-disk-space.ts` compares the free
+  space of the volume with 256 MB plus a share of the file. The shares come from
+  `migration-large-db-e2e.ts`: 3 below version 13 and 2.2 below version 44 (`VACUUM`), and 0.15 below
+  version 78 (the search index, which fills after start). Migrations 75 to 92 use about 1 MB at each size. When
+  almost all of the file is chat messages, the search index can use 1.6 times the file. A migration that
+  needs more space changes `MEASURED_DATABASE_SHARES`. Then run `bun run test:upgrade-low-disk`.
 - A migration that changes a large table, or rewrites or deletes many of its rows, runs
   `bun scripts/migration-large-db-e2e.ts --from=<last shipped version>` and puts the time, peak disk
   and peak memory of its step in the PR. The default is 1.5 GB; `--full` makes 17 GB, which is for CI or

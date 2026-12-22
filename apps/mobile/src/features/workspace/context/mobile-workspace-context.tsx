@@ -140,6 +140,12 @@ import { ROUTINE_RESULTS_CAPABILITY } from "@openbot/contracts/team-protocol/rou
 import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@openbot/contracts/team-protocol/server-audit-v1";
 import {
+  decodeServerLowDisk,
+  diskSpaceText,
+  SERVER_LOW_DISK_CAPABILITY,
+  SERVER_LOW_DISK_ROUTES,
+} from "@openbot/contracts/team-protocol/server-low-disk-v1";
+import {
   decodeServerSafeModeReason,
   SERVER_SAFE_MODE_CAPABILITY,
   SERVER_SAFE_MODE_ROUTES,
@@ -1929,6 +1935,16 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         throw new Error(sourceText("error.team.hostUpdateRequired"));
       }
       if (compatibility.capabilities.includes(SERVER_SAFE_MODE_CAPABILITY)) {
+        const lowDisk = compatibility.capabilities.includes(SERVER_LOW_DISK_CAPABILITY)
+          ? await client.request("GET", SERVER_LOW_DISK_ROUTES.lowDisk, decodeServerLowDisk).catch(() => null)
+          : null;
+        if (lowDisk)
+          throw new Error(
+            sourceText("error.team.serverSafeModeLowDisk", {
+              version: lowDisk.appVersion,
+              size: diskSpaceText(lowDisk.bytesToFree),
+            }),
+          );
         const reason = await client
           .request("GET", SERVER_SAFE_MODE_ROUTES.reason, decodeServerSafeModeReason)
           .catch(() => null);
